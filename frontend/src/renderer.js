@@ -43,7 +43,7 @@ import { FLOWCHART_SHAPES, FLOWCHART_IO_SKEW, flowchartBoundaryPoint, addFlowcha
 import { hasStructuredVisualEditor, parseStructuredDiagram, serializeStructuredDiagram, structuredDiagramDefinition, validateStructuredDiagram } from './structured-diagram-editor.js';
 import { validateDiagramRendering } from './diagram-validation.js';
 import { projectedDiagramReplacement, diagramDisplayName } from './diagram-editing.js';
-import { aiModelOptions } from './ai-model-options.js';
+import { aiModelOptions, recommendedAIModel, aiModelRetirement } from './ai-model-options.js';
 import { exceedsAIInputLimit, protectEmbeddedImages, aiInputCharacterCount } from './ai-input.js';
 import { documentMediaRanges, transformMarkdownImages } from './portable-images.js';
 import { prepareTextPackExport } from './textpack.js';
@@ -727,6 +727,10 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
 };
 
 Object.assign(translations['zh-CN'], {
+  aiModelRetiring: '{model} 将于 {date} 停用。推荐：{replacement}。',
+  aiModelRetired: '{model} 已到停用日期（{date}）。推荐：{replacement}。',
+  aiSwitchRecommended: '切换到推荐模型', aiSelectRecommended: '选用推荐模型', aiChooseAvailable: '选择账号可用模型', aiVerifyRecommended: '先刷新模型以确认可用性',
+  aiModelUnavailableHint: '该模型不可用或账号无权访问。请在 AI 设置中刷新模型并选择可用项，本次请求不会自动重发。',
   portableUpdateTitle: '下载新版便携版', portableUpdateDescription: '当前为独立运行或已重命名的程序，无需安装修复。请保存文档并退出程序，再从官网下载新版便携 EXE，手动替换程序文件；保留文档和附件。', portableUpdateButton: '打开官网下载便携版',
   picGoCLIDraftSaveFailed: '配置草稿保存失败，表单内容已保留；请检查本地配置目录的写入权限。当前图床设置未改变。',
   picGoCLIDraftHint: '可先保存配置草稿（含 HTTP 选项），无需联网；草稿不会改变当前上传设置。验证成功后，点击“保存并启用”才生效。',
@@ -844,6 +848,10 @@ Object.assign(translations['zh-CN'], {
   exportDescriptionPdf: '直接生成 PDF，并根据 H1–H6 标题写入可点击的书签目录。'
 });
 Object.assign(translations.en, {
+  aiModelRetiring: '{model} is scheduled to retire on {date}. Recommended: {replacement}.',
+  aiModelRetired: '{model} reached its retirement date ({date}). Recommended: {replacement}.',
+  aiSwitchRecommended: 'Switch to recommended model', aiSelectRecommended: 'Select recommended model', aiChooseAvailable: 'Choose an available model', aiVerifyRecommended: 'Refresh models to verify availability',
+  aiModelUnavailableHint: 'The model is unavailable or your account lacks access. Refresh the model list in AI settings and choose an available model. This request will not be resent automatically.',
   portableUpdateTitle: 'Download the new portable build', portableUpdateDescription: 'This standalone or renamed executable does not require installation repair. Save documents and quit, then download the portable EXE from the website and replace the program manually. Keep your documents and attachments.', portableUpdateButton: 'Get the portable build',
   picGoCLIDraftSaveFailed: 'Could not save the draft. Form values are retained; check write access to the local settings directory. Active hosting settings are unchanged.',
   picGoCLIDraftHint: 'Save a configuration draft, including HTTP permission, without a network connection. Drafts do not change active upload settings. Verify successfully, then choose Save & enable to apply.',
@@ -1345,6 +1353,7 @@ function setLanguage(language, silent = false, persist = true) {
 }
 
 const els = {
+  aiModelMigration: $('#aiModelMigration'), aiModelMigrationText: $('#aiModelMigrationText'), applyAIModelMigration: $('#applyAIModelMigration'),
   welcome: $('#welcome'), documentView: $('#documentView'), content: $('#markdownContent'),
   fileList: $('#fileList'), libraryName: $('#libraryName'), tocPanel: $('#tocPanel'), toc: $('#toc'), tocSearchInput: $('#tocSearchInput'), clearTocSearch: $('#clearTocSearch'), tocEmpty: $('#tocEmpty'), compactTocButton: $('#compactTocButton'), compactTocBackdrop: $('#compactTocBackdrop'), closeCompactToc: $('#closeCompactToc'),
   breadcrumb: $('#breadcrumb'), documentActions: $('#documentActions'), documentSummaryButton: $('#documentSummaryButton'), documentSummaryPanel: $('#documentSummaryPanel'), documentSummaryMeta: $('#documentSummaryMeta'), documentSummaryPrivacy: $('#documentSummaryPrivacy'), documentSummaryPrivacyCheck: $('#documentSummaryPrivacyCheck'), documentSummarySendSummary: $('#documentSummarySendSummary'), documentSummaryPrivacySummary: $('#documentSummaryPrivacySummary'), documentSummaryPrivacyList: $('#documentSummaryPrivacyList'), documentSummaryConsent: $('#documentSummaryConsent'), confirmDocumentSummary: $('#confirmDocumentSummary'), documentSummaryProgress: $('#documentSummaryProgress'), documentSummaryPhase: $('#documentSummaryPhase'), documentSummaryProgressMeta: $('#documentSummaryProgressMeta'), documentSummaryProgressBar: $('#documentSummaryProgressBar'), documentSummaryProgressPercent: $('#documentSummaryProgressPercent'), documentSummaryContent: $('#documentSummaryContent'), documentSummaryStatus: $('#documentSummaryStatus'), documentActionsMenu: $('#documentActionsMenu'), documentActionsMoreButton: $('#documentActionsMoreButton'), readingTime: $('#readingTime'), progressBar: $('#progressBar'),
@@ -10713,6 +10722,8 @@ function closeAbout() {
 
 function aiErrorMessage(error) {
   const message = diagnosticErrorMessage(error).replace(/^Error:\s*/i, '').trim();
+  if (message.startsWith('AI_MODEL_UNAVAILABLE:')) return t('aiModelUnavailableHint');
+  if (message.startsWith('AI_NO_COMPATIBLE_MODELS:')) return t('aiModelEmpty');
   if (/AI_QUOTA_EXCEEDED|insufficient_quota|billing_hard_limit/i.test(message)) return t('aiQuotaExceededHint');
   if (/AI_RATE_LIMITED|HTTP 429|rate limit/i.test(message)) return t('aiRateLimitedHint');
   if (/AI_INPUT_TOO_LARGE|too long to (?:process|review) safely/i.test(message)) return t('aiInputTooLong');
@@ -10726,16 +10737,24 @@ function aiErrorMessage(error) {
 }
 
 const aiProviderConfigs = Object.freeze({
-  deepseek: { nameKey: 'aiProviderDeepSeek', descriptionKey: 'aiProviderDescription', baseUrl: 'https://api.deepseek.com', model: 'deepseek-v4-flash' },
-  zhipu: { nameKey: 'aiProviderZhipu', descriptionKey: 'aiProviderDescription', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.7-flash' },
-  qwen: { nameKey: 'aiProviderQwen', descriptionKey: 'aiProviderDescription', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  openai: { nameKey: 'aiProviderOpenAI', descriptionKey: 'aiProviderDescription', baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini' },
-  kimi: { nameKey: 'aiProviderKimi', descriptionKey: 'aiProviderDescription', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3' },
-  bailian: { nameKey: 'aiProviderBailian', descriptionKey: 'aiProviderAggregatorDescription', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'deepseek-v4-flash', configurableBaseURL: true, baseURLHintKey: 'aiBailianBaseURLHint' },
-  siliconflow: { nameKey: 'aiProviderSiliconFlow', descriptionKey: 'aiProviderAggregatorDescription', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V4-Flash' },
-  openrouter: { nameKey: 'aiProviderOpenRouter', descriptionKey: 'aiProviderAggregatorDescription', baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/auto' },
-  custom: { nameKey: 'aiProviderCustom', descriptionKey: 'aiProviderCustomDescription', baseUrl: 'http://localhost:11434/v1', model: '', configurableBaseURL: true, baseURLHintKey: 'aiCustomBaseURLHint', manualModel: true }
+  deepseek: { nameKey: 'aiProviderDeepSeek', descriptionKey: 'aiProviderDescription', baseUrl: 'https://api.deepseek.com', model: recommendedAIModel('deepseek') },
+  zhipu: { nameKey: 'aiProviderZhipu', descriptionKey: 'aiProviderDescription', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: recommendedAIModel('zhipu') },
+  qwen: { nameKey: 'aiProviderQwen', descriptionKey: 'aiProviderDescription', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: recommendedAIModel('qwen') },
+  openai: { nameKey: 'aiProviderOpenAI', descriptionKey: 'aiProviderDescription', baseUrl: 'https://api.openai.com/v1', model: recommendedAIModel('openai') },
+  kimi: { nameKey: 'aiProviderKimi', descriptionKey: 'aiProviderDescription', baseUrl: 'https://api.moonshot.cn/v1', model: recommendedAIModel('kimi') },
+  bailian: { nameKey: 'aiProviderBailian', descriptionKey: 'aiProviderAggregatorDescription', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: recommendedAIModel('bailian'), configurableBaseURL: true, baseURLHintKey: 'aiBailianBaseURLHint' },
+  siliconflow: { nameKey: 'aiProviderSiliconFlow', descriptionKey: 'aiProviderAggregatorDescription', baseUrl: 'https://api.siliconflow.cn/v1', model: recommendedAIModel('siliconflow') },
+  openrouter: { nameKey: 'aiProviderOpenRouter', descriptionKey: 'aiProviderAggregatorDescription', baseUrl: 'https://openrouter.ai/api/v1', model: recommendedAIModel('openrouter') },
+  custom: { nameKey: 'aiProviderCustom', descriptionKey: 'aiProviderCustomDescription', baseUrl: 'http://localhost:11434/v1', model: recommendedAIModel('custom'), configurableBaseURL: true, baseURLHintKey: 'aiCustomBaseURLHint', manualModel: true }
 });
+
+// Only a successful live discovery in this settings/credential context is
+// evidence for migration. The persistent suggestions cache is not keyed by account.
+let verifiedModelList = null;
+function rememberVerifiedModels(provider, models) {
+  verifiedModelList = { provider, session: aiSettingsLoadRequest, models: new Set(models) };
+}
+let migrationPending = false;
 
 function normalizeAIProvider(provider) {
   return Object.hasOwn(aiProviderConfigs, provider) ? provider : 'deepseek';
@@ -10823,6 +10842,7 @@ function canDiscoverAIModels(provider = normalizeAIProvider(els.aiProvider.value
 }
 
 function scheduleAIModelDiscovery() {
+  verifiedModelList = null;
   clearAIModelAutoLoad();
   clearAIDiagnostics();
   const provider = normalizeAIProvider(els.aiProvider.value);
@@ -10892,7 +10912,57 @@ function renderAIProvider(provider, model = '') {
   setAIModelOptions(provider, providerModels, selectedModel);
 }
 
+function currentModelMigration() {
+  const provider = normalizeAIProvider(els.aiProvider.value);
+  if (provider !== currentAISettings?.provider || aiProviderConfigs[provider].configurableBaseURL) return null;
+  const model = selectedAIModel();
+  const rule = aiModelRetirement(provider, model);
+  if (!rule) return null;
+  const listed = verifiedModelList?.provider === provider && verifiedModelList.session === aiSettingsLoadRequest
+    ? verifiedModelList.models.has(rule.replacement) : null;
+  const persist = hasSavedAIKey(provider) && currentAISettings.isDefault && !aiSettingsEditingKey;
+  return { ...rule, model, provider, listed, persist };
+}
+
+function renderAIModelMigration() {
+  const rule = currentModelMigration();
+  els.aiModelMigration.classList.toggle('hidden', !rule);
+  if (!rule) return;
+  els.aiModelMigrationText.textContent = t(rule.retired ? 'aiModelRetired' : 'aiModelRetiring', rule);
+  els.applyAIModelMigration.textContent = t(rule.listed === null ? 'aiVerifyRecommended' : !rule.listed ? 'aiChooseAvailable' : rule.persist ? 'aiSwitchRecommended' : 'aiSelectRecommended');
+  els.applyAIModelMigration.disabled = rule.listed === null || aiModelsLoading || migrationPending;
+}
+
+async function applyAIModelMigration() {
+  const rule = currentModelMigration();
+  if (!rule || rule.listed === null || migrationPending || aiModelsLoading) return;
+  if (!rule.listed) { activeAIModelControl().focus(); return; }
+  const options = aiModelsByProvider.get(rule.provider) || [];
+  if (!rule.persist) {
+    // Draft only: accepting a suggestion must not activate another provider or save an edited key.
+    setAIModelOptions(rule.provider, options, rule.replacement);
+    syncAISelectedModel();
+    return;
+  }
+  const request = aiSettingsLoadRequest;
+  migrationPending = true;
+  renderAIModelMigration();
+  try {
+    const saved = await window.quilliteMarkdown.setDefaultAIProvider(rule.provider, rule.replacement);
+    if (request !== aiSettingsLoadRequest) return;
+    currentAISettings = saved;
+    if (selectedAIModel() === rule.model) setAIModelOptions(rule.provider, aiModelsByProvider.get(rule.provider) || [], saved.model);
+    els.aiSettingsStatus.textContent = t('aiSettingsSaved');
+  } catch (error) {
+    if (request === aiSettingsLoadRequest) els.aiSettingsStatus.textContent = aiErrorMessage(error);
+  } finally {
+    migrationPending = false;
+    renderAISettingsKeyUI();
+  }
+}
+
 function renderAISettingsKeyUI() {
+  renderAIModelMigration();
   const hasKey = hasSavedAIKey();
   const isDefault = Boolean(currentAISettings?.isDefault) && selectedAIModel() === currentAISettings?.model;
   const showInput = !hasKey || aiSettingsEditingKey;
@@ -10931,6 +11001,7 @@ async function loadAIModels() {
   aiModelsLoading = false;
   activeAIModelControl().disabled = false;
   if (!canDiscoverAIModels(provider)) {
+    verifiedModelList = null;
     aiModelsByProvider.delete(provider);
     setAIModelOptions(provider, [], selectedModel);
     activeAIModelState().textContent = t('aiModelKeyRequired');
@@ -10938,6 +11009,7 @@ async function loadAIModels() {
     return;
   }
   aiModelsLoading = true;
+  renderAIModelMigration();
   activeAIModelControl().disabled = true;
   els.refreshAIModels.disabled = true;
   els.refreshAICustomModels.disabled = true;
@@ -10946,17 +11018,19 @@ async function loadAIModels() {
     const models = await window.quilliteMarkdown.discoverAIModels(discoveryInput);
     if (requestID !== aiModelLoadRequest || provider !== normalizeAIProvider(els.aiProvider.value)) return;
     const available = [...new Set((Array.isArray(models) ? models : []).filter(model => typeof model === 'string' && model.trim()).map(model => model.trim()))];
+    if (Array.isArray(models)) rememberVerifiedModels(provider, available);
     if (!available.length) throw new Error(t('aiModelEmpty'));
     aiModelsByProvider.set(provider, available);
     writeAIModelCache(localStorage, provider, discoveryInput.baseUrl, available);
-    setAIModelOptions(provider, available, selectedModel);
+    setAIModelOptions(provider, available, selectedAIModel());
     activeAIModelState().textContent = t('aiModelLoaded', { count: available.length });
   } catch (error) {
     if (requestID !== aiModelLoadRequest || provider !== normalizeAIProvider(els.aiProvider.value)) return;
+    if (diagnosticErrorMessage(error).includes('AI_NO_COMPATIBLE_MODELS:')) rememberVerifiedModels(provider, []);
     const cached = readAIModelCache(localStorage, provider, discoveryInput.baseUrl);
     const fallbackModels = aiModelsByProvider.get(provider) || cached?.models || [];
     if (fallbackModels.length) aiModelsByProvider.set(provider, fallbackModels);
-    setAIModelOptions(provider, fallbackModels, selectedModel);
+    setAIModelOptions(provider, fallbackModels, selectedAIModel());
     activeAIModelState().textContent = cached
       ? `${t('aiModelCacheUsed', { count: cached.models.length, time: new Date(cached.savedAt).toLocaleString() })}: ${aiErrorMessage(error)}`
       : `${t('aiModelLoadFailed')}: ${aiErrorMessage(error)}`;
@@ -11106,6 +11180,7 @@ async function saveAISettings(event) {
   try {
     currentAISettings = await window.quilliteMarkdown.setAISettings(aiSettingsInput());
     els.aiAPIKey.value = '';
+    verifiedModelList = null;
     aiSettingsEditingKey = false;
     renderAIProvider(currentAISettings.provider, currentAISettings.model);
     renderAISettingsKeyUI();
@@ -11155,21 +11230,26 @@ async function testAIConnection() {
   els.aiSettingsStatus.textContent = t('aiTestingConnection');
   const button = $('#testAIConnection');
   button.disabled = true;
+  const session = aiSettingsLoadRequest, listRequest = aiModelLoadRequest;
   try {
     const provider = normalizeAIProvider(els.aiProvider.value);
     const model = selectedAIModel();
     const diagnosis = await window.quilliteMarkdown.diagnoseAIProvider({ ...aiSettingsInput(), provider, model });
+    if (session !== aiSettingsLoadRequest || listRequest !== aiModelLoadRequest || provider !== normalizeAIProvider(els.aiProvider.value)) return;
     const diagnosedModels = [...new Set((Array.isArray(diagnosis?.models) ? diagnosis.models : []).filter(item => typeof item === 'string' && item.trim()).map(item => item.trim()))];
     if (diagnosedModels.length) {
+      rememberVerifiedModels(provider, diagnosedModels);
       aiModelsByProvider.set(provider, diagnosedModels);
       writeAIModelCache(localStorage, provider, els.aiBaseURL.value.trim(), diagnosedModels);
-      setAIModelOptions(provider, diagnosedModels, model);
+      setAIModelOptions(provider, diagnosedModels, selectedAIModel());
+    } else if (diagnosis?.checks?.some(check => check.code === 'models' && String(check.message).startsWith('AI_NO_COMPATIBLE_MODELS:'))) {
+      rememberVerifiedModels(provider, []);
     }
     renderAIDiagnostics(diagnosis);
     renderAISettingsKeyUI();
     els.aiSettingsStatus.textContent = t(diagnosis?.success ? 'aiConnectionSuccess' : 'aiConnectionFailed');
   } catch (error) {
-    els.aiSettingsStatus.textContent = `${t('aiConnectionFailed')}: ${aiErrorMessage(error)}`;
+    if (session === aiSettingsLoadRequest && listRequest === aiModelLoadRequest) els.aiSettingsStatus.textContent = `${t('aiConnectionFailed')}: ${aiErrorMessage(error)}`;
   } finally {
     button.disabled = false;
   }
@@ -11192,6 +11272,7 @@ async function deleteAIAPIKey() {
     const deletedBaseURL = els.aiBaseURL.value.trim();
     const savedBaseURL = currentAISettings?.baseUrl || '';
     currentAISettings = await window.quilliteMarkdown.setAISettings(aiSettingsInput(true));
+    verifiedModelList = null;
     clearAIDiagnostics();
     deleteAIModelCache(localStorage, deletedProvider, deletedBaseURL);
     if (savedBaseURL && savedBaseURL !== deletedBaseURL) deleteAIModelCache(localStorage, deletedProvider, savedBaseURL);
@@ -14297,6 +14378,7 @@ $('#cancelAISettings').addEventListener('click', closeAISettings);
 els.aiSettingsForm.addEventListener('submit', saveAISettings);
 els.aiProvider.addEventListener('change', changeAIProvider);
 els.aiModel.addEventListener('change', syncAISelectedModel);
+els.applyAIModelMigration.addEventListener('click', applyAIModelMigration);
 els.aiCustomModel.addEventListener('input', syncAISelectedModel);
 els.aiBaseURL.addEventListener('input', scheduleAIModelDiscovery);
 els.aiAPIKey.addEventListener('input', scheduleAIModelDiscovery);

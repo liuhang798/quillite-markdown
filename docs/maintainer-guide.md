@@ -252,6 +252,8 @@ Wails 会将 `App` 的公开方法暴露给前端。主要接口按领域分组�
 
 ## 8. 前端状态与桥接
 
+AI 推荐模型、离线候选及停用日期统一维护在 [models.json](../frontend/modelcatalog/models.json)，由 Go 内嵌并由 Vite 直接载入。下次升级只改对应服务条目：核对供应商官方停用公告与聊天接口兼容性，更新 `recommended`，在 `retirements` 填写受影响的精确模型 ID 与 UTC 日期（YYYY-MM-DD）。不要把停用规则套用到第三方网关，也不要根据模型列表顺序推断推荐。新增端点或协议仍需单独适配。测试：`node --test frontend/tests/ai-model-options.test.mjs`；浏览器迁移冒烟：在 frontend 中运行 `node tests/browser-ai-model-migration.mjs`。
+
 PicGo CLI 准备通过 `PreparePicGoCLI(confirmed, operationID)` 与 `picgo-cli:prepare-progress` 事件关联：运行环境下载报告真实字节，未知总量/校验/解压/npm 安装/版本检查使用无百分比阶段。前端按操作 ID、弹窗修订及当前模式过滤旧事件，结束释放订阅与计时器，完成后仍须用户保存设置才启用。不能将下载百分比标为整体安装百分比，不能从 npm 日志泄露本地路径或令牌。
 
 内置 CLI 上传优化只用于通过完整布局检查的固定版本组件，通过官方 `upload` 命令的 `parseAsync` 等待完整 action 后刷新输出并退出，不能看到 URL 就提前返回或停止尚未完成的上传。自定义 CLI 仍等待正常退出；错误、未知结果及 HTTP 策略校验不变，不自动重传。上传及 `TestPicGoCLIUploadWithProgress` 使用带操作 ID 的阶段事件，仅传白名单阶段、不传日志和凭证；未知传输量不显示虚假百分比，关闭窗口须清理计时器和订阅。

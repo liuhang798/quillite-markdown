@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/liuhang798/quillite-markdown/v2/frontend/modelcatalog"
+
 	"github.com/liuhang798/quillite-markdown/v2/internal/ai/imageguard"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/zalando/go-keyring"
@@ -31,23 +33,14 @@ const (
 	aiProviderCustom   = "custom"
 
 	defaultDeepSeekBaseURL = "https://api.deepseek.com"
-	defaultDeepSeekModel   = "deepseek-v4-flash"
 	defaultZhipuBaseURL    = "https://open.bigmodel.cn/api/paas/v4"
-	defaultZhipuModel      = "glm-4.7-flash"
 	defaultQwenBaseURL     = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-	defaultQwenModel       = "qwen-plus"
 	defaultOpenAIBaseURL   = "https://api.openai.com/v1"
-	defaultOpenAIModel     = "gpt-5-mini"
 	defaultKimiBaseURL     = "https://api.moonshot.cn/v1"
-	defaultKimiModel       = "kimi-k3"
 	defaultBailianBaseURL  = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-	defaultBailianModel    = "deepseek-v4-flash"
 	defaultSiliconBaseURL  = "https://api.siliconflow.cn/v1"
-	defaultSiliconModel    = "deepseek-ai/DeepSeek-V4-Flash"
 	defaultRouterBaseURL   = "https://openrouter.ai/api/v1"
-	defaultRouterModel     = "openrouter/auto"
 	defaultCustomBaseURL   = "http://localhost:11434/v1"
-	defaultCustomModel     = ""
 
 	aiCredentialService  = "Quillite Markdown AI"
 	aiCredentialAccount  = "api-key-deepseek"
@@ -58,10 +51,20 @@ const (
 // document review intentionally has no deadline and waits until the provider
 // returns a result or the network/API reports an actual failure.
 var (
-	aiHTTPClient       = &http.Client{}
-	errAIEmptyReply    = errors.New("AI_EMPTY_REPLY: the AI service returned an empty message")
-	errAIRateLimited   = errors.New("AI_RATE_LIMITED: HTTP 429; provider request or plan limit reached")
-	errAIQuotaExceeded = errors.New("AI_QUOTA_EXCEEDED: provider credits or quota exhausted")
+	defaultDeepSeekModel  = modelcatalog.Recommended(aiProviderDeepSeek)
+	defaultZhipuModel     = modelcatalog.Recommended(aiProviderZhipu)
+	defaultQwenModel      = modelcatalog.Recommended(aiProviderQwen)
+	defaultOpenAIModel    = modelcatalog.Recommended(aiProviderOpenAI)
+	defaultKimiModel      = modelcatalog.Recommended(aiProviderKimi)
+	defaultBailianModel   = modelcatalog.Recommended(aiProviderBailian)
+	defaultSiliconModel   = modelcatalog.Recommended(aiProviderSilicon)
+	defaultRouterModel    = modelcatalog.Recommended(aiProviderRouter)
+	defaultCustomModel    = modelcatalog.Recommended(aiProviderCustom)
+	aiHTTPClient          = &http.Client{}
+	errAIEmptyReply       = errors.New("AI_EMPTY_REPLY: the AI service returned an empty message")
+	errAIModelUnavailable = errors.New("AI_MODEL_UNAVAILABLE: model unavailable or not accessible to this account")
+	errAIRateLimited      = errors.New("AI_RATE_LIMITED: HTTP 429; provider request or plan limit reached")
+	errAIQuotaExceeded    = errors.New("AI_QUOTA_EXCEEDED: provider credits or quota exhausted")
 )
 
 type aiCredentialStore interface {
@@ -702,13 +705,18 @@ func fetchAIModels(ctx context.Context, provider, endpoint, key string) ([]strin
 		}
 	}
 	if len(models) == 0 {
-		return nil, errors.New("the AI service returned no compatible text models")
+		return nil, errors.New("AI_NO_COMPATIBLE_MODELS: the AI service returned no compatible text models")
 	}
 	return models, nil
 }
 
 func isAIChatModel(provider, model string) bool {
 	lower := strings.ToLower(model)
+	// A reviewed catalog entry can introduce a new naming family. Do not relax
+	// the filtering of arbitrary IDs from the provider's model listing.
+	if model != "" && model == aiProviderConfig(provider).Model {
+		return true
+	}
 	switch normaliseAIProvider(provider) {
 	case aiProviderDeepSeek:
 		return strings.HasPrefix(lower, "deepseek-")
@@ -1347,8 +1355,8 @@ type aiChatChoice struct {
 }
 
 type aiChatResponse struct {
-	Choices []aiChatChoice  `json:"choices"`
-	Error   json.RawMessage `json:"error"`
+	Choices []aiChatChoice `json:"choices"`
+	aiErrorEnvelope
 }
 
 func (choice aiChatChoice) answerText() (string, error) {
@@ -1380,8 +1388,8 @@ func (choice aiChatChoice) answerText() (string, error) {
 }
 
 func (result aiChatResponse) answerText() (string, error) {
-	if result.hasError() {
-		return "", errAIProviderFailure
+	if err := result.providerError(); err != nil {
+		return "", err
 	}
 	if len(result.Choices) == 0 {
 		return "", errors.New("the AI service returned no choices")
@@ -1559,6 +1567,9 @@ func aiHTTPStatusError(response *http.Response) error {
 			return errAIQuotaExceeded
 		}
 		return errAIRateLimited
+	}
+	if response.StatusCode >= 400 && isModelErrorEnvelope(data) {
+		return errAIModelUnavailable
 	}
 	detail := strings.TrimSpace(message.Message)
 	if detail == "" {

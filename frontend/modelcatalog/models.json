@@ -1,0 +1,16 @@
+{
+  "deepseek": { "recommended": "deepseek-v4-flash", "alternatives": ["deepseek-v4-pro"] },
+  "zhipu": { "recommended": "glm-4.7-flash" },
+  "qwen": { "recommended": "qwen-plus" },
+  "openai": {
+    "recommended": "gpt-6.1-terra",
+    "retirements": [
+      { "models": ["gpt-5-mini", "gpt-5-mini-2025-08-07"], "date": "2026-12-11" }
+    ]
+  },
+  "kimi": { "recommended": "kimi-k3" },
+  "bailian": { "recommended": "deepseek-v4-flash", "alternatives": ["deepseek-v4-pro"] },
+  "siliconflow": { "recommended": "deepseek-ai/DeepSeek-V4-Flash", "alternatives": ["Pro/deepseek-ai/DeepSeek-V4"] },
+  "openrouter": { "recommended": "openrouter/auto" },
+  "custom": { "recommended": "" }
+}

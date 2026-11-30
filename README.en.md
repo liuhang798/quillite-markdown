@@ -90,6 +90,8 @@ Switching modes preserves content, selection and undo history. The app remembers
 
 ## Features
 
+**AI model selection:** Refresh models in AI settings to select newly listed compatible models without waiting for a release. Known retirements show a date; one-click switching requires a replacement listed for the current credentials. A failed refresh does not change your selection, and an explicit model-unavailable error does not automatically resend your text.
+
 **Table images:** click a non-linked image in reading mode to zoom, use **Actual size** to inspect details and press Esc to return. In live editing, use the image controls to view or resize just that image. Keep its aspect ratio or undo a size change; viewing never modifies the file.
 
 **Reading translation:** right-click **Translate selection** to send just the selection to your configured AI service and read the Simplified Chinese translation alongside the original. For sections or the whole document, use **Translate side by side** and confirm before sending. Stop, resume or retry failed sections only. Copy the result or save a new `name.zh-CN.md` beside the original to keep relative attachments working; the source is never overwritten. A standalone chapter keeps the reference links, images and footnotes it uses. Formulas and footnote definitions remain in their original form and are not sent to the AI service.

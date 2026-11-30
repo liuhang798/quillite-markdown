@@ -914,7 +914,7 @@
         <div class="ai-provider-card">
           <span class="ai-provider-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 6.5h14v8.2c0 2.1-1.7 3.8-3.8 3.8H11l-4.2 2v-2.3A3.8 3.8 0 0 1 5 14.7V6.5Z"/><path d="M9 11.8c1.9 1.7 4.1 1.7 6 0M16.8 8.5l2.7-2"/></svg></span>
           <span><strong id="aiProviderName">DeepSeek</strong><small id="aiProviderDescription" data-i18n="aiProviderDescription">官方接口 · 自动配置服务地址</small></span>
-          <span class="ai-provider-meta"><em id="aiProviderModel">deepseek-v4-flash</em><button id="setDefaultAIProvider" class="ai-default-provider-button" type="button" data-i18n="aiDefaultModel">默认模型</button></span>
+          <span class="ai-provider-meta"><em id="aiProviderModel"></em><button id="setDefaultAIProvider" class="ai-default-provider-button" type="button" data-i18n="aiDefaultModel">默认模型</button></span>
         </div>
         <section id="aiKeyOnboarding" class="ai-key-onboarding">
           <span class="ai-key-step">1</span>
@@ -926,8 +926,9 @@
           <div><button id="editAIAPIKey" class="text-button" type="button" data-i18n="aiEditKey">修改</button><button id="deleteAIAPIKey" class="text-button danger-text-button" type="button" data-i18n="aiDeleteKey">删除</button></div>
         </section>
         <label id="aiAPIKeyField" class="ai-key-field"><span data-i18n="aiAPIKey">API Key</span><input id="aiAPIKey" type="password" autocomplete="new-password" spellcheck="false" data-i18n-placeholder="aiAPIKeyPlaceholder" placeholder="例如：sk-xxxxxxxx"><small id="aiAPIKeyState"></small></label>
-        <div id="aiModelSelectField" class="ai-model-field"><span class="ai-model-label"><label for="aiModel" data-i18n="aiModel">模型</label><button id="refreshAIModels" class="text-button" type="button" data-i18n="aiRefreshModels">刷新模型</button></span><select id="aiModel" aria-describedby="aiModelState"><option value="deepseek-v4-flash">deepseek-v4-flash</option><option value="deepseek-v4-pro">deepseek-v4-pro</option></select><small id="aiModelState" role="status" aria-live="polite" data-i18n="aiModelKeyRequired">请先填写并保存 API Key，再选择账号可用模型。</small></div>
+        <div id="aiModelSelectField" class="ai-model-field"><span class="ai-model-label"><label for="aiModel" data-i18n="aiModel">模型</label><button id="refreshAIModels" class="text-button" type="button" data-i18n="aiRefreshModels">刷新模型</button></span><select id="aiModel" aria-describedby="aiModelState"></select><small id="aiModelState" role="status" aria-live="polite" data-i18n="aiModelKeyRequired">请先填写并保存 API Key，再选择账号可用模型。</small></div>
         <div id="aiCustomModelField" class="ai-custom-model-field hidden"><span class="ai-model-label"><label for="aiCustomModel" data-i18n="aiCustomModel">模型名称</label><button id="refreshAICustomModels" class="text-button" type="button" data-i18n="aiRefreshModels">刷新模型</button></span><input id="aiCustomModel" type="text" list="aiCustomModelOptions" maxlength="200" autocomplete="off" spellcheck="false" data-i18n-placeholder="aiCustomModelPlaceholder" placeholder="输入服务商提供的模型 ID"><datalist id="aiCustomModelOptions"></datalist><small id="aiCustomModelState" role="status" aria-live="polite" data-i18n="aiCustomModelHint">先填写并保存 API Key，再输入模型 ID；也可在保存后刷新模型建议。</small></div>
+        <aside id="aiModelMigration" class="ai-privacy-note hidden" aria-live="polite"><span id="aiModelMigrationText"></span> <button id="applyAIModelMigration" type="button" class="text-button"></button></aside>
         <section id="aiDiagnostics" class="ai-diagnostics hidden" aria-labelledby="aiDiagnosticsTitle">
           <header><strong id="aiDiagnosticsTitle" data-i18n="aiDiagnosticsTitle">连接诊断</strong><small id="aiDiagnosticsSummary"></small></header>
           <div id="aiDiagnosticChecks" class="ai-diagnostic-checks"></div>

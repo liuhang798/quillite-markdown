@@ -43,10 +43,15 @@ func decodeAIEventStream(reader io.Reader, emit func(string)) (string, error) {
 	eventType := ""
 	completed, done, sawDelta, completeMessage := false, false, false, false
 	process := func() error {
-		if eventType == "error" {
+		isErrorEvent := eventType == "error"
+		eventType = ""
+		if isErrorEvent {
+			data := []byte(strings.Join(frame, "\n"))
+			if isModelErrorEnvelope(data) {
+				return errAIModelUnavailable
+			}
 			return errAIProviderFailure
 		}
-		eventType = ""
 		if len(frame) == 0 {
 			return nil
 		}
@@ -60,8 +65,8 @@ func decodeAIEventStream(reader io.Reader, emit func(string)) (string, error) {
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			return errAIResponseIncomplete
 		}
-		if event.hasError() {
-			return errAIProviderFailure
+		if err := event.providerError(); err != nil {
+			return err
 		}
 		if len(event.Choices) == 0 {
 			return nil
@@ -141,6 +146,54 @@ func decodeAIEventStream(reader io.Reader, emit func(string)) (string, error) {
 	return combined.String(), nil
 }
 
-func (result aiChatResponse) hasError() bool {
-	return len(result.Error) > 0 && !bytes.Equal(bytes.TrimSpace(result.Error), []byte("null"))
+func unavailableModelCode(code string) bool {
+	switch code {
+	case "model_not_found", "model_deprecated", "model_not_available":
+		return true
+	}
+	return false
+}
+
+type aiErrorCode struct {
+	Code json.RawMessage `json:"code"`
+	Type json.RawMessage `json:"type"`
+}
+
+func aiErrorField(raw json.RawMessage) string {
+	var value string
+	if len(raw) > 0 && raw[0] == '"' {
+		_ = json.Unmarshal(raw, &value)
+	}
+	return value
+}
+
+func (e aiErrorCode) modelUnavailable() bool {
+	return unavailableModelCode(aiErrorField(e.Code)) || unavailableModelCode(aiErrorField(e.Type))
+}
+
+type aiErrorEnvelope struct {
+	aiErrorCode
+	Error json.RawMessage `json:"error"`
+}
+
+// Only inspect machine-readable fields in an error context, not the text of
+// an answer or a vendor's free-form message. Some gateways omit the wrapper.
+func (e aiErrorEnvelope) hasUnavailableModelCode() bool {
+	var inner aiErrorCode
+	return e.modelUnavailable() || (len(e.Error) > 0 && json.Unmarshal(e.Error, &inner) == nil && inner.modelUnavailable())
+}
+
+func isModelErrorEnvelope(data []byte) bool {
+	var envelope aiErrorEnvelope
+	return json.Unmarshal(data, &envelope) == nil && envelope.hasUnavailableModelCode()
+}
+
+func (e aiErrorEnvelope) providerError() error {
+	if (len(e.Error) > 0 && !bytes.Equal(bytes.TrimSpace(e.Error), []byte("null"))) || aiErrorField(e.Type) == "error" {
+		if e.hasUnavailableModelCode() {
+			return errAIModelUnavailable
+		}
+		return errAIProviderFailure
+	}
+	return nil
 }

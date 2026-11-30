@@ -142,12 +142,13 @@ export function installReadingTranslation({current,comparison,bridge,t,sectionLi
     const controls=el('div',null,'rt-controls'),progress=el('strong'),toolbar=el('div',null,'rt-toolbar'),blocks=el('div');
     progress.setAttribute('role','status');
     const stop=btn(t('rtCancel'),()=>job.stop()),resume=btn(t('rtResume'),()=>job.run()),retry=btn(t('rtRetry'),()=>job.run('failed'));
+    const settingsButton=btn(t('rtSetup'),()=>configure());
     const copy=btn(t('rtCopy'),async()=>{const value=job.result();if(value===null)return;try{await navigator.clipboard.writeText(value);notify(t('rtCopied'));}catch{notify(t('rtCopyError'),'warning');}});
     const save=btn(t('rtSave'),async()=>{const value=job.result();if(value===null || saving || !same())return;saving=true;update();
       try{if(await bridge.saveReadingTranslation(owner.path,value))notify(t('rtSaved'));}catch{notify(t('rtSaveError'),'warning');}
       finally{saving=false;update();}
     });
-    controls.append(progress,toolbar,el('small',t('rtTip')+' '+t('rtPrivate')));toolbar.append(stop,resume,retry,copy,save);article.append(controls,blocks);
+    controls.append(progress,toolbar,el('small',t('rtTip')+' '+t('rtPrivate')));toolbar.append(stop,resume,retry,settingsButton,copy,save);article.append(controls,blocks);
     const views=sections.map(s=>{const box=el('section',null,'rt-section'),title=el('small',s.title || t('rtIntro')),status=el('p'),body=el('div');box.append(title,status,body);blocks.append(box);return {status,body};});
     let lastDone=-1;
     function update(){
@@ -157,12 +158,13 @@ export function installReadingTranslation({current,comparison,bridge,t,sectionLi
         if(r.status==='done')done++;else if(r.status==='failed')failed=true;else if(r.status==='pending')pending=true;
         const v=views[i];if(v.last===r.status)return;
         v.last=r.status;
-        v.status.textContent=t(({done:'rtDone',pending:'rtPending',running:'rtRunning',failed:r.reason?.includes('PROVIDER_CHANGED')?'rtChanged':r.reason?.includes('RESULT_INVALID')?'rtInvalid':'rtFailed'})[r.status]);
+        v.status.textContent=t(({done:'rtDone',pending:'rtPending',running:'rtRunning',failed:r.reason?.includes('AI_MODEL_UNAVAILABLE:')?'aiModelUnavailableHint':r.reason?.includes('PROVIDER_CHANGED')?'rtChanged':r.reason?.includes('RESULT_INVALID')?'rtInvalid':'rtFailed'})[r.status]);
         if(r.status==='done'){v.status.hidden=true;v.body.innerHTML=renderSafe(r.output,t('footnotes'),noteNumbers);}
       });
       const complete=done===rows.length;
       const text=t('rtProgress',{done,n:rows.length})+(complete?'':' · '+t(job.busy?'rtBusy':'rtStopped'));if(progress.textContent!==text)progress.textContent=text;
       stop.hidden=!job.busy;retry.hidden=job.busy || !failed;resume.hidden=job.busy || !pending;
+      settingsButton.hidden=!rows.some(r=>r.status==='failed' && r.reason?.includes('AI_MODEL_UNAVAILABLE:'));
       if(lastDone!==done){copy.disabled=!complete;lastDone=done;}save.disabled=!complete || saving;
     }
     job=readingTranslationJob(sections,{current:same,send:(id,parts)=>bridge.translateReadingParts({...pin,requestId:id,parts}),cancel:id=>bridge.cancelReadingTranslation(id),changed:update});

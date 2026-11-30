@@ -367,5 +367,5 @@ func integerText(value int) string {
 
 func stopAIChunkRetry(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, errAIRateLimited) || errors.Is(err, errAIQuotaExceeded)
+		errors.Is(err, errAIRateLimited) || errors.Is(err, errAIQuotaExceeded) || errors.Is(err, errAIModelUnavailable)
 }

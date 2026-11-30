@@ -6,6 +6,8 @@ All notable changes to Quillite Markdown are documented here.
 
 ### 简体中文
 
+- 11 月 30 日 AI 模型更新：OpenAI 新配置推荐 GPT-6.1 Terra。使用 GPT-5 mini 的用户可在验证账号可用模型后主动切换；不会自动替换现有设置，自定义端点不受影响。
+- 刷新模型列表失败不会误启用未验证的模型；同时刷新和切换时保留最终选择。服务明确告知模型不可用时，长文档不会重复发送。
 - 开发维护：按职责整理桌面后端、平台代码、资源和测试；原有启动、构建命令及前端运行时接口不变。
 - 阅读标注提供 8 种更易区分的颜色，选色菜单分两行显示，色点更大。明暗主题下，正文高亮与目录色点对应；已有标注沿用原颜色类别，无需重新标记。
 - 修复文档检查把 TextPack／TextBundle 内已有图片误报为缺失，以及允许联网后即时编辑区仍不显示外链图片的问题。支持一次粘贴或选择最多 32 张图片，按顺序插入，可一次撤销（#23）。
@@ -43,6 +45,8 @@ All notable changes to Quillite Markdown are documented here.
 
 ### English
 
+- November 30 AI model update: new OpenAI configurations recommend GPT-6.1 Terra. GPT-5 mini users can switch after verifying account access. Existing selections and custom endpoints are not changed automatically.
+- A failed refresh no longer enables an unverified model or rolls back a concurrent selection. Long documents are not resent when the provider explicitly reports that a model is unavailable.
 - The November 30 rebuild preserves text, captions and image order when pasting rich content with multiple image attachments, without inserting duplicate copies. Existing 3.3.0 users can download the refreshed installer from the website.
 - Choose from eight more distinct reading highlight colors in a two-row palette with larger swatches. Text highlights and heading dots correspond in both themes; existing marks keep their color categories.
 - Fix false missing-image reports in TextPack/TextBundle and refresh instant-editor images after granting network access. Paste or select up to 32 images in order and undo the insertion in one step (#23).

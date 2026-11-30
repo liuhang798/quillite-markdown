@@ -997,7 +997,7 @@ test('AI Edit supports isolated official and third-party providers and can repla
   assert.match(renderer, /const insertAt = insertMode[\s\S]*\? from : documentLength/);
   assert.match(renderer, /function replaceWithAIResult\(\)[\s\S]*const edit = state\.editorPresentation === 'live'[\s\S]*liveAIReplacement\(codeEditor\.state, changeFrom, changeTo, replacement\)[\s\S]*changes:\{from:changeFrom,to:changeTo,insert:replacement\}[\s\S]*codeEditor\.dispatch\(\{\s*\.\.\.edit,[\s\S]*userEvent: 'input\.ai'/);
   assert.match(renderer, /aiPrivacyNote: '只有你主动选择或确认检查的文档内容会发送给所选 AI 服务/);
-  assert.match(renderer, /const aiProviderConfigs = Object\.freeze\([\s\S]*glm-4\.7-flash[\s\S]*qwen-plus[\s\S]*gpt-5-mini[\s\S]*kimi-k3[\s\S]*aiProviderBailian[\s\S]*api\.siliconflow\.cn[\s\S]*openrouter\.ai[\s\S]*localhost:11434/);
+  assert.match(renderer, /const aiProviderConfigs = Object\.freeze\([\s\S]*recommendedAIModel\('openai'\)[\s\S]*aiProviderBailian[\s\S]*api\.siliconflow\.cn[\s\S]*openrouter\.ai[\s\S]*localhost:11434/);
   assert.match(renderer, /async function changeAIProvider\(\)[\s\S]*getAIProviderSettings\(provider\)/);
   assert.match(styles, /\.ai-key-saved-card \{[^}]*grid-template-columns/);
   assert.match(styles, /\.ai-rewrite-progress \{[^}]*grid-template-columns/);

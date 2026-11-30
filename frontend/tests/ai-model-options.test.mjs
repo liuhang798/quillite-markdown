@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { aiModelOptions } from '../src/ai-model-options.js';
+import { aiModelOptions, recommendedAIModel, aiModelRetirement } from '../src/ai-model-options.js';
 import { deleteAIModelCache, readAIModelCache, writeAIModelCache } from '../src/ai-model-cache.js';
 
 const source = readFileSync(new URL('../src/renderer.js', import.meta.url), 'utf8');
@@ -16,6 +16,7 @@ function harness() {
   const context = vm.createContext({ els, aiModelOptions, currentAISettings: { provider:'deepseek', hasApiKey:false }, aiSettingsEditingKey:false, aiModelsLoading:false, aiModelsByProvider:new Map(), aiSettingsLoadRequest:0, aiModelLoadRequest:0, aiModelAutoLoadTimer:0,
     pendingAIRewriteSelection:null,pendingAIRewriteAction:'',pendingAIDocumentReview:false,resumeAIDocumentReviewAfterSettings:false,
     window:{quilliteMarkdown:{}}, document:{createElement:element,body:{classList:element().classList}}, localStorage, readAIModelCache, writeAIModelCache, deleteAIModelCache, $:()=>element(), t:key=>key, aiErrorMessage:error=>error.message, requestAnimationFrame() {}, setTimeout, clearTimeout });
+  Object.assign(context, { recommendedAIModel, aiModelRetirement, diagnosticErrorMessage:e=>String(e?.message || e) });
   vm.runInContext(functions, context);
   context.renderAIProvider('deepseek');
   return context;
@@ -28,6 +29,107 @@ test('built-in DeepSeek candidates are separate from successful API results', ()
   assert.deepEqual(aiModelOptions('bailian', [], '', 'deepseek-v4-flash'), ['deepseek-v4-flash','deepseek-v4-pro']);
   assert.deepEqual(aiModelOptions('siliconflow', [], '', 'deepseek-ai/DeepSeek-V4-Flash'), ['deepseek-ai/DeepSeek-V4-Flash','Pro/deepseek-ai/DeepSeek-V4']);
   assert.deepEqual(aiModelOptions('custom', [], '', ''), []);
+});
+
+test('catalog rules are provider-scoped; old aliases remain until explicitly switched', async () => {
+  for (const id of ['gpt-5-mini','gpt-5-mini-2025-08-07']) {
+    assert.equal(aiModelRetirement('openai',id,'2026-12-10').retired,false);
+    assert.equal(aiModelRetirement('openai',id,'2026-12-11').retired,true);
+    for (const provider of ['custom','openrouter','deepseek']) assert.equal(aiModelRetirement(provider,id),null);
+  }
+  assert.equal(aiModelRetirement('openai','gpt-5-mini-custom'),null);
+  const recommended = recommendedAIModel('openai');
+  const c=harness();
+  c.currentAISettings={provider:'openai',model:'gpt-5-mini',hasApiKey:true,isDefault:true};
+  c.renderAIProvider('openai','gpt-5-mini');
+  let writes=0;
+  c.window.quilliteMarkdown.setDefaultAIProvider=async(provider,model)=>{
+    writes++; assert.equal(provider,'openai'); assert.equal(model,recommended);
+    return {...c.currentAISettings,model};
+  };
+  c.window.quilliteMarkdown.discoverAIModels=async()=>['gpt-another-model'];
+  await c.loadAIModels();
+  assert.equal(c.els.applyAIModelMigration.textContent,'aiChooseAvailable');
+  await c.applyAIModelMigration();
+  assert.equal(c.selectedAIModel(),'gpt-5-mini'); assert.equal(writes,0);
+  c.window.quilliteMarkdown.discoverAIModels=async()=>[recommended,'gpt-another-model'];
+  await c.loadAIModels();
+  assert.equal(c.selectedAIModel(),'gpt-5-mini'); assert.equal(writes,0);
+  await c.applyAIModelMigration();
+  assert.equal(c.currentAISettings.model,recommended); assert.equal(writes,1);
+  await c.applyAIModelMigration(); assert.equal(writes,1);
+  c.currentAISettings={provider:'openai',model:'gpt-5-mini',hasApiKey:true,isDefault:false};
+  c.renderAIProvider('openai','gpt-5-mini'); await c.applyAIModelMigration();
+  assert.equal(c.selectedAIModel(),recommended); assert.equal(c.currentAISettings.model,'gpt-5-mini'); assert.equal(writes,1);
+});
+
+function migrationHarness() {
+  const c=harness(), model='gpt-5-mini';
+  c.currentAISettings={provider:'openai',model,hasApiKey:true,isDefault:true};
+  c.renderAIProvider('openai',model);
+  return c;
+}
+
+test('migration uses only this account’s verified list, not the cache or a failed refresh', async () => {
+  const c=migrationHarness(), bridge=c.window.quilliteMarkdown, next=recommendedAIModel('openai');
+  bridge.setDefaultAIProvider=()=>assert.fail('unconfirmed model must not be saved');
+  writeAIModelCache(c.localStorage,'openai',c.els.aiBaseURL.value,[next]);
+  const offline=async()=>{throw Error('offline');};
+  bridge.discoverAIModels=offline;
+  await c.loadAIModels();
+  assert.equal(c.currentModelMigration().listed,null);
+  assert.equal(c.els.applyAIModelMigration.disabled,true);
+  await c.applyAIModelMigration();
+  bridge.discoverAIModels=async()=>['gpt-other'];
+  await c.loadAIModels();
+  bridge.discoverAIModels=offline;
+  await c.loadAIModels();
+  assert.equal(c.currentModelMigration().listed,false);
+  await c.applyAIModelMigration();
+  bridge.discoverAIModels=async()=>[next];
+  await c.loadAIModels();
+  assert.equal(c.currentModelMigration().listed,true);
+  bridge.discoverAIModels=async()=>{throw Error('AI_NO_COMPATIBLE_MODELS: empty');};
+  await c.loadAIModels();
+  assert.equal(c.currentModelMigration().listed,false);
+  bridge.discoverAIModels=async()=>[next]; await c.loadAIModels();
+  c.els.aiAPIKey.value='different-test-credential'; c.scheduleAIModelDiscovery(); c.clearAIModelAutoLoad();
+  bridge.discoverAIModels=offline; await c.loadAIModels();
+  assert.equal(c.currentModelMigration().listed,null);
+  await c.applyAIModelMigration();
+  assert.equal(c.currentAISettings.model,'gpt-5-mini');
+});
+
+for (const success of [true,false]) for (const saveFirst of [true,false]) {
+  test(`migration and ${success?'successful':'failed'} refresh retain the committed selection (saveFirst=${saveFirst})`,async()=>{
+    const c=migrationHarness(), next=recommendedAIModel('openai'), bridge=c.window.quilliteMarkdown;
+    bridge.discoverAIModels=async()=>[next]; await c.loadAIModels();
+    const write=deferred(), refresh=deferred();
+    bridge.setDefaultAIProvider=()=>write.promise;
+    const switching=c.applyAIModelMigration();
+    bridge.discoverAIModels=()=>refresh.promise;
+    const loading=c.loadAIModels();
+    const save=async()=>{write.resolve({...c.currentAISettings,model:next}); await switching;};
+    const list=async()=>{if(success)refresh.resolve([next,'gpt-other']);else refresh.reject(Error('offline'));await loading;};
+    if(saveFirst){await save();await list();}else{await list();await save();}
+    assert.equal(c.currentAISettings.model,next);
+    assert.equal(c.selectedAIModel(),next);
+    assert.equal(c.currentModelMigration(),null);
+  });
+}
+
+test('catalog entries have valid unique retirement dates and recommend a non-retiring model', () => {
+  const catalog=JSON.parse(readFileSync(new URL('../modelcatalog/models.json',import.meta.url),'utf8'));
+  for(const [provider,entry] of Object.entries(catalog)){
+    assert.equal(typeof entry.recommended,'string');
+    assert.ok(entry.recommended || provider==='custom');
+    const seen=new Set([entry.recommended]);
+    for(const rule of entry.retirements || []){
+      assert.equal(new Date(rule.date).toISOString().slice(0,10),rule.date);
+      assert.ok(rule.models.length);
+      for(const id of rule.models){assert.ok(id && !seen.has(id)); seen.add(id);}
+    }
+  }
 });
 
 test('missing key exposes candidates without fetching or leaving selector disabled', async () => {

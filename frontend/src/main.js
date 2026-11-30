@@ -1,4 +1,5 @@
 import './styles.css';
+import { recommendedAIModel } from './ai-model-options.js';
 import * as Backend from '../wailsjs/go/main/App.js';
 import { documentMediaRanges, rebaseMarkdownImages } from './portable-images.js';
 import { directoryFromDocumentPath } from './library-state.js';
@@ -20,15 +21,15 @@ const mockUpdate = new URLSearchParams(window.location.search).has('mockUpdate')
 const browserRecoveryKey = 'quilliteDocumentRecovery';
 const maskBrowserAIKey = value => value.length > 8 ? `${value.slice(0, 4)}••••••••${value.slice(-4)}` : '••••••••';
 const browserAIProviders = {
-  deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-v4-flash' },
-  zhipu: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.7-flash' },
-  qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-5-mini' },
-  kimi: { baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3' },
-  bailian: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'deepseek-v4-flash' },
-  siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V4-Flash' },
-  openrouter: { baseUrl: 'https://openrouter.ai/api/v1', model: 'openrouter/auto' },
-  custom: { baseUrl: 'http://localhost:11434/v1', model: '' }
+  deepseek: { baseUrl: 'https://api.deepseek.com', model: recommendedAIModel('deepseek') },
+  zhipu: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: recommendedAIModel('zhipu') },
+  qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: recommendedAIModel('qwen') },
+  openai: { baseUrl: 'https://api.openai.com/v1', model: recommendedAIModel('openai') },
+  kimi: { baseUrl: 'https://api.moonshot.cn/v1', model: recommendedAIModel('kimi') },
+  bailian: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: recommendedAIModel('bailian') },
+  siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', model: recommendedAIModel('siliconflow') },
+  openrouter: { baseUrl: 'https://openrouter.ai/api/v1', model: recommendedAIModel('openrouter') },
+  custom: { baseUrl: 'http://localhost:11434/v1', model: recommendedAIModel('custom') }
 };
 const normalizeBrowserAIProvider = provider => Object.hasOwn(browserAIProviders, provider) ? provider : 'deepseek';
 const browserAIKeyName = provider => `aiMaskedApiKey:${normalizeBrowserAIProvider(provider)}`;
