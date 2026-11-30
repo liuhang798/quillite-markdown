@@ -7,13 +7,13 @@ All notable changes to Quillite Markdown are documented here.
 ### 简体中文
 
 - 开发维护：按职责整理桌面后端、平台代码、资源和测试；原有启动、构建命令及前端运行时接口不变。
-- 阅读标注由 3 色扩展为 8 色，选色菜单分两行显示；新颜色也用于目录色点，原有标注保持不变。
+- 阅读标注提供 8 种更易区分的颜色，选色菜单分两行显示，色点更大。明暗主题下，正文高亮与目录色点对应；已有标注沿用原颜色类别，无需重新标记。
 - 修复文档检查把 TextPack／TextBundle 内已有图片误报为缺失，以及允许联网后即时编辑区仍不显示外链图片的问题。支持一次粘贴或选择最多 32 张图片，按顺序插入，可一次撤销（#23）。
 
 ### English
 
 - Maintenance: organize desktop services, platform code, embedded resources and tests without changing launch/build commands or the runtime JS bridge.
-- Choose from eight private highlight colors in a two-row palette. Heading dots use the same colors, and existing highlights keep their original shades.
+- Choose from eight more distinct reading highlight colors in a two-row palette with larger swatches. Text highlights and heading dots correspond in both themes; existing marks keep their color categories.
 - Fix false missing-image reports in TextPack/TextBundle and refresh instant-editor images after granting network access. Paste or select up to 32 images in order and undo the insertion in one step (#23).
 
 ## [3.3.0] - 2026-11-27

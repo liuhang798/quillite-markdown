@@ -58,22 +58,45 @@ try {
   const swatches=menu.locator('.reading-mark-colors [data-color]');
   const palette=await swatches.evaluateAll(bs=>bs.map(b=>({id:b.dataset.color,label:b.textContent,
     top:b.offsetTop,dot:getComputedStyle(b,'::before').backgroundColor})));
-  assert.deepEqual(palette.map(p=>p.label),['Yellow','Mint','Lilac','Sky blue','Apricot','Rose','Teal','Slate']);
+  assert.deepEqual(palette.map(p=>p.label),['Yellow','Green','Violet','Cobalt','Orange','Cerise','Cyan','Graphite']);
   assert.equal(new Set(palette.map(p=>p.dot)).size,8);
   assert.equal(palette.filter(p=>p.top===palette[0].top).length,4);
   assert.equal(new Set(palette.map(p=>p.top)).size,2);
+  // Guard against regressing to eight almost-identical pastels, not just identical RGB values.
+  const linear=css=>css.match(/[\d.]+/g).map(Number).map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  const luminance=([r,g,b])=>.2126*r+.7152*g+.0722*b;
+  const oklab=([r,g,b])=>{
+    const l=Math.cbrt(.41222147*r+.53633254*g+.05144599*b), m=Math.cbrt(.21190350*r+.68069955*g+.10739696*b), s=Math.cbrt(.08830246*r+.28171884*g+.62997871*b);
+    return [.210454*l+.793618*m-.004072*s,1.977998*l-2.428592*m+.450594*s,.025904*l+.782772*m-.808676*s];
+  };
+  const seen={light:[],dark:[]};
   for(const {id,dot:swatchColor} of palette) {
     await menu.locator('[data-color='+id+']').click();
     assert.equal(await markCount(id),id==='mint'?2:1);
     const headingDot=page.locator('#toc [data-reading-dot='+id+']');
     assert.equal(await headingDot.evaluate(el=>getComputedStyle(el,'::after').backgroundColor),swatchColor);
-    const backgrounds=await page.evaluate(id=>{
+    const styles=await page.evaluate(id=>{
       const root=document.documentElement,old=root.dataset.colorMode,h=document.querySelector('#markdownContent h1');
-      try {return ['light','dark'].map(mode=>{root.dataset.colorMode=mode;return getComputedStyle(h,'::highlight(quillite-reading-'+id+')').backgroundColor;});}
-      finally {root.dataset.colorMode=old;}
+      try {return ['light','dark'].map(mode=>{
+        root.dataset.colorMode=mode;
+        const hl=getComputedStyle(h,'::highlight(quillite-reading-'+id+')');
+        const dot=getComputedStyle(document.querySelector('.reading-mark-colors [data-color='+id+']'),'::before');
+        return {mode,bg:hl.backgroundColor,fg:hl.color,dot:dot.backgroundColor,size:dot.width,
+          toc:getComputedStyle(document.querySelector('#toc [data-reading-dot='+id+']'),'::after').backgroundColor};
+      });} finally {if(old===undefined)delete root.dataset.colorMode;else root.dataset.colorMode=old;}
     },id);
-    assert.notEqual(backgrounds[0],backgrounds[1],id+' has distinct light and dark highlights');
-    assert.ok(backgrounds.every(bg=>bg && bg!=='rgba(0, 0, 0, 0)' && bg!=='transparent'));
+    assert.notEqual(styles[0].bg,styles[1].bg);
+    for(const {mode,bg,fg,dot,toc,size} of styles) {
+      assert.equal(toc,dot);assert.equal(size,'12px');
+      for(const color of [bg,fg,dot])assert.match(color,/^rgb\(/);
+      const lum=[luminance(linear(bg)),luminance(linear(fg))].sort((a,b)=>a-b);
+      assert.ok((lum[1]+.05)/(lum[0]+.05)>=4.5,mode+' readable text: '+id);
+      const pair=[oklab(linear(dot)),oklab(linear(bg))];
+      for(const prev of seen[mode])pair.forEach((v,i)=>{
+        assert.ok(Math.hypot(...v.map((x,k)=>x-prev[i][k]))>=[.10,.075][i],mode+' colors too similar: '+id);
+      });
+      seen[mode].push(pair);
+    }
     await page.mouse.click(...headingPoint);await menu.waitFor();
     assert.equal(await menu.locator('[aria-pressed=true]').getAttribute('data-color'),id);
   }
@@ -82,7 +105,7 @@ try {
   assert.equal(await page.locator('#toc [data-reading-dot=purple]').count(),1);
   const dot=page.locator('#toc [data-reading-dot=purple]');
   assert.equal(await dot.evaluate(a=>getComputedStyle(a).display),'flex');
-  assert.equal(await dot.evaluate(a=>getComputedStyle(a,'::after').width),'7px');
+  assert.equal(await dot.evaluate(a=>getComputedStyle(a,'::after').width),'8px');
   await page.emulateMedia({media:'print'});
   assert.equal(await dot.evaluate(a=>getComputedStyle(a,'::after').display),'none');
   await page.emulateMedia({media:'screen'});

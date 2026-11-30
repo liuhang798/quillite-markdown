@@ -1170,39 +1170,42 @@ html[lang="en"] #moreMenu .settings-submenu.popover button > span:first-child { 
 .reading-mark-menu .reading-mark-colors button { width: auto; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px; font-size: 12px; }
 @media (max-width: 285px) { .reading-mark-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .reading-mark-colors button[aria-pressed=true] { outline: 1px solid var(--accent); }
-.reading-mark-colors button::before, .toc a[data-reading-dot]::after { content:''; display:inline-block; width:9px; height:9px; flex:none; border-radius:50%; background:var(--reading-dot); }
+.reading-mark-colors button::before, .toc a[data-reading-dot]::after { content:''; display:inline-block; width:12px; height:12px; flex:none; border-radius:50%; background:var(--reading-dot); box-shadow:inset 0 0 0 1px rgb(0 0 0 / 12%); }
 .toc a[data-reading-dot] { display:flex; align-items:center; }
-.toc a[data-reading-dot]::after { width:7px; height:7px; margin-inline-start:5px; vertical-align:middle; }
-.reading-mark-colors [data-color=yellow], .toc [data-reading-dot=yellow] { --reading-dot:#d8aa38; }
-.reading-mark-colors [data-color=mint], .toc [data-reading-dot=mint] { --reading-dot:#56ac89; }
-.reading-mark-colors [data-color=purple], .toc [data-reading-dot=purple] { --reading-dot:#ac85d4; }
-.reading-mark-colors [data-color=blue], .toc [data-reading-dot=blue] { --reading-dot:#69a5e0; }
-.reading-mark-colors [data-color=orange], .toc [data-reading-dot=orange] { --reading-dot:#e08d47; }
-.reading-mark-colors [data-color=rose], .toc [data-reading-dot=rose] { --reading-dot:#d97193; }
-.reading-mark-colors [data-color=teal], .toc [data-reading-dot=teal] { --reading-dot:#399ba6; }
-.reading-mark-colors [data-color=slate], .toc [data-reading-dot=slate] { --reading-dot:#8994a5; }
+.toc a[data-reading-dot]::after { width:8px; height:8px; margin-inline-start:5px; vertical-align:middle; }
+/* Color IDs are persisted. Change the palette, not the keys used by existing marks. */
+.reading-mark-colors [data-color=yellow], .toc [data-reading-dot=yellow] { --reading-dot:#e7ba00; --reading-dot-dark:#ffdf24; }
+.reading-mark-colors [data-color=mint], .toc [data-reading-dot=mint] { --reading-dot:#288027; --reading-dot-dark:#72d453; }
+.reading-mark-colors [data-color=purple], .toc [data-reading-dot=purple] { --reading-dot:#8b42ce; --reading-dot-dark:#bc85ff; }
+.reading-mark-colors [data-color=blue], .toc [data-reading-dot=blue] { --reading-dot:#2858d8; --reading-dot-dark:#6999ff; }
+.reading-mark-colors [data-color=orange], .toc [data-reading-dot=orange] { --reading-dot:#d75a09; --reading-dot-dark:#ff903a; }
+.reading-mark-colors [data-color=rose], .toc [data-reading-dot=rose] { --reading-dot:#c92250; --reading-dot-dark:#ff6088; }
+.reading-mark-colors [data-color=teal], .toc [data-reading-dot=teal] { --reading-dot:#008e9e; --reading-dot-dark:#29ccdb; }
+.reading-mark-colors [data-color=slate], .toc [data-reading-dot=slate] { --reading-dot:#53565c; --reading-dot-dark:#acafb5; }
+:root[data-color-mode=dark] .reading-mark-colors button::before,
+:root[data-color-mode=dark] .toc a[data-reading-dot]::after { background:var(--reading-dot-dark); }
 .reading-mark-issues { margin:10px 0; padding:8px 12px; border:1px solid var(--line); border-radius:8px; color:var(--text); background:var(--paper-strong); }
 .reading-mark-issues summary { cursor:pointer; font-size:13px; }
 .reading-mark-issues p { display:flex; align-items:center; gap:8px; }
 .reading-mark-issues p span { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .reading-mark-issues button { color:var(--accent-strong); }
 @media screen {
-  ::highlight(quillite-reading-yellow) { background-color:#ffe493; color:#332b1b; }
-  ::highlight(quillite-reading-mint) { background-color:#b2e8cf; color:#173529; }
-  ::highlight(quillite-reading-purple) { background-color:#e0ccfa; color:#32263f; }
-  ::highlight(quillite-reading-blue) { background-color:#c5e2ff; color:#183853; }
-  ::highlight(quillite-reading-orange) { background-color:#ffcfaa; color:#522c18; }
-  ::highlight(quillite-reading-rose) { background-color:#facbd9; color:#512434; }
-  ::highlight(quillite-reading-teal) { background-color:#ace3e6; color:#153e43; }
-  ::highlight(quillite-reading-slate) { background-color:#d6dce5; color:#283448; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-yellow) { background-color:#67551d; color:#fff0b4; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-mint) { background-color:#264f40; color:#d1f8e6; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-purple) { background-color:#524164; color:#f0ddff; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-blue) { background-color:#294d70; color:#dceeff; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-orange) { background-color:#69432b; color:#ffe6ce; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-rose) { background-color:#69384c; color:#ffdeeb; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-teal) { background-color:#23545a; color:#cff6f8; }
-  :root[data-color-mode=dark] ::highlight(quillite-reading-slate) { background-color:#444f61; color:#eff3fa; }
+  ::highlight(quillite-reading-yellow) { background-color:#ffea68; color:#1b1b20; }
+  ::highlight(quillite-reading-mint) { background-color:#a1e27d; color:#1b1b20; }
+  ::highlight(quillite-reading-purple) { background-color:#d4abff; color:#1b1b20; }
+  ::highlight(quillite-reading-blue) { background-color:#98bdff; color:#1b1b20; }
+  ::highlight(quillite-reading-orange) { background-color:#ffae6b; color:#1b1b20; }
+  ::highlight(quillite-reading-rose) { background-color:#ff9cb9; color:#1b1b20; }
+  ::highlight(quillite-reading-teal) { background-color:#76e0e8; color:#1b1b20; }
+  ::highlight(quillite-reading-slate) { background-color:#bdc0c5; color:#1b1b20; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-yellow) { background-color:#806a08; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-mint) { background-color:#346522; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-purple) { background-color:#65408a; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-blue) { background-color:#2b4c99; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-orange) { background-color:#92431a; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-rose) { background-color:#8a2f4b; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-teal) { background-color:#0c666f; color:#fffaf5; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-slate) { background-color:#505158; color:#fffaf5; }
 }
 @media print { #readingMarkMenu, #readingMarkIssues, .toc a[data-reading-dot]::after { display:none !important; } }
 .recent-context-menu button { align-items: center; justify-content: flex-start; gap: 10px; color: var(--text); }
