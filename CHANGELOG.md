@@ -2,10 +2,65 @@
 
 All notable changes to Quillite Markdown are documented here.
 
+## [Unreleased]
+
+- 开发维护：按职责整理桌面后端、契约测试与设计资料，保留原有构建入口和桌面调用接口。
+- Development: organized the desktop backend, contract tests and design assets without changing the build entry point or desktop bridge.
+
+- 修复甘特图排期外的“今天”标记撑大画布，导致放大查看时适应窗口过小或 100% 显示空白；保留排期内标记，不修改文档源码。
+- Keep off-schedule Gantt today markers from stretching the canvas and making fitted charts tiny or 100% views empty. Preserve in-range markers and document source.
+
+- 新增 Mermaid 与数据图表大图查看：支持滚轮／按钮／快捷键缩放、拖动平移、适应窗口和原始大小；覆盖阅读、分栏预览及即时渲染，保留数据图表交互，不修改文档或导出尺寸。
+- Added an enlarged Mermaid/data-chart viewer with wheel, button and keyboard zoom, drag-to-pan, fit-to-window and actual-size controls across reading, split preview and live editing. Existing data-chart interactions, document content and export dimensions are preserved.
+
+- 修复侧边栏启动时先展开再收起：在首屏绘制前应用收起偏好，正常手动展开／收起仍可使用。
+- Apply the collapsed sidebar preference before first paint to avoid startup flashing or collapse animation, while retaining manual toggling.
+
+- 侧边栏自动记住上次展开／收起状态，移除启动选项菜单，旧的强制展开／收起选项不再生效。分栏预览按编辑光标的相对高度定位，手动滚动预览后暂停跟随，回到编辑区操作后恢复。
+- The sidebar automatically remembers its last state. Removed startup options; legacy always-expanded/collapsed policies no longer apply. Split preview follows the caret’s relative height and pauses after manual preview scrolling until editor interaction resumes.
+
+- 修复本地图片 file URL 重复解码、导出缺图提示和代码块复制失焦异常。
+- Fixed double decoding of local image file URLs, missing-image export guidance and unfocused code-copy errors.
+
+### 简体中文
+
+- 拼写检查的词典语言改为二级菜单内直接列出可点击选项，当前项显示勾选，不再使用下拉框；保留原有自动、美式和英式设置。
+
+- 将标记英文错词、词典语言和清空个人词典收进“拼写检查”二级菜单；移除“更多”中的导出与打印重复入口，保留阅读页入口、打印快捷键和文档工具。
+
+- 修复目录公式显示为重复纯文本：阅读目录、编辑目录与正文 `[TOC]` 统一渲染标题公式，支持公式源码搜索与完整公式高亮；保留原有章节锚点，不改写文档。
+
+- 打开文档超过 300 毫秒显示轻量加载动画，超过 3 秒追加等待说明，保留当前页面与文件列表。分阶段渲染并在阶段间让出主线程，完成、取消、失败或切换文档后清理提示，支持中英文与减少动态效果设置。
+- 取消大文档强制只读安全模式，恢复完整阅读、编辑、搜索、打印及导出，内嵌图片不再触发功能限制。优化公式前缀识别、无目录标记/表格元数据的解析和视口外正文布局，延迟图片加载并避免重复保存 Base64 HTML 属性；打印/导出加载完整图片，不改写原文。
+- PicGo CLI 验证按钮改为“验证上传配置”，明确无需选图；成功后展示醒目状态卡并弹窗确认“保存并启用”，取消/Escape 不启用，过期异步确认不能保存其他设置会话。
+- 修复 PicGo CLI 仅检测到版本就允许启用、未配置图床时图片一直回退本地的问题。新增 CLI 浏览器登录和已有配置选择，登录使用独立配置、不覆盖原配置；必须经确认上传内置测试 PNG 并获得 HTTPS 地址后才能保存。鉴权/额度失败给出明确说明，不自动上传既有图片或重试失败上传。
+- 优化 PicGo CLI 准备界面：独立进度卡片显示真实下载百分比、已下载大小、校验/解压/安装/检查阶段和已用时；安装阶段不模拟百分比。按钮分组、手动路径默认收起，支持窄窗口和深色主题。
+- PicGo CLI 新增“一键准备”：经确认直接从 Node.js/npm 官方来源下载固定版本，校验运行时 SHA-256 和锁定依赖完整性，禁用依赖安装脚本；隔离系统 Node/npm 配置，准备失败不更改上传设置，准备过程不上传图片。
+- 新增独立 PicGo CLI 图片上传模式：按需启动，无需后台 Server，支持自动检测和自定义可执行路径，复用 CLI 图床配置。上传失败或超时保留本地附件；只传递已验证图片的临时副本，不通过 shell 拼接命令、不自动重复上传。
+
+### English
+
+- Dictionary languages are now directly selectable, checked items inside the Spell check submenu instead of a dropdown, preserving Auto, US and UK settings.
+
+- Grouped misspelling marks, dictionary language and personal dictionary clearing under the Spell check submenu. Removed duplicate Export/Print entries from More while retaining reading-page actions, the print shortcut and Document tools.
+
+- Fixed heading equations appearing as duplicated plain text in reading/editing outlines and inline `[TOC]`. Equations now render with source-text search and whole-formula highlighting, preserving existing section anchors and document content.
+
+- Added a document-loading indicator after 300 ms and a longer-wait hint after 3 seconds, preserving the current page and file list. Rendering yields between preparation stages; indicators are cleared on completion, cancellation, failure or document changes, with bilingual and reduced-motion support.
+- Removed forced read-only safe mode for large documents; reading, editing, search, printing and export remain available, including documents with embedded images. Optimized formula prefix checks, marker/metadata-free parsing and offscreen prose layout; lazy-load images and avoid duplicate Base64 HTML attributes. Print/export load complete images without rewriting the source.
+- Renamed the PicGo CLI test action to “Verify upload settings”, explicitly requiring no image selection. Success shows a prominent status card and “Save & enable” confirmation; Cancel/Escape never enables uploading and stale confirmations cannot save another settings session.
+- Fixed CLI version detection incorrectly enabling unconfigured hosting. Added browser sign-in through the CLI and existing-config selection, with isolated login profiles. Enabling now requires an explicitly confirmed built-in PNG upload returning HTTPS. Authentication/quota failures are explained; existing images are not automatically uploaded and failures are not retried.
+- Refined PicGo CLI preparation with a dedicated progress card showing real download percentage/bytes, verification/extraction/installation/checking stages and elapsed time. Installation uses indeterminate progress, not a simulated percentage. Grouped actions and collapsed advanced paths support narrow windows and dark mode.
+- Added one-click PicGo CLI preparation from official Node.js/npm sources after confirmation, with pinned runtime SHA-256 and dependency integrity verification, disabled lifecycle scripts, and isolated Node/npm configuration. Failures leave upload settings unchanged; preparation never uploads images.
+- Added an independent, on-demand PicGo CLI image upload mode with executable detection and custom paths, reusing the CLI's provider configuration without a background Server. Failures and timeouts preserve local assets. Only validated image snapshots are passed to the CLI, without shell command interpolation or automatic upload retries.
+
 ## [3.0.1] - 2026-10-21
 
 ### 简体中文
 
+- 修复文档内相对 Markdown 链接被误交给浏览器并打开 `wails.localhost` 错误页：本地文档在软件内打开，支持中文／空格路径及章节锚点；保留未保存确认，缺失或不支持的目标不离开当前文档。
+- 新建文档的 Ctrl / ⌘ + S 直接保存当前文件，自动保存后不再强制弹出另存窗口；“另存为”及 Ctrl / ⌘ + Shift + S 保留，文件冲突和权限保护不变。
+- 修复点击图表及返回渲染后出现顶部、左侧绿色选区色条：整张图表只显示边框提示，保留文字/跨块/多选高亮、图表复制删除和撤回，不改动源码。
 - 修复 macOS 批量“清除所选”可能无响应：改用应用内确认窗口，统一支持上方按钮、右键菜单和 Delete；取消不改动记录，失败项保留供重试，只清除最近记录与置顶，不删除文件或影响收藏及未保存文档。
 - 更新下载遇到连接重置或截断时最多重试三次，每次重新下载并完成 SHA-256 校验后才允许安装；失败保留当前应用并提供官网下载提示。
 - AI 请求遇到 429 限流或额度不足时停止分段自动重试，摘要、改写和审校统一显示额度／套餐／频率限制说明，不修改原文。
@@ -21,6 +76,9 @@ All notable changes to Quillite Markdown are documented here.
 
 ### English
 
+- Remove stray top/left selection bars when selecting charts or returning from source. Whole-chart selections use a card border while retaining text/cross-block/multiple selections, copying, deletion and undo without changing Markdown.
+- Ctrl / ⌘ + S saves new documents to their current file instead of forcing Save As after autosave. Explicit Save As and Ctrl / ⌘ + Shift + S remain available, with conflict and permission safeguards unchanged.
+- Fix relative Markdown links opening a broken `wails.localhost` browser page. Local documents now open in the app with Unicode/space paths and section anchors, preserving unsaved-change confirmation and the current document on missing or unsupported targets.
 - Fix unresponsive bulk Clear selected on macOS by using an in-app confirmation dialog for the toolbar, context menu and Delete key. Cancel preserves records and failed items remain retryable; only recent records and pins are removed, not files, favorites or unsaved documents.
 - Retry reset/truncated update downloads up to three attempts, restarting each download and requiring SHA-256 verification before installation. Failed downloads preserve the current application and offer manual-download guidance.
 - Stop automatic chunk retries on AI rate limits or exhausted quota. Summary, rewriting and review share actionable account/plan/rate-limit guidance without changing the source document.

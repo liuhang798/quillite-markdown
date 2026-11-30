@@ -116,10 +116,16 @@ try {
     });
     assert.equal((queuedExport.match(/src="data:image/g)||[]).length,20,'export waits for the whole queue, even beyond the decode timeout');
     await page.evaluate(()=>{
-      window.quilliteMarkdown.readImageData=async()=>'';
+      window.restoredAttachment='';
+      window.quilliteMarkdown.readImageData=async()=>window.restoredAttachment;
       window.resourceAudit.open({path:'missing.md',name:'missing.md',directory:'.',content:'![missing](assets/missing.png)'});
     });
     await assert.rejects(page.evaluate(()=>window.resourceAudit.exportHTML()),/EXPORT_IMAGE_RESOURCE_FAILED/);
+    const repairedExport=await page.evaluate(()=>{
+      window.restoredAttachment='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN3cAAAAASUVORK5CYII=';
+      return window.resourceAudit.exportHTML();
+    });
+    assert.match(repairedExport, /src="data:image/, 'export sees the restored attachment without reopening the document');
     const printing = await page.evaluate(async () => {
       const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN3cAAAAASUVORK5CYII=';
       const printed=[];

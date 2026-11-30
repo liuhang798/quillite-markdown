@@ -11,8 +11,8 @@ Go 1.25、Node.js 22、Wails 2.13。从仓库根目录运行 / Run from the repo
 ```bash
 cd frontend
 npm ci
-npm test
 npm run build
+npm test
 cd ..
 go test ./...
 go vet ./...

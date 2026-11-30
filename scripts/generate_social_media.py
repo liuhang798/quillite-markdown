@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SCREENSHOTS = ROOT / "screenshots"
-OUTPUT = ROOT / "social-media" / "portrait-2026-07-22"
+OUTPUT = ROOT / "docs" / "marketing" / "social-media" / "portrait-2026-07-22"
 ACCENT = (21, 154, 99)
 DARK = (17, 61, 42)
 MUTED = (54, 104, 78)

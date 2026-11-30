@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createImageLoadSession } from '../src/image-load-session.js';
+import { createImageLoadSession, loadPreviewImages, waitForPreviewImageReads } from '../src/image-load-session.js';
+
+test('export retries only failed local reads and recovers a restored attachment', async () => {
+  const calls = [], good = 'data:image/png;base64,AA==';
+  const images = ['missing.png','ok.png'].map(ref => ({
+    isConnected:true, dataset:{markdownSrc:ref}, removeAttribute(){}, classList:{add(){}, remove(){}}
+  }));
+  const container = {querySelectorAll:()=>images, contains:img=>images.includes(img)};
+  let restored = false;
+  loadPreviewImages(container, {readImageData: async ref => {
+    calls.push(ref);
+    if (!restored && ref === 'missing.png') throw new Error('ENOENT');
+    return good;
+  }});
+  await new Promise(setImmediate);
+  await assert.rejects(waitForPreviewImageReads(container), /local image unavailable/);
+  restored = true;
+  await waitForPreviewImageReads(container);
+  await waitForPreviewImageReads(container);
+  assert.deepEqual(calls, ['missing.png','ok.png','missing.png','missing.png']);
+  assert.equal(images[0].src, good);
+});
 const image = 'data:image/png;base64,YQ==';
 const tick = () => new Promise(resolve => setImmediate(resolve));
 

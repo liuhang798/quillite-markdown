@@ -1,10 +1,12 @@
 # Release Guide
 
+**只重新打包 / Local rebuild:** keep the version in `wails.json`, run the checks below, then build the [Windows installer](#local-windows-packaging). Stop there. A local rebuild does not require a commit, a tag, a GitHub Release or a website update. Section 1 and sections 3–4 are for an explicitly requested public release.
+
 ## 1. Update the version
 
 Keep the version synchronized in:
 
-- `app.go` (`appVersion`)
+- `internal/desktop/app.go` (`appVersion`)
 - `wails.json` (`info.productVersion`)
 - `frontend/package.json` and `frontend/package-lock.json`
 - visible version labels in `frontend/index.html`, `frontend/src/main.js`, and `frontend/src/renderer.js`
@@ -16,23 +18,26 @@ Every release must have a matching `## [version]` section in `CHANGELOG.md`. The
 
 ## 2. Verify locally
 
-```bash
-go test ./...
-cd frontend
-npm install
-npm run build
-```
+Run the [core checks](docs/testing.md) from the repository root: install the locked frontend dependencies, build the frontend, run frontend tests, then Go tests, vet and the release safety gate. The executable embeds `frontend/dist`; a clean checkout cannot run the full Go checks before that directory exists.
 
-On Windows, build the installer with:
+### Local Windows packaging
+
+Use PowerShell 7, Wails and NSIS. Build in a fresh working copy of **the source you intend to ship**, including any intended uncommitted changes. Do not run `-clean` against a `build/bin` that contains archived releases.
 
 ```powershell
-$version = (Get-Content wails.json | ConvertFrom-Json).info.productVersion
-$installer = "build/bin/quillite-markdown-$version-windows-amd64.exe"
+$ErrorActionPreference = 'Stop'
+$version = (Get-Content -Raw wails.json | ConvertFrom-Json).info.productVersion
+$name = "quillite-markdown-$version-windows-amd64.exe"
+$core = Join-Path 'build/bin' $name
+$final = Join-Path 'build/bin/complete' $name
 wails build -clean -platform windows/amd64 -nsis -installscope user -webview2 embed -trimpath
-./scripts/build-windows-launcher.ps1 -CoreInstaller $installer -Output $installer
+if ($LASTEXITCODE -ne 0) { throw 'Wails/NSIS build failed' }
+./scripts/build-windows-launcher.ps1 -CoreInstaller $core -Output $final
+Get-Item -LiteralPath $final | Select-Object FullName, Length, LastWriteTime
+Get-FileHash -LiteralPath $final -Algorithm SHA256
 ```
 
-The raw NSIS output is only the internal installer core. A Windows release is complete only after `build-windows-launcher.ps1` adds the custom launcher and validates the final `QUILLITE_PAYLOAD` marker.
+Deliver **the file in `complete`**, not the raw NSIS core. The wrapper verifies length and the trailing `QUILLITE_PAYLOAD` marker. If you copy it to a delivery folder, verify the destination hash. Leave other versions intact. Building does not install the application or test upgrade/uninstall behavior.
 
 On macOS, use the repository wrapper so both the bundle filename and display name are `轻阅 Markdown`:
 
