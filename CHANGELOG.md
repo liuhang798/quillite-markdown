@@ -2,23 +2,14 @@
 
 All notable changes to Quillite Markdown are documented here.
 
-## [Unreleased]
+## [3.3.0] - 2026-11-27
 
 ### 简体中文
 
 - 开发维护：按职责整理桌面后端、平台代码、资源和测试；原有启动、构建命令及前端运行时接口不变。
 - 阅读标注提供 8 种更易区分的颜色，选色菜单分两行显示，色点更大。明暗主题下，正文高亮与目录色点对应；已有标注沿用原颜色类别，无需重新标记。
 - 修复文档检查把 TextPack／TextBundle 内已有图片误报为缺失，以及允许联网后即时编辑区仍不显示外链图片的问题。支持一次粘贴或选择最多 32 张图片，按顺序插入，可一次撤销（#23）。
-
-### English
-
-- Maintenance: organize desktop services, platform code, embedded resources and tests without changing launch/build commands or the runtime JS bridge.
-- Choose from eight more distinct reading highlight colors in a two-row palette with larger swatches. Text highlights and heading dots correspond in both themes; existing marks keep their color categories.
-- Fix false missing-image reports in TextPack/TextBundle and refresh instant-editor images after granting network access. Paste or select up to 32 images in order and undo the insertion in one step (#23).
-
-## [3.3.0] - 2026-11-27
-
-### 简体中文
+- 11 月 30 日同版本重构建：从网页复制富文本和多张图片时，保留正文、图注与图片顺序，不重复插入附件。已安装 3.3.0 的用户可从官网下载新版安装包。
 
 - 对照翻译保护紧邻的行内公式及含网址的公式；单章复制、另存保留所用的跨章链接、图片和多行脚注，不把外章定义发给 AI。
 - 对照阅读支持 Linux 下仅大小写不同的文件；长文档右栏分阶段准备，按可见范围高亮代码，切换或关闭可取消旧任务。
@@ -51,6 +42,11 @@ All notable changes to Quillite Markdown are documented here.
 - AI 服务明确返回额度耗尽时，仍显示请求失败和额度提示，但不再作为软件异常上传；未知服务异常继续保留诊断。
 
 ### English
+
+- The November 30 rebuild preserves text, captions and image order when pasting rich content with multiple image attachments, without inserting duplicate copies. Existing 3.3.0 users can download the refreshed installer from the website.
+- Choose from eight more distinct reading highlight colors in a two-row palette with larger swatches. Text highlights and heading dots correspond in both themes; existing marks keep their color categories.
+- Fix false missing-image reports in TextPack/TextBundle and refresh instant-editor images after granting network access. Paste or select up to 32 images in order and undo the insertion in one step (#23).
+- Maintenance: organize desktop services, platform code, embedded resources and tests without changing launch/build commands or the runtime JS bridge.
 
 - Reading translation keeps adjacent and URL-bearing formulas local. Copying or saving a chapter retains its cross-chapter links, images and multiline footnotes without sending external definitions to the AI service.
 - Compare files that differ only in case on Linux. Long references prepare in stages and highlight code near the viewport; switching or closing cancels stale work.

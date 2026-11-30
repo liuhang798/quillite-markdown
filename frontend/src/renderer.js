@@ -5505,7 +5505,9 @@ async function handleEditorPaste(event) {
     }
     return;
   }
-  if ((!destination.plainText || pasteView.state.selection.ranges.length > 1) && html && hasRichClipboardHTML(html) && (!file || (files.length === 1 && plainText.trim()))) {
+  // Images may be alternate representations of the same HTML selection. With
+  // accompanying text, the HTML owns the order of paragraphs, captions and images.
+  if ((!destination.plainText || pasteView.state.selection.ranges.length > 1) && html && hasRichClipboardHTML(html) && (!file || plainText.trim())) {
     const converted = htmlToMarkdown(html);
     const markdownSource = file ? converted : selectClipboardMarkdown(converted, event.clipboardData?.getData('text/markdown'), plainText);
     if (markdownSource) {

@@ -150,7 +150,7 @@ Live equations no longer disappear at 300,000 document characters or stop after 
 
 ### Reading and document management
 
-The development build offers eight reading highlight colors: yellow, green, violet, cobalt, orange, cerise, cyan, and graphite. Highlights and heading dots use matching colors without changing the Markdown file.
+Choose from eight reading highlight colors: yellow, green, violet, cobalt, orange, cerise, cyan, and graphite. Highlights and heading dots use matching colors without changing the Markdown file.
 
 The sidebar automatically remembers its last expanded or collapsed state and restores it before first paint, without extra settings or a collapse animation. Split preview follows the caret at a similar relative height; manual preview scrolling pauses following until the next editor interaction.
 

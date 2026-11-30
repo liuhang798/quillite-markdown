@@ -12,7 +12,7 @@
     "summaryEn": "Play local MP4/WebM and HTTPS video in live editing, and enjoy smoother large tables, image previews, and formula navigation."
   },
   "3.3.0": {
-    "summaryZh": "新增双文档对照阅读、AI 对照翻译和本地阅读标注，支持侧栏全文搜索与表格图片放大。",
-    "summaryEn": "Read documents side by side, translate with AI, add private highlights, search file contents in the sidebar, and zoom in on table images."
+    "summaryZh": "支持双文档对照、AI 翻译和八色阅读标注；优化 TextPack 图片显示，修复图文混合粘贴时丢失正文的问题。",
+    "summaryEn": "Read side by side, translate with AI and mark text in eight colors. TextPack images display more reliably, and mixed pastes keep text and images in order."
   }
 }

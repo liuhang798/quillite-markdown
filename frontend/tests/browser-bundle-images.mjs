@@ -157,12 +157,24 @@ try {
   const editor=page.locator('#markdownEditor .cm-content').first();
   await editor.press('Control+End');
   const before=await page.evaluate(()=>bundleImageUI.text());
-  const paste=n=>editor.evaluate((el,n)=>{
+  const paste=(n,mixed=false)=>editor.evaluate((el,{n,mixed})=>{
     const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXxkAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
-    const dt=new DataTransfer();for(let i=1;i<=n;i++)dt.items.add(new File([png],'shot-'+i+'.png',{type:'image/png'}));
+    const dt=new DataTransfer();
+    if(mixed){
+      dt.setData('text/plain','Opening\nCaption\nClosing');
+      dt.setData('text/html','<p><strong>Opening</strong></p><img alt="first" src="https://image.invalid/one.png"><p>Caption</p><img alt="second" src="https://image.invalid/two.png"><p>Closing</p>');
+    }
+    for(let i=1;i<=n;i++)dt.items.add(new File([png],'shot-'+i+'.png',{type:'image/png'}));
     const ev=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(ev,'clipboardData',{value:dt});el.dispatchEvent(ev);
     return ev.defaultPrevented;
-  },n);
+  },{n,mixed});
+  assert.ok(await paste(2,true));
+  await page.waitForFunction(start=>bundleImageUI.text()!==start,before);
+  const mixedContent=await page.evaluate(()=>bundleImageUI.text());
+  assert.match(mixedContent.slice(before.length),/\*\*Opening\*\*\s*!\[first\]\(https:\/\/image\.invalid\/one\.png\)\s*Caption\s*!\[second\]\(https:\/\/image\.invalid\/two\.png\)\s*Closing/);
+  assert.equal(await page.evaluate(()=>batchCalls.length),0,'do not import duplicate attachment representations of rich HTML images');
+  await editor.press('Control+z');assert.equal(await page.evaluate(()=>bundleImageUI.text()),before);
+  console.log('PASS '+engine+': formatted text, captions and both image references survive mixed paste in order, with one undo');
   assert.ok(await paste(10));
   await page.waitForFunction(()=>bundleImageUI.text().includes('assets/clipboard-10.png'));
   const inserted=await page.evaluate(()=>bundleImageUI.text().match(/assets\/clipboard-\d+\.png/g));

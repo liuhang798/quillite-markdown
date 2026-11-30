@@ -37,6 +37,17 @@ test('rich paste captures before native insertion and replaces once with one und
   assert.equal(redo(h.view), true); assert.equal(h.view.state.doc.toString(), 'before\n**Rich**');
 });
 
+test('mixed rich paste preserves the text and both image positions without a second attachment insertion', async () => {
+  const h=harness();
+  const event=h.event('<p><b>Label</b><img alt="one" src="https://example.test/1.png">Caption<img alt="two" src="https://example.test/2.png">End</p>', 'Label Caption End');
+  event.clipboardData.files=[{type:'image/png'},{type:'image/png'}];
+  await h.paste(event);
+  assert.ok(event.defaultPrevented);
+  assert.equal(h.view.state.doc.toString(),'before\n**Label**![one](https://example.test/1.png)Caption![two](https://example.test/2.png)End');
+  assert.equal(h.events.length,1);
+  assert.ok(undo(h.view));assert.equal(h.view.state.doc.toString(),'before\nafter');
+});
+
 test('plain paste, nested editors, handled events and readonly state stay untouched', async () => {
   const h = harness();
   for (const event of [h.event(''), h.event('<b>Rich</b>', 'Rich', h.nested), { ...h.event('<b>Rich</b>'), defaultPrevented: true }]) {
