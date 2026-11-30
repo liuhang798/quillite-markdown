@@ -55,7 +55,7 @@ try{
   const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(320,280);let seed=42;
   for(let i=0;i<pixels.data.length;i++)pixels.data[i]=i%4===3?255:((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>24);
   ctx.putImageData(pixels,0,0);const data=canvas.toDataURL('image/png');
-  window.quilliteMarkdown.selectImage=async()=>data;return data;
+  window.quilliteMarkdown.chooseImageFiles=async()=>[data];return data;
  });
  assert.ok(data.length>300000);
  for(const gap of ['', '\n']){

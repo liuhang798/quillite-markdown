@@ -23,7 +23,7 @@ try{
    await page.evaluate(({imageData,dark})=>{
     window.toastAudit={pending:[]};Object.assign(window.quilliteMarkdown,{
      openFile:async()=>({path:'Synthetic-toast.md',name:'Synthetic-toast.md',directory:'.',content:'ALPHA\n\nOMEGA',revision:'a'.repeat(64)}),
-     selectImage:()=>new Promise((resolve,reject)=>toastAudit.pending.push({resolve,reject})),readImageData:async()=>imageData,
+     chooseImageFiles:()=>new Promise((resolve,reject)=>toastAudit.pending.push({resolve:s=>resolve(s?[s]:[]),reject})),readImageData:async()=>imageData,
     });
    },{imageData,dark});
    await page.locator('#openFileButton').click();await page.locator('#editButton').click();if(only)await page.locator('#hideLivePreviewButton').click();

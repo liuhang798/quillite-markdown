@@ -52,7 +52,7 @@ try {
         openFolder:async()=>{audit.doc=make({path:'/origin/notes.textbundle',name:'notes.textbundle',bundleKind:'textbundle'});return {document:audit.doc};},
         canEditFile:async()=>true,reportErrorLog:async()=>{},
         readImageData:async(ref,directory)=>{audit.imageCalls.push([ref,directory]);return png;},
-        selectImage:async path=>{audit.imageCalls.push(['select',path]);return 'assets/new.png';},
+        chooseImageFiles:async path=>{audit.imageCalls.push(['select',path]);return ['assets/new.png'];},
         saveRecoverySnapshot:async snapshot=>{audit.events.push('recovery');audit.recoveries.push({...snapshot});if(audit.recoveryError)throw Error('recovery disk full');},
         clearRecoverySnapshot:async()=>{audit.events.push('clear-recovery');},
         saveBundleDocument:async(...args)=>{

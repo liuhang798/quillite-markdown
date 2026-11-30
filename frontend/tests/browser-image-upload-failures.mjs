@@ -26,7 +26,7 @@ try{
    await page.evaluate(imageData=>{
     window.failureAudit={calls:[],logins:0,connected:false,next:{path:'A.md',name:'A.md',directory:'.',content:'ALPHA',revision:'a'.repeat(64)}};
     const upload=(path,image,operationId)=>new Promise((resolve,reject)=>failureAudit.calls.push({path,image,operationId,resolve,reject}));
-    Object.assign(quilliteMarkdown,{openFile:async()=>({...failureAudit.next}),selectImage:async()=>`assets/${failureAudit.calls.length}.png`,readImageData:async()=>imageData,
+    Object.assign(quilliteMarkdown,{openFile:async()=>({...failureAudit.next}),chooseImageFiles:async()=>[`assets/${failureAudit.calls.length}.png`],readImageData:async()=>imageData,
      setImageUploadSettings:async input=>({mode:input.mode,serverUrl:input.serverUrl,hasCloudToken:failureAudit.connected}),testPicGo:async()=>({connected:true}),
      loginPicGoCloud:async()=>{failureAudit.connected=true;return{connected:true,user:`Synthetic ${++failureAudit.logins}`};},testPicGoCloud:async()=>({connected:failureAudit.connected,user:`Synthetic ${failureAudit.logins}`}),
      logoutPicGoCloud:async()=>{failureAudit.connected=false;return{mode:'local',hasCloudToken:false};},
@@ -35,8 +35,14 @@ try{
    },imageData);
    await page.locator('#openFileButton').click();await page.locator('#editButton').click();
    await settings();await page.locator(`[name="imageUploadMode"][value="${mode}"]`).check();
-   if(mode==='picgo')await page.locator('#picGoInstalledNext').click();else if(mode==='picgo-cli'){await page.locator('#testPicGoCLI').click();await page.locator('#testPicGoCLIUpload').click();await page.locator('#cancelPicGoCLIEnable').click();}else await page.locator('#loginPicGoCloud').click();
-   await page.locator('#saveImageUploadSettings').click();await page.locator('#imageUploadSettingsDialog').waitFor({state:'hidden'});await dismiss();
+   if(mode==='picgo-cli'){
+    await page.locator('#testPicGoCLI').click();await page.locator('#testPicGoCLIUpload').click();
+    await page.locator('#confirmPicGoCLIEnable').click();
+   }else{
+    if(mode==='picgo')await page.locator('#picGoInstalledNext').click();else await page.locator('#loginPicGoCloud').click();
+    await page.locator('#saveImageUploadSettings').click();
+   }
+   await page.locator('#imageUploadSettingsDialog').waitFor({state:'hidden'});await dismiss();
    const insert=async()=>{const button=page.locator('[data-format="image"]');if(await button.isVisible())await button.click();else{await page.locator('#moreFormatButton').click();await page.locator('#moreFormatMenu [data-format-command="image"]:visible').click();}await page.locator('#pickLocalImage').click();};
    await content.focus();await page.keyboard.press('Control+End');await insert();await page.waitForFunction(()=>failureAudit.calls.length===1);await shot('01-pending');
    if(scenario==='switch'){

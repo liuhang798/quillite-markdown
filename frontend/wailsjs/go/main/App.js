@@ -46,6 +46,10 @@ export function ChooseDocumentSavePath(arg1) {
   return window['go']['main']['App']['ChooseDocumentSavePath'](arg1);
 }
 
+export function ChooseImageFiles(arg1) {
+  return window['go']['main']['App']['ChooseImageFiles'](arg1);
+}
+
 export function ChooseTextBundleSource(arg1) {
   return window['go']['main']['App']['ChooseTextBundleSource'](arg1);
 }

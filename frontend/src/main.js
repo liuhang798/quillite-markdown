@@ -190,6 +190,7 @@ window.quilliteMarkdown = {
   saveExportImageSlices: (filePath, title, format, dataURLs) => desktopRuntime ? Backend.SaveExportImageSlices(filePath, title, format, dataURLs) : resolved(''),
   saveExportImagePages: (filePath, title, format, dataURLs) => desktopRuntime ? Backend.SaveExportImagePages(filePath, title, format, dataURLs) : resolved(dataURLs.map((_, index) => `page-${index + 1}`)),
   selectImage: filePath => desktopRuntime ? Backend.SelectImage(filePath) : resolved(''),
+  chooseImageFiles: filePath => desktopRuntime ? Backend.ChooseImageFiles(filePath) : resolved([]),
   selectLocalVideo: documentPath => desktopRuntime ? Backend.SelectLocalVideo(documentPath) : resolved(null),
   describeDroppedLocalVideo: (documentPath, path) => desktopRuntime ? Backend.DescribeDroppedLocalVideo(documentPath, path) : resolved(null),
   copyLocalVideoToAssets: (documentPath, reference) => desktopRuntime ? Backend.CopyLocalVideoToAssets(documentPath, reference) : Promise.reject(new Error('DESKTOP_REQUIRED')),

@@ -68,7 +68,7 @@ export function createDocumentTools(host) {
     body.append(node('p', text('只检查当前文本，不自动修改。支持常见 Markdown 语法；本地图片无法访问也会列为待核对。最多检查 2 MiB / 128 张图片。', 'Checks current text without changing it. Common Markdown syntax; inaccessible local images need review. Limit: 2 MiB / 128 images.')));
     body.append(button(text('检查当前文档', 'Check document'), async () => {
       context = host.context(); if (!context.path) return message(text('请先打开文档。', 'Open a document first.'));
-      const result = checkMarkdown(context.content, host.checkAnchors), missing = await host.api.checkDocumentAssets(context.path, result.assets.map(a => a.ref));
+      const result = checkMarkdown(context.content, host.checkAnchors), missing = await host.api.checkDocumentAssets(context.resourcePath || context.path, result.assets.map(a => a.ref));
       if (!current()) return message(text('文档已切换，请重新检查。', 'Document changed; check again.'));
       for (const asset of result.assets) if (missing.includes(asset.ref)) result.issues.push({ code: 'image', line: asset.line, detail: asset.ref });
       list.replaceChildren();

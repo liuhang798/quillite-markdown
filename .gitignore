@@ -48,3 +48,4 @@ reasonix.toml
 # Session records and temp files
 codex-sessions/
 .tmp_*.json
+/local-artifacts/

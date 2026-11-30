@@ -1,6 +1,6 @@
 # Windows 卸载器风险名单维护
 
-生产名单位于 `uninstaller_risk_hashes_windows.go`，当前为空。测试使用的假二进制摘要仅在 `_test.go` 临时注入，不能复制进生产名单。
+生产名单位于 [internal/desktop/uninstaller_risk_hashes_windows.go](internal/desktop/uninstaller_risk_hashes_windows.go)，当前为空。测试使用的假二进制摘要仅在 `_test.go` 临时注入，不能复制进生产名单。
 
 添加真实条目之前必须记录并审核：
 

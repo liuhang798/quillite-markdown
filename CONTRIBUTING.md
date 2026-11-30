@@ -10,21 +10,11 @@ Thank you for helping improve Quillite Markdown.
 
 ## Before submitting a change
 
-Run:
-
-```bash
-cd frontend
-npm test
-npm run build
-cd ..
-go test ./...
-go vet ./...
-node scripts/test-release-safety.mjs
-```
+Follow the [core checks](docs/testing.md) from the repository root. The frontend build must precede Go tests on a fresh checkout. The [AI entry point](AGENTS.md) and [maintainer handbook](docs/maintainer-guide.md) map changes to the relevant source and safety rules.
 
 Keep changes focused, update both README files when user-facing behavior changes, and include screenshots for visible interface changes. Do not commit `frontend/node_modules`, `frontend/dist`, or files under `build/bin`.
 
-Build the frontend before Go tests: the application embeds `frontend/dist`. See [testing notes](docs/testing.md) for isolated browser regressions and [the release guide](RELEASING.md) for complete installer packaging. Never run installer lifecycle tests on a personal or self-hosted machine; they require a disposable GitHub-hosted Windows runner.
+See [testing notes](docs/testing.md) for isolated browser regressions and [local Windows packaging](RELEASING.md#local-windows-packaging) for complete installers. Never run installer lifecycle tests on a personal or self-hosted machine; they require a disposable GitHub-hosted Windows runner.
 
 For documentation-only changes, check Markdown rendering, relative links and agreement with current code. Preserve release notes and tags unless a release change is explicitly requested. Keep unrelated local edits out of the commit.
 

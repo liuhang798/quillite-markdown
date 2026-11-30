@@ -18,7 +18,7 @@ try{
    await page.goto(server.resolvedUrls.local[0]);await page.evaluate(()=>import('/src/main.js'));
    await page.evaluate(()=>{window.progressAudit={calls:[],next:{path:'A.md',name:'A.md',directory:'.',content:'ALPHA',revision:'a'.repeat(64)}};
     const upload=(path,image,operationId)=>new Promise((resolve,reject)=>progressAudit.calls.push({path,image,operationId,resolve,reject}));
-    Object.assign(quilliteMarkdown,{openFile:async()=>({...progressAudit.next}),selectImage:async()=>`assets/${progressAudit.calls.length}.png`,setImageUploadSettings:async input=>({mode:input.mode,serverUrl:input.serverUrl}),testPicGo:async()=>({connected:true}),loginPicGoCloud:async()=>({connected:true,user:'Synthetic account'}),testPicGoCloud:async()=>({connected:true,user:'Synthetic account'}),uploadImageToPicGo:upload,uploadImageToPicGoCloud:upload});});
+    Object.assign(quilliteMarkdown,{openFile:async()=>({...progressAudit.next}),chooseImageFiles:async()=>[`assets/${progressAudit.calls.length}.png`],setImageUploadSettings:async input=>({mode:input.mode,serverUrl:input.serverUrl}),testPicGo:async()=>({connected:true}),loginPicGoCloud:async()=>({connected:true,user:'Synthetic account'}),testPicGoCloud:async()=>({connected:true,user:'Synthetic account'}),uploadImageToPicGo:upload,uploadImageToPicGoCloud:upload});});
    await page.locator('#openFileButton').click();await page.locator('#editButton').click();
    await page.locator('#moreButton').click();await page.locator('[data-action="image-upload-settings"]').click();await page.locator(`[name="imageUploadMode"][value="${mode}"]`).check();
    if(mode==='picgo')await page.locator('#picGoInstalledNext').click();else await page.locator('#loginPicGoCloud').click();

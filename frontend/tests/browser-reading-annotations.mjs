@@ -54,6 +54,30 @@ try {
   assert.equal(await markCount('mint'),1);
   await page.keyboard.press('Escape');
   await page.evaluate(()=>getSelection().removeAllRanges());
+  const headingPoint=await select('h1',0,5);
+  const swatches=menu.locator('.reading-mark-colors [data-color]');
+  const palette=await swatches.evaluateAll(bs=>bs.map(b=>({id:b.dataset.color,label:b.textContent,
+    top:b.offsetTop,dot:getComputedStyle(b,'::before').backgroundColor})));
+  assert.deepEqual(palette.map(p=>p.label),['Yellow','Mint','Lilac','Sky blue','Apricot','Rose','Teal','Slate']);
+  assert.equal(new Set(palette.map(p=>p.dot)).size,8);
+  assert.equal(palette.filter(p=>p.top===palette[0].top).length,4);
+  assert.equal(new Set(palette.map(p=>p.top)).size,2);
+  for(const {id,dot:swatchColor} of palette) {
+    await menu.locator('[data-color='+id+']').click();
+    assert.equal(await markCount(id),id==='mint'?2:1);
+    const headingDot=page.locator('#toc [data-reading-dot='+id+']');
+    assert.equal(await headingDot.evaluate(el=>getComputedStyle(el,'::after').backgroundColor),swatchColor);
+    const backgrounds=await page.evaluate(id=>{
+      const root=document.documentElement,old=root.dataset.colorMode,h=document.querySelector('#markdownContent h1');
+      try {return ['light','dark'].map(mode=>{root.dataset.colorMode=mode;return getComputedStyle(h,'::highlight(quillite-reading-'+id+')').backgroundColor;});}
+      finally {root.dataset.colorMode=old;}
+    },id);
+    assert.notEqual(backgrounds[0],backgrounds[1],id+' has distinct light and dark highlights');
+    assert.ok(backgrounds.every(bg=>bg && bg!=='rgba(0, 0, 0, 0)' && bg!=='transparent'));
+    await page.mouse.click(...headingPoint);await menu.waitFor();
+    assert.equal(await menu.locator('[aria-pressed=true]').getAttribute('data-color'),id);
+  }
+  await page.reload();await load();assert.equal(await markCount('slate'),1);
   await select('h1',0,5);await menu.locator('[data-color=purple]').click();
   assert.equal(await page.locator('#toc [data-reading-dot=purple]').count(),1);
   const dot=page.locator('#toc [data-reading-dot=purple]');

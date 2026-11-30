@@ -1,5 +1,6 @@
 // A position by itself is only meaningful in the exact original revision.
-export const annotationColors = ['yellow', 'mint', 'purple'];
+// These IDs are stored with the document's private marks; keep them stable.
+export const annotationColors = ['yellow', 'mint', 'purple', 'blue', 'orange', 'rose', 'teal', 'slate'];
 export const maxAnnotations = 200;
 export const maxQuote = 2048;
 const pad = 32;

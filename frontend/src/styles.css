@@ -1162,12 +1162,13 @@ html[lang="en"] .settings-submenu.popover { width: 194px; }
 html[lang="en"] #moreMenu .settings-submenu.popover button > span:first-child { font-size: 13px; }
 .cm-spelling-error { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: #d64141; text-decoration-thickness: 1.4px; text-underline-offset: 3px; }
 .recent-context-menu { z-index: 90; right: auto; width: 190px; }
-.reading-mark-menu { z-index: 94; right: auto; width: min(232px, calc(100vw - 12px)); padding: 10px; }
+.reading-mark-menu { z-index: 94; right: auto; width: min(300px, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 10px; }
 .reading-mark-menu[hidden], .reading-mark-issues[hidden] { display: none; }
 .reading-mark-menu > strong, .reading-mark-menu > small { display: block; padding: 2px 5px; }
 .reading-mark-menu > small { color: var(--muted); font-size: 11px; }
-.reading-mark-colors { display: flex; gap: 4px; margin: 7px 0; }
-.reading-mark-menu .reading-mark-colors button { flex: 1; width: auto; justify-content: center; gap: 4px; padding: 5px 3px; font-size: 12px; }
+.reading-mark-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 7px 0; }
+.reading-mark-menu .reading-mark-colors button { width: auto; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px; font-size: 12px; }
+@media (max-width: 285px) { .reading-mark-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .reading-mark-colors button[aria-pressed=true] { outline: 1px solid var(--accent); }
 .reading-mark-colors button::before, .toc a[data-reading-dot]::after { content:''; display:inline-block; width:9px; height:9px; flex:none; border-radius:50%; background:var(--reading-dot); }
 .toc a[data-reading-dot] { display:flex; align-items:center; }
@@ -1175,6 +1176,11 @@ html[lang="en"] #moreMenu .settings-submenu.popover button > span:first-child { 
 .reading-mark-colors [data-color=yellow], .toc [data-reading-dot=yellow] { --reading-dot:#d8aa38; }
 .reading-mark-colors [data-color=mint], .toc [data-reading-dot=mint] { --reading-dot:#56ac89; }
 .reading-mark-colors [data-color=purple], .toc [data-reading-dot=purple] { --reading-dot:#ac85d4; }
+.reading-mark-colors [data-color=blue], .toc [data-reading-dot=blue] { --reading-dot:#69a5e0; }
+.reading-mark-colors [data-color=orange], .toc [data-reading-dot=orange] { --reading-dot:#e08d47; }
+.reading-mark-colors [data-color=rose], .toc [data-reading-dot=rose] { --reading-dot:#d97193; }
+.reading-mark-colors [data-color=teal], .toc [data-reading-dot=teal] { --reading-dot:#399ba6; }
+.reading-mark-colors [data-color=slate], .toc [data-reading-dot=slate] { --reading-dot:#8994a5; }
 .reading-mark-issues { margin:10px 0; padding:8px 12px; border:1px solid var(--line); border-radius:8px; color:var(--text); background:var(--paper-strong); }
 .reading-mark-issues summary { cursor:pointer; font-size:13px; }
 .reading-mark-issues p { display:flex; align-items:center; gap:8px; }
@@ -1184,9 +1190,19 @@ html[lang="en"] #moreMenu .settings-submenu.popover button > span:first-child { 
   ::highlight(quillite-reading-yellow) { background-color:#ffe493; color:#332b1b; }
   ::highlight(quillite-reading-mint) { background-color:#b2e8cf; color:#173529; }
   ::highlight(quillite-reading-purple) { background-color:#e0ccfa; color:#32263f; }
+  ::highlight(quillite-reading-blue) { background-color:#c5e2ff; color:#183853; }
+  ::highlight(quillite-reading-orange) { background-color:#ffcfaa; color:#522c18; }
+  ::highlight(quillite-reading-rose) { background-color:#facbd9; color:#512434; }
+  ::highlight(quillite-reading-teal) { background-color:#ace3e6; color:#153e43; }
+  ::highlight(quillite-reading-slate) { background-color:#d6dce5; color:#283448; }
   :root[data-color-mode=dark] ::highlight(quillite-reading-yellow) { background-color:#67551d; color:#fff0b4; }
   :root[data-color-mode=dark] ::highlight(quillite-reading-mint) { background-color:#264f40; color:#d1f8e6; }
   :root[data-color-mode=dark] ::highlight(quillite-reading-purple) { background-color:#524164; color:#f0ddff; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-blue) { background-color:#294d70; color:#dceeff; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-orange) { background-color:#69432b; color:#ffe6ce; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-rose) { background-color:#69384c; color:#ffdeeb; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-teal) { background-color:#23545a; color:#cff6f8; }
+  :root[data-color-mode=dark] ::highlight(quillite-reading-slate) { background-color:#444f61; color:#eff3fa; }
 }
 @media print { #readingMarkMenu, #readingMarkIssues, .toc a[data-reading-dot]::after { display:none !important; } }
 .recent-context-menu button { align-items: center; justify-content: flex-start; gap: 10px; color: var(--text); }
@@ -1337,6 +1353,7 @@ html[lang="en"] #moreMenu .settings-submenu.popover button > span:first-child { 
 .imported-network-notice { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 13px; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: var(--accent-soft); font-size: 12px; }
 .imported-network-notice button { padding: 5px 10px; border: 1px solid var(--accent); border-radius: 6px; background: var(--paper); color: var(--accent-strong); cursor: pointer; }
 .remote-image-blocked { min-width: 120px; min-height: 36px; border: 1px dashed var(--line); }
+.bundle-image-consent { display:inline-flex; padding:0; margin:2px 6px; border:0; background:none; vertical-align:middle; }
 @media print { .imported-network-notice { display: none !important; } }
 .export-center-actions .large-button.primary:disabled { border-color: var(--line); color: var(--muted) !important; background: color-mix(in srgb, var(--line) 78%, var(--paper)) !important; box-shadow: none; cursor: not-allowed; filter: grayscale(1); opacity: .72; pointer-events: none; }
 .export-image-host { position: fixed; z-index: 2147483646; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; pointer-events: none; }

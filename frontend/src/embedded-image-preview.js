@@ -496,6 +496,14 @@ export const imagePreviewField = StateField.define({
   update(value, transaction) {
     if (!transaction.docChanged && !transaction.effects.length && !transaction.selection && !transaction.reconfigured) return value;
     let items = value.items, session = value.session;
+    if (transaction.reconfigured) {
+      const before=transaction.startState.facet(imagePreviewContext), after=transaction.state.facet(imagePreviewContext);
+      // Granting or revoking consent reconfigures the facet, not the document.
+      // Replace the old session so mounted widgets cannot keep its network policy.
+      if (Boolean(before.blockRemoteImages)!==Boolean(after.blockRemoteImages) || before.directory!==after.directory) {
+        session=createSession(transaction.state,{...after,directory:before.directory===after.directory?session.context.directory:after.directory});
+      }
+    }
     if (transaction.docChanged) {
       const changed = []; transaction.changes.iterChangedRanges((from, to) => changed.push({ from, to }));
       const mapFrom = from => transaction.changes.mapPos(from, 1), mapTo = to => transaction.changes.mapPos(to, -1);

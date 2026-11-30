@@ -7,7 +7,7 @@ const mainSource = await readFile(new URL('../src/main.js', import.meta.url), 'u
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const embeddedImagePreview = await readFile(new URL('../src/embedded-image-preview.js', import.meta.url), 'utf8');
-const aiChunkingSource = await readFile(new URL('../../ai_chunking.go', import.meta.url), 'utf8');
+const aiChunkingSource = await readFile(new URL('../../internal/desktop/ai_chunking.go', import.meta.url), 'utf8');
 
 test('reading image tables preserve prose columns and let nested image rows reflow', () => {
   assert.match(styles, /table:not\(\.quillite-image-row\):has\(img\) \{ table-layout: fixed; overflow-wrap: anywhere;/);
@@ -414,7 +414,7 @@ test('images support links, asset imports, drag and paste, and display scaling',
   assert.match(renderer, /function imageMarkdown\(imagePath, description, width = preferredImageWidth\(\)\)/);
   assert.match(renderer, /width="\$\{normalizedWidth\}%">`/);
   assert.match(renderer, /function insertLocalImage\(\)/);
-  assert.match(renderer, /window\.quilliteMarkdown\.selectImage\(target\.resourcePath \|\| target\.path\)/);
+  assert.match(renderer, /window\.quilliteMarkdown\.chooseImageFiles\(path\)/);
   assert.match(renderer, /async function importAndInsertImage\(sourcePath, description = '', view = codeEditor\)/);
   assert.match(renderer, /window\.quilliteMarkdown\.importImage\(target\.resourcePath \|\| target\.path, sourcePath\)/);
   assert.match(renderer, /window\.quilliteMarkdown\.savePastedImage\(path, await fileAsDataURL\(file\)\)/);
@@ -1099,7 +1099,8 @@ test('PicGo Cloud uploads directly while local PicGo remains compatible and ever
   assert.match(renderer, /finally \{[\s\S]*finishImageUploadProgress\(uploadRun, succeeded\)/);
   assert.match(renderer, /imageUploadingTitle: '正在上传图片'[^\n]*imageUploadFinalizing: '正在生成在线链接…'/);
   assert.match(renderer, /imageUploadingTitle: 'Uploading image'[^\n]*imageUploadFinalizing: 'Generating the online link…'/);
-  assert.match(renderer, /async function handleEditorPaste\(event\)[\s\S]*savePastedImage[\s\S]*uploadedOrLocalImagePath\(imagePath, target\)[\s\S]*insertImageReference\(result\.path/);
+  assert.match(renderer, /async function handleEditorPaste\(event\)[\s\S]*insertImageBatch\(files, target,[\s\S]*savePastedImage/);
+  assert.match(renderer, /async function insertImageBatch\([\s\S]*uploadedOrLocalImagePath\(path, target\)[\s\S]*insertImageReference\(result\.path/);
   assert.match(renderer, /picGoUploadFailedFallback: '在线图床上传失败，已自动使用本地图片'/);
   assert.match(styles, /\.picgo-setup-progress \{[^}]*grid-template-columns: repeat\(3, 1fr\)/);
   assert.match(styles, /\.image-upload-progress \{[^}]*position: fixed[^}]*grid-template-columns/);

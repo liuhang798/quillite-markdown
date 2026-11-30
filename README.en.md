@@ -13,15 +13,9 @@
   <p><a href="https://qm.ssssa.cn/">Official website</a> · <a href="https://qm.ssssa.cn/#download">Download</a> · <a href="#quick-start">Quick start</a> · <a href="#development">Build from source</a></p>
 </div>
 
-The sidebar automatically remembers its last expanded or collapsed state and restores it before first paint, without extra settings or a collapse animation. Split preview follows the caret at a similar relative height; manual preview scrolling pauses following until the next editor interaction.
-
 Back to top moves to the right edge when the outline is collapsed and makes room for it again when expanded.
 
 **Read alongside:** open a document, then right-click a different file in Recent, Favorites or Explorer and choose **Read alongside on the right**. Scroll independently and drag the divider (or focus it and use the arrow keys). The reference is read-only and excluded from saves, prints and exports. Close it with × to restore the previous outline and layout.
-
-Charts support an enlarged viewer in reading mode, split preview and the live editor. Click **Enlarge chart**, scroll or use +/− to zoom, and drag to pan; **Fit to window** and **Actual size** reset the view. Mermaid diagrams in reading mode also open on click; data charts retain their legend interactions. Press Esc to close. Viewing does not change document content, chart configuration or export dimensions.
-
-Gantt charts retain their schedule viewport: out-of-range today markers do not stretch the canvas or hide chart content in fitted and actual-size views.
 
 Place a standalone raw `<svg>…</svg>` in Markdown to show artwork in reading, split preview and live editing. Use `width` and `viewBox` for its intended width and aspect ratio. Use a fenced code block to show the source instead.
 
@@ -100,7 +94,7 @@ Switching modes preserves content, selection and undo history. The app remembers
 
 **Reading translation:** right-click **Translate selection** to send just the selection to your configured AI service and read the Simplified Chinese translation alongside the original. For sections or the whole document, use **Translate side by side** and confirm before sending. Stop, resume or retry failed sections only. Copy the result or save a new `name.zh-CN.md` beside the original to keep relative attachments working; the source is never overwritten. A standalone chapter keeps the reference links, images and footnotes it uses. Formulas and footnote definitions remain in their original form and are not sent to the AI service.
 
-Select text within a paragraph and right-click to add a private reading highlight. Click a highlight to recolor or remove it; highlighted headings have a dot in the sidebar outline. Highlights are stored locally by document path, never in the Markdown file, document package, printout or export. Uncertain matches after edits are offered for manual re-anchoring. Moving or renaming a file does not migrate its highlights.
+Select text within a paragraph and right-click to choose a private highlight in yellow, mint, lilac, sky blue, apricot, rose, teal or slate. Click a highlight to recolor or remove it; highlighted headings have a matching dot in the sidebar outline. Highlights are stored locally by document path, never in the Markdown file, document package, printout or export. Uncertain matches after edits are offered for manual re-anchoring. Moving or renaming a file does not migrate its highlights.
 
 Rendered exports such as Word, PDF and styled HTML stop if a local image cannot be read. Check the path, location and read permissions, then export again without reopening the document. “Package document with images” still explicitly reports missing resources without promising complete offline use.
 
@@ -140,6 +134,10 @@ The 2026-10-29 rebuild of v3.0.2 fixes editor tile traversal when rendered widge
 
 ### 41 chart types and 95 equation templates
 
+Charts support an enlarged viewer in reading mode, split preview and the live editor. Click **Enlarge chart**, scroll or use +/− to zoom, and drag to pan; **Fit to window** and **Actual size** reset the view. Mermaid diagrams in reading mode also open on click; data charts retain their legend interactions. Press Esc to close. Viewing does not change document content, chart configuration or export dimensions.
+
+Gantt charts retain their schedule viewport: out-of-range today markers do not stretch the canvas or hide chart content in fitted and actual-size views.
+
 Live editing records composition start without immediately updating the editor view or resetting the native selection. The first native input transaction adopts this state, and rendering resumes after commit. Nonessential focus, spelling, equation, image and diagram updates wait until composition ends. Nested-editor settings replay in order, and disposal cancels stale callbacks. Code blocks, cross-block input, dragging and mode switching also protect the first phonetic key. The reported macOS candidate-window interruption has been confirmed fixed by the user on their device; other OS/IME combinations still require ongoing regression testing.
 
 Live equations no longer disappear at 300,000 document characters or stop after 256 equations. Large documents are scanned locally in a background worker, and visible equations are typeset in small batches. Choosing Live restores rendered equations; More → Equation display → Equation source and each equation's source action remain available. Source fallback for other complex blocks and equation syntax safety limits are unchanged.
@@ -151,6 +149,8 @@ Live equations no longer disappear at 300,000 document characters or stop after 
 - Built-in examples are organized by category. The current selector and examples define supported templates; not every advanced chart configuration can be converted to a visual form.
 
 ### Reading and document management
+
+The sidebar automatically remembers its last expanded or collapsed state and restores it before first paint, without extra settings or a collapse animation. Split preview follows the caret at a similar relative height; manual preview scrolling pauses following until the next editor interaction.
 
 - Searchable, collapsible document outlines, document search, zoom, eight accent colors, light/dark themes and Chinese/English interfaces.
 - Body & math settings independently control body style, equation size and four body line-spacing presets. Preview before saving or cancel to restore; inline code uses a theme-aware neutral background in reading and live editing.
@@ -173,6 +173,7 @@ Live equations no longer disappear at 300,000 document characters or stop after 
 
 - TextPack/TextBundle use the ordinary opening, editing and saving workflow, without separate import/direct-edit modes. Open `.textpack` through **Open**; drag in a TextBundle, select its `.textbundle` directory through **Open folder**, or enter the package in the file picker and select its text document. Ctrl/Command+S and 10-second autosave update the current original package.
 - Package previews strip responsive `srcset` candidates before network permission, while retaining a valid package-local `src` fallback. Recognizable package images are not rejected solely for nonstandard filename extensions. Previously viewed online images are still not downloaded into exported packages; reopening requires explicit permission to load online resources.
+- Document Check looks for images inside the package, including attachments added during the current edit. In the reader or split preview, grant access next to a blocked online image to refresh it in the instant editor as well. Select multiple local files or paste multiple images supplied by the clipboard (up to 32 per action); they are inserted in order with a single undo step.
 - The Windows installer registers the TextPack icon, double-click command and Open With candidate; replacing the editor executable alone does not update these system registrations, so run the new installer. Portable users can explicitly choose **More → Set as default MD app** to register candidates and open Windows Settings. Registration never runs automatically at startup or forcibly replaces a chosen default application.
 - **Save As** offers Markdown, TextBundle and TextPack, plus **Plain text** for a current TXT document. It defaults to the current format and extension before opening the system location dialog. Ordinary same-format Markdown backups do not force image collection; TXT copies preserve the exact text without parsing image syntax. Cross-folder Markdown copies still rebase supported image references. Editing continues in the new copy only after success; canceling leaves the current document unchanged. Package-to-package copies retain all resources and third-party metadata without overwriting an existing target. **Markdown (with images)** in the export panel creates an ordinary `.md + assets` copy without switching the current document; **Pack document (with images)** still creates a new `.textpack`. Neither export changes the source.
 - Package revisions cover text, images and metadata. External changes pause autosave and require comparison, an explicit merge or a complete copy. Unchanged ZIP entries and original `info.json` bytes are retained; directory saves safely replace only the text and create new images without deleting existing resources.
@@ -233,9 +234,7 @@ See Quick start for mode and preview behavior. The [full screenshot gallery and 
 
 ## Development
 
-Stack: **Go 1.25, Wails 2.13, Node.js 22, Vite and CodeMirror 6**. Install Wails' platform-specific system dependencies as well.
-
-From the repository root:
+Requires Go 1.25, Node.js 22, Wails 2.13 and the platform dependencies for Wails. From the repository root:
 
 ```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
@@ -245,44 +244,15 @@ cd ..
 wails dev
 ```
 
-Tests and production frontend build:
-
-```bash
-cd frontend
-npm test
-npm run build
-cd ..
-go test ./...
-go vet ./...
-node scripts/test-release-safety.mjs
-```
-
-Build the frontend before Go tests so `frontend/dist` exists for embedding. Browser regressions use isolated synthetic documents and require Playwright and Chromium; optionally configure `PLAYWRIGHT_MODULE` and `BROWSER_EXECUTABLE`. The mode/preview regression is `frontend/tests/browser-mode-preview-link.mjs`; see [testing notes](docs/testing.md) for other suites.
-
-A complete Windows installer requires both PowerShell steps:
-
-```powershell
-$version = (Get-Content wails.json | ConvertFrom-Json).info.productVersion
-$installer = "build/bin/quillite-markdown-$version-windows-amd64.exe"
-wails build -clean -platform windows/amd64 -nsis -installscope user -webview2 embed -trimpath
-./scripts/build-windows-launcher.ps1 -CoreInstaller $installer -Output $installer
-```
-
-The raw NSIS core is not the deliverable. The wrapper validates the custom launcher and `QUILLITE_PAYLOAD` marker. Never run install/upgrade/uninstall lifecycle tests on your everyday machine; those scripts require disposable GitHub-hosted Windows runners.
-
-Universal macOS build:
-
-```bash
-bash scripts/build-macos.sh darwin/universal
-```
-
-See the [release guide](RELEASING.md) for publishing and website synchronization. Documentation-only changes do not require moving release tags or republishing installers.
+[main.go](main.go) embeds the frontend and binds the [desktop backend](internal/desktop). For a clean checkout, follow the [test and build order](docs/testing.md); Go needs the built frontend. To produce a complete installer without publishing a release, follow [Local Windows packaging](RELEASING.md#local-windows-packaging).
 
 ## Project documentation
 
+- [Repository layout](docs/repository-layout.md): where to find the desktop entry point, backend modules, frontend, tests and release tooling.
+
 - [Changelog](CHANGELOG.md) · [Complete v3.0.0 record](docs/releases/3.0.0-details.md)
 - [Contributing](CONTRIBUTING.md) · [Testing notes](docs/testing.md) · [Security policy](SECURITY.md)
-- [AI technical guide](AGENTS.md) · [Release guide](RELEASING.md)
+- [AI contributor entry point](AGENTS.md) · [Maintainer handbook (Chinese)](docs/maintainer-guide.md) · [Release guide](RELEASING.md)
 - [Development-branch memory optimization, print-image readiness and validation](docs/resource-lifecycle.md)
 - [Website source](https://github.com/liuhang798/quillite-markdown-website)
 - [MIT License](LICENSE)

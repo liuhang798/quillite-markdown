@@ -779,6 +779,8 @@ Object.assign(translations['zh-CN'], {
   picGoCLIReady: '1 · 已检测到 PicGo CLI {version}。尚未验证图床，请继续配置并测试上传。',
   picGoCLIFailed: '未能运行 PicGo CLI。请确认 Node.js 和 PicGo CLI 已安装，或填写 picgo / picgo.cmd 的完整路径（不要添加命令参数）。',
   recentSelectHint: 'Ctrl / ⌘ 多选 · Shift 连选 · 组合可追加范围', recentBatchActions: '最近阅读批量操作', recentSelectedCount: '已选 {count} 项', recentClearSelected: '清除所选',
+  anno_blue:'天蓝色', anno_orange:'杏橙色', anno_rose:'玫瑰粉', anno_teal:'青碧色', anno_slate:'雾灰色',
+  imageBatchLimit:'每次最多插入 32 张图片，请分批操作。本次未插入。', imageBatchResult:'已插入 {done}/{total} 张图片。', imageBatchFallback:'部分上传未确认，已改用本地图片。', bundleImageConsent:'网络图片未加载 · 允许此文档联网…',
   annoTitle:'阅读标注', annoPrivate:'仅自己可见 · 不修改原文', anno_yellow:'黄色', anno_mint:'薄荷绿', anno_purple:'淡紫色', annoRemove:'移除标注', annoRelocate:'重新定位', annoPlace:'将标注移到此处', annoCancel:'取消定位', annoChoose:'请选择新的文字，然后右键选择「将标注移到此处」。', annoUnplaced:'{count} 条阅读标注需要重新定位', annoStoreError:'本机标注未能保存，或已在其他窗口变更。请检查后重试。', annoUnsupported:'当前系统浏览器组件暂不支持阅读高亮。', annoOverlap:'选区与已有标注重叠，请点原标注修改或重新选择。', annoLimit:'每篇文档最多保留 {count} 条阅读标注。',
   removeFromRecent: '从最近阅读移除', trashLocalFile: '删除本地文件…', trashLocalDone: '已将文件移到系统回收站', trashLocalDirty: '当前文档有未保存的修改或保存冲突，请先处理后再删除。', trashLocalFailed: '未能确认文件已移到回收站。请在所在文件夹核对；不会改为永久删除。', trashListStale: '文件已移到回收站，但列表未能同步。',
   recentBatchConfirm: '从最近阅读中清除所选的 {count} 条记录？\n仅移除记录及其置顶状态，不删除文件，不影响收藏或当前文档。',
@@ -894,6 +896,8 @@ Object.assign(translations.en, {
   picGoCLIReady: '1 · PicGo CLI {version} detected. Hosting has not been verified; configure it and test uploading next.',
   picGoCLIFailed: 'Unable to run PicGo CLI. Install Node.js and PicGo CLI, or enter the full picgo / picgo.cmd path without command arguments.',
   recentSelectHint: 'Ctrl / ⌘: toggle · Shift: range · combine to add', recentBatchActions: 'Recent document bulk actions', recentSelectedCount: '{count} selected', recentClearSelected: 'Clear selected',
+  anno_blue:'Sky blue', anno_orange:'Apricot', anno_rose:'Rose', anno_teal:'Teal', anno_slate:'Slate',
+  imageBatchLimit:'Insert up to 32 images at a time. Nothing was inserted.', imageBatchResult:'Inserted {done}/{total} images.', imageBatchFallback:'Some uploads were not confirmed; local copies were used.', bundleImageConsent:'Online image not loaded · Allow online resources…',
   annoTitle:'Reading highlight', annoPrivate:'Only on this device · original unchanged', anno_yellow:'Yellow', anno_mint:'Mint', anno_purple:'Lilac', annoRemove:'Remove highlight', annoRelocate:'Re-anchor', annoPlace:'Move highlight here', annoCancel:'Cancel', annoChoose:'Select the new text, then right-click and choose “Move highlight here”.', annoUnplaced:'{count} reading highlights need re-anchoring', annoStoreError:'Could not save local highlights, or they changed in another window. Check and try again.', annoUnsupported:'This system webview does not support reading highlights.', annoOverlap:'Selection overlaps a highlight. Click the existing highlight or select other text.', annoLimit:'A document can hold up to {count} reading highlights.',
   removeFromRecent: 'Remove from Recent', trashLocalFile: 'Delete local file…', trashLocalDone: 'File moved to the system Trash', trashLocalDirty: 'Resolve unsaved changes or a save conflict before deleting this document.', trashLocalFailed: 'Could not confirm the move to Trash. Check the original folder; Quillite will not permanently delete the file.', trashListStale: 'File moved to Trash, but the list could not be synced.',
   recentBatchConfirm: 'Clear {count} selected records from Recent?\nOnly recent records and their pins are removed. Files, Favorites and the current document are unchanged.',
@@ -5318,10 +5322,14 @@ async function insertLocalVideo(droppedPath = '', target = null, selectedFile = 
 }
 
 function insertImageReference(imagePath, description, width = preferredImageWidth(), target = null) {
-  if (!imageInsertionCurrent(target, true)) return false;
   const markdown = imageMarkdown(imagePath, description, width);
+  return insertImageMarkup(markdown, target, /^data:image\//i.test(imagePath));
+}
+
+function insertImageMarkup(markdown, target, embedded) {
+  if (!imageInsertionCurrent(target, true)) return false;
   const content = editorContent();
-  if (/^data:image\//i.test(imagePath) && new TextEncoder().encode(content).length + new TextEncoder().encode(markdown).length > 64 * 1024 * 1024) { showToast(t('portableTooLarge'), 'warning'); return false; }
+  if (embedded && new TextEncoder().encode(content).length + new TextEncoder().encode(markdown).length > 64 * 1024 * 1024) { showToast(t('portableTooLarge'), 'warning'); return false; }
   const selection = codeEditor.state.selection.main;
   const ownsCaret = codeEditor.hasFocus && selection.from === target.from && selection.to === target.to && !document.body.classList.contains('dialog-open');
   const insertionState = codeEditor.state.update({selection: {anchor: target.from, head: target.to}}).state;
@@ -5333,6 +5341,40 @@ function insertImageReference(imagePath, description, width = preferredImageWidt
   return true;
 }
 
+// Process one file at a time; keep one mapped bookmark and one undo step.
+// Inline separators also work inside a table cell without splitting its row.
+async function insertImageBatch(inputs, target, prepare) {
+  if (!inputs?.length) return;
+  if (inputs.length > 32) { showToast(t('imageBatchLimit'), 'warning'); return; }
+  const parts = [];
+  let embedded = false, fallback = false, embeddedBytes = 0, failure;
+  for (const input of inputs) {
+    if (!imageInsertionCurrent(target, true)) return;
+    try {
+      const {path, description} = await prepare(input);
+      if (!imageInsertionCurrent(target, true)) return;
+      if (!path) throw new Error('Image import returned no path');
+      const result = await uploadedOrLocalImagePath(path, target);
+      if (!imageInsertionCurrent(target, true)) return;
+      if (inputs.length === 1) {
+        if (insertImageReference(result.path, description, target.width, target)) showImportedImageResult(result);
+        return;
+      }
+      if (/^data:image\//i.test(result.path)) {
+        embedded = true;
+        embeddedBytes += result.path.length;
+        if (embeddedBytes > 64 * 1024 * 1024) throw new Error('IMAGE_BATCH_SIZE');
+      }
+      parts.push(imageMarkdown(result.path, description, target.width));
+      fallback ||= result.fallback;
+    } catch (error) { failure = error; break; }
+  }
+  if (!imageInsertionCurrent(target, true)) return;
+  if (!parts.length && failure) throw failure;
+  if (!insertImageMarkup(parts.join(' '), target, embedded)) return;
+  showToast(t('imageBatchResult', {done: parts.length, total: inputs.length}) + (fallback ? ' '+t('imageBatchFallback') : ''), failure || fallback ? 'warning' : 'success');
+}
+
 async function insertLocalImage() {
   const target = state.imageDialogTarget;
   if (!imageInsertionCurrent(target, true)) return;
@@ -5341,12 +5383,12 @@ async function insertLocalImage() {
   state.imageDialogTarget = null; // Transfer the bookmark to the pending file operation.
   closeImageDialog();
   try {
-    const imagePath = await window.quilliteMarkdown.selectImage(target.resourcePath || target.path);
-    if (!imagePath) return;
-    if (!imageInsertionCurrent(target, true)) return;
-    const result = await uploadedOrLocalImagePath(imagePath, target);
-    if (!insertImageReference(result.path, description, target.width, target)) return;
-    showImportedImageResult(result);
+    const path = target.resourcePath || target.path;
+    const files = await window.quilliteMarkdown.chooseImageFiles(path);
+    await insertImageBatch(files, target, async source => ({
+      path: await window.quilliteMarkdown.importImage(path, source),
+      description: description === t('imageAlt') && files.length > 1 ? imageDescriptionFromName(source.split(/[\\/]/).pop()) : description
+    }));
   } catch (error) {
     if (!imageInsertionCurrent(target)) return;
     reportSilentError(error, 'image.select');
@@ -5417,8 +5459,11 @@ async function handleEditorPaste(event) {
   const pasteView = destination.view;
   if (destination.plainText && pasteView.state.selection.ranges.length === 1) return;
   const path = state.currentFile.resourcePath || state.currentFile.path;
-  const item = [...(event.clipboardData?.items || [])].find(candidate => candidate.kind === 'file' && /^image\//i.test(candidate.type));
-  const file = item?.getAsFile();
+  const transfer = event.clipboardData;
+  const fileList = Array.from(transfer?.files || []);
+  const files = (fileList.length ? fileList : Array.from(transfer?.items || []).filter(item=>item.kind==='file').map(item=>item.getAsFile()))
+    .filter(file=>file && (/^image\//i.test(file.type) || ((!file.type || file.type==='application/octet-stream') && /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.test(file.name))));
+  const file = files[0];
   const html = event.clipboardData?.getData('text/html') || '';
   const plainText = event.clipboardData?.getData('text/plain') || '';
   if(!file && state.editorPresentation==='live' && canPasteEditableTableGrid(pasteView)) {
@@ -5460,7 +5505,7 @@ async function handleEditorPaste(event) {
     }
     return;
   }
-  if ((!destination.plainText || pasteView.state.selection.ranges.length > 1) && html && hasRichClipboardHTML(html) && (!file || plainText.trim())) {
+  if ((!destination.plainText || pasteView.state.selection.ranges.length > 1) && html && hasRichClipboardHTML(html) && (!file || (files.length === 1 && plainText.trim()))) {
     const converted = htmlToMarkdown(html);
     const markdownSource = file ? converted : selectClipboardMarkdown(converted, event.clipboardData?.getData('text/markdown'), plainText);
     if (markdownSource) {
@@ -5482,15 +5527,13 @@ async function handleEditorPaste(event) {
   const target = captureImageInsertion(pasteView);
   if (!target) return;
   try {
-    const sourcePath = window.quilliteMarkdown.pathForFile(file);
-    const imagePath = sourcePath
-      ? await window.quilliteMarkdown.importImage(path, sourcePath)
-      : await window.quilliteMarkdown.savePastedImage(path, await fileAsDataURL(file));
-    if (!imagePath) throw new Error('Pasted image returned no asset path');
-    if (!imageInsertionCurrent(target, true)) return;
-    const result = await uploadedOrLocalImagePath(imagePath, target);
-    if (!insertImageReference(result.path, imageDescriptionFromName(file.name), target.width, target)) return;
-    showImportedImageResult(result);
+    await insertImageBatch(files, target, async file => {
+      const sourcePath = window.quilliteMarkdown.pathForFile(file);
+      if (!sourcePath && file.size > 25 * 1024 * 1024) throw new Error('IMAGE_FILE_SIZE');
+      const imagePath = sourcePath ? await window.quilliteMarkdown.importImage(path, sourcePath)
+        : await window.quilliteMarkdown.savePastedImage(path, await fileAsDataURL(file));
+      return {path:imagePath, description:imageDescriptionFromName(file.name)};
+    });
   } catch (error) {
     if (!imageInsertionCurrent(target)) return;
     reportSilentError(error, 'image.paste');
@@ -7991,6 +8034,18 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
   applyMarkdownTableLayouts(container, tableLayouts);
   loadPreviewImages(container, { directory: doc.directory, readImageData: window.quilliteMarkdown.readImageData, splitLayout });
   if (state.blockImportedRemoteImages && sameDocumentPath(doc.path, state.currentFile?.path) && (container === els.content || container === els.editorPreview)) {
+    const session = state.documentSession;
+    for (const image of container.querySelectorAll('img.remote-image-blocked[data-remote-image-blocked="true"]')) {
+      const control = document.createElement('span'), allow = document.createElement('button');
+      control.className = 'imported-network-notice bundle-image-consent';
+      allow.type = 'button'; allow.textContent = t('bundleImageConsent');
+      allow.addEventListener('click', event => {
+        event.stopPropagation();
+        if (session === state.documentSession && container.contains(control)) loadImportedNetworkImages();
+      });
+      control.append(allow);
+      (image.closest('a') || image).after(control);
+    }
     const notice = document.createElement('div'); notice.className = 'imported-network-notice';
     const label = document.createElement('span'); label.textContent = t('textBundleRemoteBlocked');
     const button = document.createElement('button'); button.type = 'button'; button.textContent = t('textBundleLoadRemote'); button.addEventListener('click', loadImportedNetworkImages);
@@ -14041,7 +14096,7 @@ $('#restoreLivePreviewButton').addEventListener('click', () => {
 });
 const documentTools = createDocumentTools({
   api: window.quilliteMarkdown,
-  context: () => ({ language: state.language, session: state.documentSession, path: state.currentFile?.path || '', root: state.root || '', content: state.currentFile ? (state.editing ? editorContent() : state.currentFile.content) : '', dirty: state.dirty, conflict: Boolean(state.documentConflict), saving: state.saving, saveBlocked: state.saveAsRequired }),
+  context: () => ({ language: state.language, session: state.documentSession, path: state.currentFile?.path || '', resourcePath: state.currentFile?.resourcePath, root: state.root || '', content: state.currentFile ? (state.editing ? editorContent() : state.currentFile.content) : '', dirty: state.dirty, conflict: Boolean(state.documentConflict), saving: state.saving, saveBlocked: state.saveAsRequired }),
   focus: () => $('#moreButton').focus(),
   focusDocument: () => requestAnimationFrame(() => codeEditor?.focus()),
   conflict: () => openDocumentConflict(),

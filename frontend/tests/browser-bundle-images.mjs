@@ -12,7 +12,7 @@ const server = await createServer({
   server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, logLevel: 'error',
   plugins: [{ name: 'bundle-image-test-only', enforce: 'pre', transform(code, id) {
     if (!id.replaceAll('\\', '/').endsWith('/src/renderer.js')) return;
-    return code + '\nwindow.bundleImageUI = {state, open:displayDocument};';
+    return code + '\nwindow.bundleImageUI = {state, open:displayDocument, text:editorContent, tools:documentTools};';
   } }]
 });
 let browser;
@@ -109,4 +109,81 @@ try {
   assert.deepEqual(remote, []);
   assert.deepEqual(errors, []);
   console.log('PASS ' + engine + ': responsive image local fallback decodes while remote srcset remains blocked');
+  const sample='https://skillagent.bj.bcebos.com/sandbox_exports/20261125/149566a_02_主力四阶段与买点.png';
+  let requests=0;
+  await page.route('https://skillagent.bj.bcebos.com/**', async route=>{
+    assert.equal(decodeURI(route.request().url()),sample); requests++;
+    if(process.env.ISSUE23_LIVE_IMAGE==='1') return route.continue();
+    return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXxkAAAAASUVORK5CYII=','base64')});
+  });
+  const openSample=()=>page.evaluate(url=>bundleImageUI.open({...bundleImageUI.state.currentFile,
+    path:'/origin/online.textpack',name:'online.textpack',content:'# Diagram\n\n![example]('+url+')\n\nEnd.'}),sample);
+  await openSample();
+  if(!await page.evaluate(()=>bundleImageUI.state.editing)) await page.locator('#editButton').click();
+  await page.locator('#markdownEditor .cm-content').press('Control+Home');
+  if(await page.locator('#restoreLivePreviewButton').isVisible())await page.locator('#restoreLivePreviewButton').click();
+  const control=page.locator('#editorPreviewContent .bundle-image-consent button').first();
+  await control.waitFor();page.once('dialog',d=>d.dismiss());await control.click();
+  assert.equal(requests,0,'opening and declining consent must make zero image requests');
+  page.once('dialog',d=>d.accept());await control.click();
+  for(const owner of ['#editorPreviewContent','#markdownEditor','#markdownContent']) {
+    if(owner==='#markdownContent')await page.locator('#editButton').click();
+    await page.waitForFunction(owner=>{
+      const img=document.querySelector(owner+' img[alt="example"]');
+      return img && img.complete && img.naturalWidth>0;
+    },owner,{timeout:8000}).catch(async error=>{throw new Error(owner+' did not decode: '+await page.locator(owner+' img[alt="example"]').evaluateAll(imgs=>JSON.stringify(imgs.map(i=>[i.hasAttribute('src'),i.complete,i.naturalWidth,i.hidden])))+' (requests='+requests+')',{cause:error});});
+  }
+  assert.ok(requests>0);assert.deepEqual(errors,[]);
+  await openSample();
+  assert.equal(await page.locator('#markdownContent img[alt=example]').getAttribute('src'),null);
+  console.log('PASS '+engine+': Chinese HTTPS image stays offline until consent, then decodes in reader, split and already-open live editor');
+  await page.evaluate(()=>{
+    window.batchCalls=[];window.checkedPaths=[];window.failAt=0;
+    Object.assign(quilliteMarkdown,{
+      chooseImageFiles:async()=>['one.png','two.png','three.png'],
+      importImage:async(base,name)=>'assets/'+name,
+      savePastedImage:async(base,data)=>{
+        const n=batchCalls.push(base);
+        if(!data.startsWith('data:image/png;base64,')) throw Error('expected PNG');
+        if(n===failAt)throw Error('synthetic import failure');
+        return 'assets/clipboard-'+n+'.png';
+      },
+      checkDocumentAssets:async(base,refs)=>{checkedPaths.push([base,refs]);return [];},
+      readImageData:async()=>document.createElement('canvas').toDataURL()
+    });
+  });
+  if(!await page.evaluate(()=>bundleImageUI.state.editing))await page.locator('#editButton').click();
+  await page.locator('[data-editor-presentation="source"]').click();
+  const editor=page.locator('#markdownEditor .cm-content').first();
+  await editor.press('Control+End');
+  const before=await page.evaluate(()=>bundleImageUI.text());
+  const paste=n=>editor.evaluate((el,n)=>{
+    const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXxkAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+    const dt=new DataTransfer();for(let i=1;i<=n;i++)dt.items.add(new File([png],'shot-'+i+'.png',{type:'image/png'}));
+    const ev=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(ev,'clipboardData',{value:dt});el.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  },n);
+  assert.ok(await paste(10));
+  await page.waitForFunction(()=>bundleImageUI.text().includes('assets/clipboard-10.png'));
+  const inserted=await page.evaluate(()=>bundleImageUI.text().match(/assets\/clipboard-\d+\.png/g));
+  assert.deepEqual(inserted,Array.from({length:10},(_,i)=>'assets/clipboard-'+(i+1)+'.png'));
+  assert.ok(await page.evaluate(()=>batchCalls.every(base=>base===bundleImageUI.state.currentFile.resourcePath)));
+  await page.evaluate(()=>bundleImageUI.tools.open('check'));
+  await page.getByRole('button',{name:'Check document',exact:true}).click();
+  await page.waitForFunction(()=>checkedPaths.length===1);
+  assert.equal(await page.evaluate(()=>checkedPaths[0][0]===bundleImageUI.state.currentFile.resourcePath && checkedPaths[0][1].length===10),true);
+  await page.locator('#documentToolsDialog').getByRole('button',{name:'Close',exact:true}).click();
+  await editor.press('Control+z');assert.equal(await page.evaluate(()=>bundleImageUI.text()),before);
+  assert.ok(await paste(33));assert.equal(await page.evaluate(()=>batchCalls.length),10);
+  await page.evaluate(()=>{failAt=13;});assert.ok(await paste(6));
+  await page.waitForFunction(()=>bundleImageUI.text().includes('clipboard-12.png'));
+  assert.equal(await page.evaluate(()=>bundleImageUI.text().includes('clipboard-13.png')),false);
+  assert.equal(await page.evaluate(()=>batchCalls.length),13);
+  const imageButton=page.locator('[data-format="image"]');
+  if(await imageButton.isVisible())await imageButton.click();
+  else {await page.locator('#moreFormatButton').click();await page.locator('#moreFormatMenu [data-format-command="image"]:visible').click();}
+  await page.locator('#pickLocalImage').click();
+  await page.waitForFunction(()=>bundleImageUI.text().includes('assets/three.png'));
+  assert.deepEqual(await page.evaluate(()=>bundleImageUI.text().match(/assets\/(?:one|two|three)\.png/g)),['assets/one.png','assets/two.png','assets/three.png']);
+  console.log('PASS '+engine+': ten clipboard images in order, one undo, bounded batch and partial failure, native picker bridge, checker resource base');
 } finally { await browser?.close(); await server.close(); }

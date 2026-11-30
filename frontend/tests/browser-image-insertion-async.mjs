@@ -21,7 +21,7 @@ try{
    await page.evaluate(imageData=>{
     const doc=(path,content)=>({path,name:path,directory:'.',content,revision:'a'.repeat(64)});
     window.insertAudit={next:doc('A.md','ALPHA\n\nOMEGA'),calls:[]};Object.assign(window.quilliteMarkdown,{
-     openFile:async()=>({...insertAudit.next}),selectImage:path=>new Promise((resolve,reject)=>insertAudit.calls.push({path,resolve,reject})),readImageData:async()=>imageData,
+     openFile:async()=>({...insertAudit.next}),chooseImageFiles:path=>new Promise((resolve,reject)=>insertAudit.calls.push({path,resolve:s=>resolve(s?[s]:[]),reject})),readImageData:async()=>imageData,
     });
    },imageData);
    await page.locator('#openFileButton').click();await page.locator('#editButton').click();await page.locator(`[data-editor-presentation="${presentation}"]`).click();
@@ -40,7 +40,9 @@ try{
    if(name.startsWith('find-')){await page.keyboard.press('Control+f');await page.locator(`.cm-search input[name="${searchField}"]`).fill('NOT FOUND');}
    if(name.startsWith('exit-reenter')){await page.locator('#editButton').click();await page.locator('#editButton').click();}
    if(['switch-document','reopen-document','late-error'].includes(name)){
-    await page.evaluate(same=>{insertAudit.next={path:same?'A.md':'B.md',name:same?'A.md':'B.md',directory:'.',content:'NEW DOCUMENT',revision:'b'.repeat(64)};},name==='reopen-document');await page.locator('#openFileButton').click();if(!await page.locator('#editorView').isVisible())await page.locator('#editButton').click();
+    await page.evaluate(same=>{insertAudit.next={path:same?'A.md':'B.md',name:same?'A.md':'B.md',directory:'.',content:'NEW DOCUMENT',revision:'b'.repeat(64)};},name==='reopen-document');await page.locator('#openFileButton').click();
+    await page.locator('#documentView').getByText('NEW DOCUMENT',{exact:true}).waitFor();
+    await page.locator('#editButton').click();await editor.waitFor({state:'visible'});
    }
    const beforeComplete=await read();
    await page.evaluate(name=>{const c=insertAudit.calls[0];if(name.endsWith('error'))c.reject(Error('Synthetic image picker failure'));else c.resolve(name==='picker-cancel'?'':'assets/synthetic.png');},name);

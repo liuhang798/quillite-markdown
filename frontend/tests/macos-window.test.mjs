@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const mainSource = await readFile(new URL('../../main.go', import.meta.url), 'utf8');
-const macNativeSource = await readFile(new URL('../../mac_close_darwin.go', import.meta.url), 'utf8');
+const mainSource = await readFile(new URL('../../internal/desktop/run.go', import.meta.url), 'utf8');
+const macNativeSource = await readFile(new URL('../../internal/desktop/mac_close_darwin.go', import.meta.url), 'utf8');
 const bridgeSource = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
 const rendererSource = await readFile(new URL('../src/renderer.js', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
