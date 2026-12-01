@@ -75,10 +75,21 @@ try {
       assert.equal(confirmations.length,1); assert.deepEqual(remote,[]);
       assert.equal(await page.evaluate(() => saveOutlineAudit.state.blockImportedRemoteImages),true);
       acceptConsent = true;
+      const isHeadingImage = url => new URL(url).pathname === '/eager.png';
+      const sourceOnly = name === 'blocked-outline-source';
+      // A source-only editor has no visible image. Start observing before the
+      // action that can actually display it, not a fixed delay after consent.
+      const expectImage = () => page.waitForRequest(request => isHeadingImage(request.url()));
+      let imageRequest = sourceOnly ? null : expectImage();
       await page.evaluate(() => saveOutlineAudit.allow());
       await page.waitForFunction(() => !saveOutlineAudit.state.blockImportedRemoteImages);
-      await page.waitForTimeout(250);
-      assert.ok(remote.some(url => url.includes('/eager.png')), 'explicit acceptance activates real image requests (still intercepted by this test)');
+      if (sourceOnly) {
+        assert.ok(!remote.some(isHeadingImage), 'hidden reader must not fetch the heading image');
+        imageRequest = expectImage();
+        await page.locator('#exitEditButton').click();
+        await page.locator('#markdownContent img[src*="eager.png"]').first().waitFor({state:'visible'});
+      }
+      await imageRequest; // The route above still aborts every external request.
     } else {
       await page.evaluate(() => saveOutlineAudit.replace(saveOutlineFixture.content + '\nUNSAVED'));
       await page.locator('#saveAsButton').click();
