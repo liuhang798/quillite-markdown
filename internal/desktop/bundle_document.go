@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -173,6 +174,29 @@ func (a *App) newBundleSession(snapshot *editableBundleSnapshot) (*bundleSession
 	for _, data := range snapshot.Files {
 		filesSize += int64(len(data))
 	}
+	return a.createBundleSession(snapshot, documentRevision(archive), filesSize+int64(len(archive)), func(dir, work string) error {
+		if err := writeBundleWorkspaceFile(filepath.Join(dir, "base.textpack"), archive); err != nil {
+			return err
+		}
+		names := make([]string, 0, len(snapshot.Files))
+		for name := range snapshot.Files {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			target := filepath.Join(work, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+				return err
+			}
+			if err := writeBundleWorkspaceFile(target, snapshot.Files[name]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (a *App) createBundleSession(snapshot *editableBundleSnapshot, archiveHash string, payloadBytes int64, populate func(dir, work string) error) (*bundleSession, error) {
 	token := make([]byte, 16)
 	if _, err := rand.Read(token); err != nil {
 		return nil, err
@@ -181,7 +205,7 @@ func (a *App) newBundleSession(snapshot *editableBundleSnapshot) (*bundleSession
 	dir := filepath.Join(a.bundleWorkspaceRoot(), id)
 	session := &bundleSession{dir: dir, base: snapshot, manifest: bundleSessionManifest{
 		Version: 1, ID: id, SourcePath: snapshot.SourcePath, Kind: snapshot.Kind, TextEntry: snapshot.TextEntry,
-		BaseArchiveHash: documentRevision(archive), BaseRevision: snapshot.Revision, CurrentRevision: snapshot.Revision,
+		BaseArchiveHash: archiveHash, BaseRevision: snapshot.Revision, CurrentRevision: snapshot.Revision,
 		CommittedAssets: map[string]string{},
 	}}
 	data, err := json.Marshal(session.manifest)
@@ -192,32 +216,18 @@ func (a *App) newBundleSession(snapshot *editableBundleSnapshot) (*bundleSession
 	if err != nil {
 		return nil, err
 	}
-	if count >= bundleWorkspaceCount || used+filesSize+int64(len(archive))+int64(len(data)) > bundleWorkspaceBudget {
+	if count >= bundleWorkspaceCount || used+payloadBytes+int64(len(data)) > bundleWorkspaceBudget {
 		return nil, textPackError("BUNDLE_SESSION_LIMIT")
 	}
 	if err := os.Mkdir(dir, 0o700); err != nil {
-		return nil, err
-	}
-	if err := writeBundleWorkspaceFile(filepath.Join(dir, "base.textpack"), archive); err != nil {
 		return nil, err
 	}
 	work := filepath.Join(dir, "work")
 	if err := os.Mkdir(work, 0o700); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(snapshot.Files))
-	for name := range snapshot.Files {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		target := filepath.Join(work, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-			return nil, err
-		}
-		if err := writeBundleWorkspaceFile(target, snapshot.Files[name]); err != nil {
-			return nil, err
-		}
+	if err := populate(dir, work); err != nil {
+		return nil, err
 	}
 	if err := writeBundleWorkspaceFile(filepath.Join(dir, "manifest.json"), data); err != nil {
 		return nil, err
@@ -237,6 +247,21 @@ func bundleDocumentReceipt(session *bundleSession, content, revision string) *Do
 func (a *App) readBundleDocument(filePath string, remember bool) (*Document, error) {
 	bundleDocumentMu.Lock()
 	defer bundleDocumentMu.Unlock()
+	if strings.EqualFold(filepath.Ext(filePath), ".textpack") {
+		var doc *Document
+		read := func(source string) (err error) { doc, err = a.openIndexedTextPack(source); return err }
+		_, found, err := a.withMacSecurityScopedPath(filePath, read)
+		if !found {
+			err = read(filePath)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if remember {
+			_ = a.rememberFile(doc.Path)
+		}
+		return doc, nil
+	}
 	var snapshot *editableBundleSnapshot
 	read := func(accessible string) (err error) { snapshot, err = readEditableBundle(accessible); return err }
 	_, found, err := a.withMacSecurityScopedPath(filePath, read)
@@ -299,6 +324,36 @@ func (a *App) OpenEditableBundle(kind string) (*Document, error) {
 func (a *App) ResumeBundleDocument(source, id, baseRevision string) (*Document, error) {
 	bundleDocumentMu.Lock()
 	defer bundleDocumentMu.Unlock()
+	m, dir, err := a.bundleManifest(id)
+	if err != nil {
+		return nil, err
+	}
+	if m.Kind == "textpack" {
+		s := &bundleSession{manifest: m, dir: dir}
+		if err := bundleSourceMatches(s, source); err != nil {
+			return nil, err
+		}
+		var body string
+		err := withTextPackIndex(filepath.Join(dir, "base.textpack"), func(idx *textPackIndex) error {
+			body = idx.snapshot.Content
+			_, err := idx.workspaceAssets(m, dir, true)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		doc := bundleDocumentReceipt(s, body, baseRevision)
+		doc.BundleConflict = baseRevision != m.CurrentRevision
+		if !doc.BundleConflict {
+			current, err := a.currentTextPackBody(m, baseRevision)
+			if err != nil {
+				doc.BundleConflict = true
+			} else {
+				doc.Content = current
+			}
+		}
+		return doc, nil
+	}
 	session, err := a.loadBundleSession(id)
 	if err != nil {
 		return nil, err
@@ -334,31 +389,48 @@ func (a *App) ResumeBundleDocument(source, id, baseRevision string) (*Document, 
 
 func (session *bundleSession) addedAssets() (map[string][]byte, error) {
 	work := filepath.Join(session.dir, "work")
-	files, err := readTextBundleDirectory(work)
+	added := map[string][]byte{}
+	matched := 0
+	buf := make([]byte, 64*1024)
+	err := visitTextBundleHandles(work, nil, func(name string, f *os.File, size int64) error {
+		if original, exists := session.base.Files[name]; exists {
+			if int64(len(original)) != size {
+				return textPackError("BUNDLE_SESSION_CHANGED")
+			}
+			for len(original) > 0 {
+				chunk := buf[:min(len(buf), len(original))]
+				if _, err := io.ReadFull(f, chunk); err != nil {
+					return err
+				}
+				if !bytes.Equal(original[:len(chunk)], chunk) {
+					return textPackError("BUNDLE_SESSION_CHANGED")
+				}
+				original = original[len(chunk):]
+			}
+			matched++
+			return nil
+		}
+		if !strings.HasPrefix(name, session.base.Prefix+"assets/") {
+			return textPackError("BUNDLE_SESSION_CHANGED")
+		}
+		data, err := textPackReadSized(f, size, int64(maxImportedImageSize))
+		if err != nil {
+			return err
+		}
+		if _, err := textPackImageType(data); err != nil {
+			return textPackError("BUNDLE_SESSION_CHANGED")
+		}
+		if committed, exists := session.manifest.CommittedAssets[name]; exists && committed != documentRevision(data) {
+			return textPackError("BUNDLE_ASSET_CONFLICT")
+		}
+		added[name] = data
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	for name, original := range session.base.Files {
-		actual, exists := files[name]
-		if !exists || !bytes.Equal(actual, original) {
-			return nil, textPackError("BUNDLE_SESSION_CHANGED")
-		}
-	}
-	added := map[string][]byte{}
-	for name, data := range files {
-		if _, exists := session.base.Files[name]; exists {
-			continue
-		}
-		if !strings.HasPrefix(name, session.base.Prefix+"assets/") {
-			return nil, textPackError("BUNDLE_SESSION_CHANGED")
-		}
-		if _, err := textPackImageType(data); err != nil {
-			return nil, textPackError("BUNDLE_SESSION_CHANGED")
-		}
-		if committed, exists := session.manifest.CommittedAssets[name]; exists && committed != documentRevision(data) {
-			return nil, textPackError("BUNDLE_ASSET_CONFLICT")
-		}
-		added[name] = data
+	if matched != len(session.base.Files) {
+		return nil, textPackError("BUNDLE_SESSION_CHANGED")
 	}
 	for name := range session.manifest.CommittedAssets {
 		if _, exists := added[name]; !exists {

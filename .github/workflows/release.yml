@@ -88,6 +88,7 @@ jobs:
           node frontend/tests/browser-textpack.mjs
           export BUNDLE_BROWSER=webkit
           node frontend/tests/browser-bundle-document.mjs
+          ANNOTATION_BROWSER=webkit node frontend/tests/browser-reading-annotations.mjs
           export AUDIT_BROWSER=webkit
           node frontend/tests/browser-save-outline-audit.mjs
           export GANTT_BROWSER=webkit

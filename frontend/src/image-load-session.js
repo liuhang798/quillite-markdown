@@ -3,7 +3,7 @@ import { imageSourceKind } from './image-layout.js';
 // Share only pending reads, never retain resolved base64 strings in a cache.
 // Disposal drops queued work; the bridge cannot abort reads already in flight.
 export function createImageLoadSession(context, concurrency = 4) {
-  const pending = [], inFlight = new Map();
+  const pending = [], inFlight = new Map(), started = new Map();
   let running = 0;
   const session = { active: true, context };
   const closed = () => new Error('IMAGE_SESSION_CLOSED');
@@ -12,27 +12,34 @@ export function createImageLoadSession(context, concurrency = 4) {
       const task = pending.shift(); running++;
       Promise.resolve().then(() => {
         if (!session.active) throw closed();
-        return context.readImageData?.(task.ref, context.directory || '');
+        // The native operation cannot be cancelled. Keep its raw promise
+        // distinct from the old DOM owner's cancellable delivery promise.
+        const read = task.shared || Promise.resolve(context.readImageData?.(task.ref, context.directory || ''));
+        started.set(task.ref, read);
+        return read;
       }).then(value => {
         if (!session.active) throw closed();
         if (imageSourceKind(value || '') !== 'embedded') throw new Error('IMAGE_UNAVAILABLE');
         task.resolve(value);
       }).catch(task.reject).finally(() => {
-        running--; inFlight.delete(task.ref); drain();
+        running--; started.delete(task.ref); inFlight.delete(task.ref); drain();
       });
     }
   };
   session.load = ref => {
     if (!session.active) return Promise.reject(closed());
     if (inFlight.has(ref)) return inFlight.get(ref);
-    const promise = new Promise((resolve, reject) => pending.push({ ref, resolve, reject }));
+    const shared = context.reuse?.started.get(ref);
+    const promise = new Promise((resolve, reject) => pending.push({ ref, resolve, reject, shared }));
     inFlight.set(ref, promise); drain(); return promise;
   };
   session.dispose = () => {
     session.active = false;
     for (const task of pending.splice(0)) task.reject(closed());
     inFlight.clear();
+    started.clear();
   };
+  session.startedReads = () => new Map(started);
   // Do not aggregate fulfilled data URLs into a second retained results array.
   session.settled = () => Promise.all([...inFlight.values()].map(promise => promise.then(() => undefined, () => undefined)));
   return session;
@@ -98,6 +105,8 @@ export function cancelPreviewImages(container) {
   // A native read may outlive cancellation. Its promise must not keep the
   // already-loaded images from that whole, now detached preview alive.
   session?.layout?.images.clear();
+  session?.loadedRefs?.clear();
+  session?.stopObserving?.();
   session?.dispose();
   previews.delete(container);
 }
@@ -110,6 +119,7 @@ export async function waitForPreviewImageReads(container, timeout = 30_000) {
     // Only an explicit export/print retries reads that already failed in
     // this preview. Never loop on failure or retry a pending read.
     session.retryFailed();
+    session.loadDeferred?.();
     await Promise.race([
       session.settled(),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('EXPORT_IMAGE_RESOURCE_FAILED: local image loading timed out')), timeout); })
@@ -120,7 +130,16 @@ export async function waitForPreviewImageReads(container, timeout = 30_000) {
   } finally { clearTimeout(timer); }
 }
 
+// Only used for the synchronous consent redraw of the SAME document. Reuse
+// bridge-verified results, never authored data attributes or a cross-file cache.
+export function consentImageResults(container, scope) {
+  const session = previews.get(container);
+  return scope && session?.context.imageScope === scope
+    ? { container, scope, loaded: new Map(session.loadedRefs), started: session.startedReads() } : undefined;
+}
+
 export function loadPreviewImages(container, context) {
+  if (context.reuse?.container !== container || context.reuse?.scope !== context.imageScope) context.reuse = undefined;
   cancelPreviewImages(container);
   const session = createImageLoadSession(context);
   previews.set(container, session);
@@ -131,6 +150,17 @@ export function loadPreviewImages(container, context) {
   // Use an index per key (rather than shift) for duplicate refs in large docs.
   const occurrences = new Map();
   const failed = new Map(), pending = new Set();
+  const deferred = new Map();
+  let observer;
+  if (context.imageScope) session.loadedRefs = new Map();
+  const activate = img => {
+    if (!deferred.has(img)) return;
+    const ref = deferred.get(img);
+    deferred.delete(img); observer?.unobserve(img);
+    if (session.active && container.contains(img)) read(img, ref);
+  };
+  session.loadDeferred = () => { for (const img of deferred.keys()) activate(img); };
+  session.stopObserving = () => { observer?.disconnect(); deferred.clear(); };
   session.hasUnavailable = () => {
     for (const img of failed.keys()) if (container.contains(img)) return true;
     for (const img of pending) if (container.contains(img)) return true;
@@ -163,7 +193,8 @@ export function loadPreviewImages(container, context) {
       }
       if (record) split.onLayout?.();
     };
-    session.load(ref).then(dataUrl => {
+    const retained = (session.loadedRefs?.get(ref) || context.reuse?.loaded.get(ref))?.getAttribute('src');
+    (retained?.startsWith('data:image/') ? Promise.resolve(retained) : session.load(ref)).then(dataUrl => {
       pending.delete(img);
       if (!current()) return;
       if (record) {
@@ -178,6 +209,7 @@ export function loadPreviewImages(container, context) {
         img.addEventListener('error', settle);
       }
       img.src = dataUrl;
+      session.loadedRefs?.set(ref, img);
       if (!record) finish(true);
     }).catch(() => {
       pending.delete(img);
@@ -189,7 +221,7 @@ export function loadPreviewImages(container, context) {
     if (img.dataset.remoteImageBlocked === 'true') return;
     const ref = img.dataset.markdownSrc || img.getAttribute('src') || '';
     delete img.dataset.markdownSrc;
-    if (!/^(https?:|data:)/i.test(ref)) {
+    if (ref && !/^(?:https?:|data:|\/\/)/i.test(ref)) {
       if (split && imageSourceKind(ref) === 'local') {
         const markup = previewImageMarkupKey(img, ref), slot = previewImageSlotKey(img);
         const key = JSON.stringify([markup, slot]);
@@ -201,7 +233,20 @@ export function loadPreviewImages(container, context) {
     }
   });
   // Measure all column slots before dropping src or setting placeholder size.
-  for (const [img, ref] of reads) read(img, ref);
+  if (context.imageScope && typeof IntersectionObserver === 'function') {
+    observer = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) activate(entry.target);
+    }, {root: container.closest('.editor-preview-scroll, .comparison-scroll, .reader-pane'), rootMargin: '480px 0px'});
+  }
+  for (const [img, ref] of reads) {
+    if (!observer || context.reuse?.loaded.has(ref) || context.reuse?.started.has(ref)) { read(img, ref); continue; }
+    img.removeAttribute('src');
+    img.classList.add('local-image-loading');
+    deferred.set(img, ref); observer.observe(img);
+  }
+  // Consume the old render's results only during setup, not for the lifetime
+  // of the next render. read() has already captured the chosen promises.
+  context.reuse = undefined;
   // The read callbacks may outlive this render. Release the measurement batch.
   reads.length = 0;
 }

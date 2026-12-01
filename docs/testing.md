@@ -6,6 +6,8 @@ These are focused regression entry points, not a claim of exhaustive coverage of
 
 ## 基础检查 / Core checks
 
+Issue #23：`go test ./internal/desktop -run TestIndexedTextPackRoundTrip -count=1 -v` 验证首次打开、加图保存、重开与恢复，核对附件、正文及第三方元数据。设置环境变量 `QUILLITE_LARGE_BUNDLE_TEST=1` 切换至约 170 MiB 的 226 图样例，检查各阶段累计分配（测试临时目录需约 1 GiB 空间）。前端运行 `node tests/browser-bundle-images.mjs`，分别设置 `BUNDLE_BROWSER=chromium` 和 `webkit`，检查 DPR=2 下的包内主图、读取中授权、跨屏重复图片和导出。
+
 Go 1.25、Node.js 22、Wails 2.13。从仓库根目录运行 / Run from the repository root:
 
 ```bash
@@ -41,6 +43,7 @@ Set `AUDIT_OUTPUT` to an existing isolated output directory for screenshots; som
 
 | 脚本 / Script | 覆盖 / Coverage |
 |---|---|
+| [browser-reading-annotations.mjs](../frontend/tests/browser-reading-annotations.mjs) | 跨段与嵌套列表选色、单段换色和删除、重开恢复、整批保存或拒绝、导出不含标注 / Cross-block and nested list selections, individual edits, persistence, atomic saves and private exports. Set `ANNOTATION_BROWSER=webkit` to run with WebKit. |
 | [browser-mode-preview-link.mjs](../frontend/tests/browser-mode-preview-link.mjs) | 模式自动开关、独立预览控制、明暗主题、左右布局、选区、撤回与重新进入编辑 / Mode defaults, manual overrides, themes, orientations, selection, undo and reentry |
 | [browser-presentation-switch.mjs](../frontend/tests/browser-presentation-switch.mjs) | 模式切换器、键盘操作及布局 / Segmented switch, keyboard and layout |
 | [browser-editor-only.mjs](../frontend/tests/browser-editor-only.mjs) | 全宽编辑、隐藏预览暂停刷新、恢复最新内容 / Full-width editing, suspended preview and fresh restoration |

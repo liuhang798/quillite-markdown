@@ -32,7 +32,7 @@ import './editor-live-preview.css';
 import { applyBodyTypography, normalizeBodyTypography, readBodyTypography, bodyStyleFor, typographyForStyle } from './body-typography.js';
 import hljs from 'highlight.js/lib/common';
 import { createReaderCache, READER_DEFER_THRESHOLD, cancelReaderWork, revealReaderLayout, finishReaderWork, scheduleReaderWork } from './reader-performance.js';
-import { cancelPreviewImages, loadPreviewImages, snapshotPreviewImageSizes, waitForPreviewImageReads } from './image-load-session.js';
+import { cancelPreviewImages, consentImageResults, loadPreviewImages, snapshotPreviewImageSizes, waitForPreviewImageReads } from './image-load-session.js';
 import { documentLoadingFrame, mountDocumentLoading } from './document-loading.js';
 import { cancelMermaidRendering, convertMermaidDiagramsToImages, refreshMermaidDiagrams, renderMermaidDiagrams } from './mermaid-diagrams.js';
 import { convertEChartsDiagramsToImages, refreshEChartsDiagrams, releaseEChartsDiagrams, renderEChartsDiagrams, validateEChartsSource } from './echarts-diagrams.js';
@@ -784,6 +784,7 @@ Object.assign(translations['zh-CN'], {
   picGoCLIFailed: '未能运行 PicGo CLI。请确认 Node.js 和 PicGo CLI 已安装，或填写 picgo / picgo.cmd 的完整路径（不要添加命令参数）。',
   recentSelectHint: 'Ctrl / ⌘ 多选 · Shift 连选 · 组合可追加范围', recentBatchActions: '最近阅读批量操作', recentSelectedCount: '已选 {count} 项', recentClearSelected: '清除所选',
   anno_blue:'宝蓝', anno_orange:'亮橙', anno_rose:'玫红', anno_teal:'湖青', anno_slate:'石墨灰',
+  annoMulti:'已选 {count} 段 · 选一次颜色，各段可单独修改', annoMixed:'此选区包含暂不支持标注的内容，请只选择正文。', annoTooLong:'单段标注最多 {max} 个字符，请缩小选区。', annoTooMany:'一次最多标注 {count} 段，请缩小选区。', annoRelocateSingle:'重新定位一条标注时，请只选一段文字。',
   imageBatchLimit:'每次最多插入 32 张图片，请分批操作。本次未插入。', imageBatchResult:'已插入 {done}/{total} 张图片。', imageBatchFallback:'部分上传未确认，已改用本地图片。', bundleImageConsent:'网络图片未加载 · 允许此文档联网…',
   annoTitle:'阅读标注', annoPrivate:'仅自己可见 · 不修改原文', anno_yellow:'明黄', anno_mint:'草绿', anno_purple:'紫罗兰', annoRemove:'移除标注', annoRelocate:'重新定位', annoPlace:'将标注移到此处', annoCancel:'取消定位', annoChoose:'请选择新的文字，然后右键选择「将标注移到此处」。', annoUnplaced:'{count} 条阅读标注需要重新定位', annoStoreError:'本机标注未能保存，或已在其他窗口变更。请检查后重试。', annoUnsupported:'当前系统浏览器组件暂不支持阅读高亮。', annoOverlap:'选区与已有标注重叠，请点原标注修改或重新选择。', annoLimit:'每篇文档最多保留 {count} 条阅读标注。',
   removeFromRecent: '从最近阅读移除', trashLocalFile: '删除本地文件…', trashLocalDone: '已将文件移到系统回收站', trashLocalDirty: '当前文档有未保存的修改或保存冲突，请先处理后再删除。', trashLocalFailed: '未能确认文件已移到回收站。请在所在文件夹核对；不会改为永久删除。', trashListStale: '文件已移到回收站，但列表未能同步。',
@@ -905,6 +906,7 @@ Object.assign(translations.en, {
   picGoCLIFailed: 'Unable to run PicGo CLI. Install Node.js and PicGo CLI, or enter the full picgo / picgo.cmd path without command arguments.',
   recentSelectHint: 'Ctrl / ⌘: toggle · Shift: range · combine to add', recentBatchActions: 'Recent document bulk actions', recentSelectedCount: '{count} selected', recentClearSelected: 'Clear selected',
   anno_blue:'Cobalt', anno_orange:'Orange', anno_rose:'Cerise', anno_teal:'Cyan', anno_slate:'Graphite',
+  annoMulti:'{count} passages · Choose one color; edit each highlight separately', annoMixed:'This selection includes content that cannot be highlighted. Select prose only.', annoTooLong:'Select up to {max} characters per passage.', annoTooMany:'Select up to {count} passages at a time.', annoRelocateSingle:'Select a single passage to re-anchor this highlight.',
   imageBatchLimit:'Insert up to 32 images at a time. Nothing was inserted.', imageBatchResult:'Inserted {done}/{total} images.', imageBatchFallback:'Some uploads were not confirmed; local copies were used.', bundleImageConsent:'Online image not loaded · Allow online resources…',
   annoTitle:'Reading highlight', annoPrivate:'Only on this device · original unchanged', anno_yellow:'Yellow', anno_mint:'Green', anno_purple:'Violet', annoRemove:'Remove highlight', annoRelocate:'Re-anchor', annoPlace:'Move highlight here', annoCancel:'Cancel', annoChoose:'Select the new text, then right-click and choose “Move highlight here”.', annoUnplaced:'{count} reading highlights need re-anchoring', annoStoreError:'Could not save local highlights, or they changed in another window. Check and try again.', annoUnsupported:'This system webview does not support reading highlights.', annoOverlap:'Selection overlaps a highlight. Click the existing highlight or select other text.', annoLimit:'A document can hold up to {count} reading highlights.',
   removeFromRecent: 'Remove from Recent', trashLocalFile: 'Delete local file…', trashLocalDone: 'File moved to the system Trash', trashLocalDirty: 'Resolve unsaved changes or a save conflict before deleting this document.', trashLocalFailed: 'Could not confirm the move to Trash. Check the original folder; Quillite will not permanently delete the file.', trashListStale: 'File moved to Trash, but the list could not be synced.',
@@ -7572,6 +7574,7 @@ function cancelScheduledEditorPreview() {
 
 // Every DOM replacement/close must retire both pending work and live charts.
 function releaseRenderedResources(container) {
+  imageConsentPlans.delete(container);
   releaseLocalVideos(container);
   clearPreviewSourceMap(container);
   cancelReaderWork(container);
@@ -7582,6 +7585,7 @@ function releaseRenderedResources(container) {
 
 function suspendEditorPreview() {
   renderEditorPreview.displayed = null;
+  imageConsentPlans.delete(els.editorPreview);
   releaseLocalVideos(els.editorPreview);
   clearPreviewSourceMap(els.editorPreview);
   hidePreviewLocateHint();
@@ -7885,11 +7889,38 @@ function* prepareMarkdownPresentation(container, doc, content, reference = false
   return {tableLayouts, deferred, prepared, sourceMap, renderedMath, html, cacheKey};
 }
 
-function importedImagePresentation(html, { cleanStyles = true } = {}) {
+const imageConsentPlans = new WeakMap();
+// A WebView resolves relative srcset URLs against the application, never
+// against the package workspace. Keep native responsive selection only for
+// unambiguous network-only lists after consent. Otherwise preserve a working
+// src, or promote a relative candidate to go through the checked src reader.
+function enablePackageSrcset(element, value, promoteLocal = true) {
+  element.removeAttribute('srcset');
+  // A data URL can itself contain commas. Never reinterpret its payload as
+  // independent package filenames; the checked primary src remains usable.
+  if (/(?:^|,)\s*data:/i.test(value)) return;
+  const candidates = value.split(',').map(part => part.trim().match(/^(\S+?)(?:\s+(?:\d+w|(?:\d+(?:\.\d+)?|\.\d+)x))?$/));
+  if (candidates.every(m => m && /^(?:https?:)?\/\//i.test(m[1]) && !/[\\\x00-\x20]/.test(m[1]))) {
+    element.setAttribute('srcset', value);
+  } else if (promoteLocal && element.tagName === 'IMG' && !element.getAttribute('src') && !element.dataset.markdownSrc) {
+    const candidate = candidates.find(m => m && imageSourceKind(m[1]) === 'local' && !/^(?:[\\/]|[a-z]:)/i.test(m[1]));
+    if (candidate) element.dataset.markdownSrc = candidate[1];
+  }
+}
+function packageImageScope(doc) {
+  return (doc?.bundleKind || doc?.blockRemoteImages)
+    ? JSON.stringify([state.documentSession, doc.path, doc.directory, doc.bundleSessionId]) : '';
+}
+
+function importedImagePresentation(html, { cleanStyles = true, consentPlan = null } = {}) {
   // A template is inert: remove network-bearing image attributes before any
   // nodes enter the live document, not after a request has already started.
   const template = document.createElement('template');
   template.innerHTML = html;
+  // Images alone can be enabled in place. Other resource-bearing content
+  // (e.g. diagrams, SVG or CSS) must go through the full sanitised renderer.
+  if (consentPlan) consentPlan.simple = !template.content.querySelector(
+    'style,link,[style],svg,math,video,audio,source,track,[src]:not(img),[srcset]:not(img),img[srcset]:not([src]),img[srcset][src=""],[href]:not(a),[poster],[background],.mermaid-diagram,.echarts-diagram');
   // CSS has escapes, @import and image-set() forms. Do not attempt to detect
   // network CSS with a URL regex; the original source/styles remain unchanged.
   template.content.querySelectorAll('style, link').forEach(element => element.remove());
@@ -7908,6 +7939,9 @@ function importedImagePresentation(html, { cleanStyles = true } = {}) {
     for (const name of ['src', 'srcset', 'poster', 'background']) {
       const value = element.getAttribute(name);
       if (value && (name === 'srcset' || remote(value))) {
+        if (consentPlan?.simple && element.tagName === 'IMG') {
+          consentPlan.attrs.push({ element, name, value, title: element.getAttribute('title') });
+        }
         element.removeAttribute(name);
         // srcset may carry remote alternatives while src is a safe local
         // fallback. Remove the alternatives without suppressing that fallback.
@@ -7942,9 +7976,33 @@ function loadImportedNetworkImages(options = {}) {
   if (!state.blockImportedRemoteImages || !state.currentFile) return;
   if (!options.confirmed && !window.confirm(t('textBundleNetworkNotice'))) return;
   state.blockImportedRemoteImages = false;
-  renderCurrentDocument();
+  const doc = state.currentFile, scope = packageImageScope(doc);
+  function grant(container) {
+    const plan = imageConsentPlans.get(container);
+    imageConsentPlans.delete(container);
+    if (!plan?.simple || plan.session !== state.documentSession || plan.doc !== doc ||
+        !container.contains(plan.notice) || !plan.attrs.every(a => container.contains(a.element))) return false;
+    for (const { element, name, value, title } of plan.attrs) {
+      element.loading = 'lazy'; element.decoding = 'async';
+      if (name === 'src') {
+        delete element.dataset.remoteImageBlocked;
+        element.classList.remove('remote-image-blocked');
+        if (title === null) element.removeAttribute('title'); else element.setAttribute('title', title);
+      }
+      if (name === 'srcset') enablePackageSrcset(element, value, false);
+      else element.setAttribute(name, value);
+    }
+    plan.controls.forEach(control => control.remove());
+    plan.notice.remove();
+    return true;
+  }
+  // The reader is unmounted during editing. Do not recreate a second hidden
+  // document (with another set of images); leaving the editor rebuilds it.
+  if (!state.editing && !grant(els.content)) renderCurrentDocument(null, consentImageResults(els.content, scope));
   if (codeEditor && editorPresentation) codeEditor.dispatch({ effects: editorPresentation.reconfigure(editorPresentationExtensions()) });
-  if (state.editing) renderEditorPreview();
+  if (state.editing && !grant(els.editorPreview)) {
+    renderEditorPreview(editorContent(), { reuseImages: consentImageResults(els.editorPreview, scope) });
+  }
   $('#textBundleResultLoadRemote').classList.add('hidden');
 }
 
@@ -7955,7 +8013,8 @@ function allowImportedResourcesForRendering() {
   return true;
 }
 
-function renderMarkdownTo(container, doc, content, presentation = null, splitLayout = null, reference = null) {
+function renderMarkdownTo(container, doc, content, presentation = null, splitLayout = null, reference = null, reuseImages = null) {
+  imageConsentPlans.delete(container);
   cancelReaderWork(container);
   cancelPreviewImages(container);
   if (isPlainTextFile(doc.path)) {
@@ -7988,13 +8047,30 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
   const blocked = reference ? Boolean(doc.bundleKind || doc.blockRemoteImages)
     : state.blockImportedRemoteImages && sameDocumentPath(doc.path, state.currentFile?.path);
   const hasMedia = /<(?:video|audio|source|track)\b/i.test(html);
-  if (blocked || hasMedia || reference) {
+  const imageScope = packageImageScope(doc);
+  const consentPlan = blocked && !reference ? { doc, session: state.documentSession, attrs: [], controls: [] } : null;
+  if (blocked || hasMedia || reference || imageScope) {
     let fragment;
-    if (blocked) fragment = importedImagePresentation(html);
+    if (blocked) fragment = importedImagePresentation(html, { consentPlan });
     else {
       const template = document.createElement('template');
       template.innerHTML = html;
       fragment = template.content;
+    }
+    if (imageScope) {
+      for (const img of fragment.querySelectorAll('img')) delete img.dataset.markdownSrc;
+      if (!blocked) for (const el of fragment.querySelectorAll('img[srcset], source[srcset]')) {
+        enablePackageSrcset(el, el.getAttribute('srcset'));
+      }
+    }
+    if (imageScope) for (const img of fragment.querySelectorAll('img')) {
+      // No speculative WebView fetch for package paths before the observer
+      // requests their checked, workspace-scoped bytes through the Go bridge.
+      const ref = img.getAttribute('src');
+      if (ref && !/^data:/i.test(ref) && imageSourceKind(ref) === 'local') {
+        img.removeAttribute('src'); img.dataset.markdownSrc = ref;
+      }
+      img.loading = 'lazy'; img.decoding = 'async';
     }
     if (reference) {
       fragment.querySelectorAll('style, link, form, button:not(.copy-code), iframe, object, embed').forEach(el=>el.remove());
@@ -8043,7 +8119,7 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
   });
   // Apply authored column widths before measuring any image's split-preview slot.
   applyMarkdownTableLayouts(container, tableLayouts);
-  loadPreviewImages(container, { directory: doc.directory, readImageData: window.quilliteMarkdown.readImageData, splitLayout });
+  loadPreviewImages(container, { directory: doc.directory, readImageData: window.quilliteMarkdown.readImageData, splitLayout, imageScope, reuse: reuseImages });
   if (state.blockImportedRemoteImages && sameDocumentPath(doc.path, state.currentFile?.path) && (container === els.content || container === els.editorPreview)) {
     const session = state.documentSession;
     for (const image of container.querySelectorAll('img.remote-image-blocked[data-remote-image-blocked="true"]')) {
@@ -8055,12 +8131,14 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
         if (session === state.documentSession && container.contains(control)) loadImportedNetworkImages();
       });
       control.append(allow);
+      consentPlan?.controls.push(control);
       (image.closest('a') || image).after(control);
     }
     const notice = document.createElement('div'); notice.className = 'imported-network-notice';
     const label = document.createElement('span'); label.textContent = t('textBundleRemoteBlocked');
     const button = document.createElement('button'); button.type = 'button'; button.textContent = t('textBundleLoadRemote'); button.addEventListener('click', loadImportedNetworkImages);
     notice.append(label, button); container.prepend(notice);
+    if (consentPlan?.simple) { consentPlan.notice = notice; imageConsentPlans.set(container, consentPlan); }
   }
   if (reference && blocked) {
     const notice = document.createElement('p');
@@ -8134,7 +8212,7 @@ function renderLightweightTable(container, source, definitions) {
   });
 }
 
-function renderEditorPreview(content = state.currentFile?.content || '', { reserveImages = false, preservePlaying = false } = {}) {
+function renderEditorPreview(content = state.currentFile?.content || '', { reserveImages = false, preservePlaying = false, reuseImages = null } = {}) {
   if (comparison.active()) return;
   if (!state.currentFile || state.editorLayout === 'editor-only') return;
   const session = state.documentSession, doc = state.currentFile;
@@ -8153,7 +8231,7 @@ function renderEditorPreview(content = state.currentFile?.content || '', { reser
       onLayout() {
         if (generation === renderEditorPreview.generation && session === state.documentSession) scrollPreviewToCursor(true);
       }
-    });
+    }, null, reuseImages);
     renderEditorPreview.displayed = els.editorPreview.querySelector('.qm-local-video__action')
       ? { session, path: doc.path, content } : null;
     scrollPreviewToCursor(true);
@@ -8178,14 +8256,14 @@ function renderEditorPreview(content = state.currentFile?.content || '', { reser
   }
 }
 
-function renderCurrentDocument(presentation = null) {
+function renderCurrentDocument(presentation = null, reuseImages = null) {
   cancelReadingPositionRestore();
   const doc = state.currentFile;
   if (!doc) return;
   // Identity must follow the opened document even if rendering fails.
   els.breadcrumb.innerHTML = `<span>${escapeHtml(doc.packageDirectory || doc.directory)}</span><i>›</i><strong>${escapeHtml(doc.name)}</strong>`;
   try {
-    renderMarkdownTo(els.content, doc, doc.content, presentation);
+    renderMarkdownTo(els.content, doc, doc.content, presentation, null, null, reuseImages);
     const words = documentWordCount(doc.content);
     const minutes = Math.max(1, Math.ceil(words / 300));
     els.readingTime.textContent = t('readingTime', {
@@ -8309,7 +8387,9 @@ function displayDocument(doc, { addToLibrary = true, presentation = null } = {})
   els.editButtonLabel.textContent = t('edit');
   renderCurrentDocument(presentation);
   setDirty(false);
-  $('.reader-pane').scrollTo({ top: 0 });
+  // Switching documents must not animate through the old scroll position
+  // and trigger unrelated image reads along the way.
+  $('.reader-pane').scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function closePreview() {

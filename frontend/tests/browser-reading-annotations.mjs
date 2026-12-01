@@ -50,7 +50,8 @@ try {
     r.setStart(ps[0].firstChild,1);r.setEnd(ps[1].firstChild,2);
     getSelection().removeAllRanges();getSelection().addRange(r);ps[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));});
   await menu.getByRole('button',{name:'Translate selection',exact:true}).waitFor();
-  assert.equal(await menu.getByRole('button').count(),1,'cross-paragraph selection offers translation only, never highlight actions');
+  assert.equal(await menu.getByRole('button').count(),1,'partial overlap must not alter existing marks');
+  assert.match(await menu.textContent(),/overlaps a highlight/);
   assert.equal(await markCount('mint'),1);
   await page.keyboard.press('Escape');
   await page.evaluate(()=>getSelection().removeAllRanges());
@@ -139,5 +140,69 @@ try {
   await page.mouse.click(...p);await menu.waitFor();await menu.getByRole('button',{name:'Remove highlight'}).click();
   assert.equal(await markCount('mint'),0);
   assert.equal(await page.evaluate(()=>audit.state.currentFile.content),dup);assert.deepEqual(errors,[]);
+  // The lease example: select backwards from part of clause 2 into clause 1.
+  const lease='# 租赁合同\n\n1. 租赁期限自 **签字日** 起算。\n2. 租期届满前申请。\n3. 交还房屋。\n\n下一段。\n\n最后一段含有 `code`。';
+  const leasePath='/test/lease.md', reopen=()=>load(lease,'lease-r1',leasePath);
+  await reopen();
+  const exportBefore=await page.evaluate(()=>audit.html());
+  const cross=async(a,offsetA,b,offsetB,backwards=false)=>{
+    await page.locator('#markdownContent '+a).first().scrollIntoViewIfNeeded();
+    const pt=await page.evaluate(([a,i,b,j,backwards])=>{
+      const node=selector=>document.querySelector('#markdownContent '+selector).firstChild;
+      const start=node(a),end=node(b),s=getSelection();
+      if(backwards)s.setBaseAndExtent(end,j,start,i);else s.setBaseAndExtent(start,i,end,j);
+      const box=s.getRangeAt(0).getClientRects()[0];return [box.left+box.width/2,box.top+box.height/2];
+    },[a,offsetA,b,offsetB,backwards]);
+    await page.mouse.click(...pt,{button:'right'});await menu.waitFor();
+  };
+  const quotes=color=>page.evaluate(c=>Array.from(CSS.highlights.get('quillite-reading-'+c)||[],r=>r.toString()),color);
+  await cross('li:nth-child(1)',4,'li:nth-child(2)',4,true);
+  await menu.getByRole('button',{name:'Translate selection',exact:true}).waitFor();
+  assert.match(await menu.textContent(),/2 passages/);
+  // A failed batch write must not leave even the first highlight behind.
+  await page.evaluate(()=>{window.markSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith('quillite.reading-marks.'))throw Error('quota');return window.markSet.call(this,k,v);};});
+  await menu.locator('[data-color=blue]').click();
+  assert.equal(await markCount('blue'),0);
+  await page.evaluate(()=>Storage.prototype.setItem=window.markSet);
+  await cross('li:nth-child(1)',4,'li:nth-child(2)',4,true);
+  await menu.locator('[data-color=blue]').click();
+  const leaseQuotes=['自 签字日 起算。','租期届满'];
+  assert.deepEqual(await quotes('blue'),leaseQuotes);
+  await page.reload();await reopen();assert.deepEqual(await quotes('blue'),leaseQuotes);
+  // Exact existing segments are recolored, not duplicated; then recolor/remove just one.
+  await cross('li:nth-child(1)',4,'li:nth-child(2)',4);
+  await menu.locator('[data-color=purple]').click();assert.deepEqual(await quotes('purple'),leaseQuotes);
+  await select('li:nth-child(2)',0,4);await menu.locator('[data-color=teal]').click();
+  await select('li:nth-child(2)',0,4);await menu.getByRole('button',{name:'Remove highlight'}).click();
+  assert.deepEqual(await quotes('purple'),[leaseQuotes[0]]);assert.equal(await markCount('teal'),0);
+  await cross('li:nth-child(2)',4,'p',2);
+  await menu.locator('[data-color=orange]').click();
+  assert.deepEqual(await quotes('orange'),['前申请。','交还房屋。','下一']);
+  await cross('p',2,'p:last-child code',2);
+  assert.equal(await menu.locator('[data-color]').count(),0);
+  await menu.getByRole('button',{name:'Translate selection',exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>audit.state.currentFile.content),lease);
+  assert.equal(await page.evaluate(()=>audit.state.dirty),false);
+  assert.equal(await page.evaluate(()=>audit.html()),exportBefore);
+  // Nested items have their own anchors, never duplicate the parent's text.
+  await load('# Nested\n\n1. Parent A\n   - Child B\n2. Next C','nested','/test/nested.md');
+  await cross('ol > li',3,'ol > li:nth-child(2)',4);
+  await menu.locator('[data-color=mint]').click();
+  assert.deepEqual(await quotes('mint'),['ent A','Child B','Next']);
+  const many='# Limits\n\n'+Array.from({length:201},(_,i)=>'1. row '+i).join('\n');
+  await load(many,'limits','/test/limits.md');
+  await cross('li',0,'li:nth-child(201)',7);
+  assert.equal(await menu.locator('[data-color]').count(),0);
+  assert.match(await menu.textContent(),/up to 200 passages/);await page.keyboard.press('Escape');
+  await cross('li',0,'li:nth-child(199)',7);
+  await menu.locator('[data-color=yellow]').click();assert.equal(await markCount('yellow'),199);
+  await cross('li:nth-child(199)',0,'li:nth-child(201)',7);
+  await menu.locator('[data-color=mint]').click();
+  assert.equal(await markCount('yellow'),199);assert.equal(await markCount('mint'),0);
+  await cross('li:nth-child(199)',0,'li:nth-child(200)',7);
+  await menu.locator('[data-color=mint]').click();
+  assert.equal(await markCount('yellow'),198);assert.equal(await markCount('mint'),2);
+  assert.deepEqual(errors,[]);
+  console.log('PASS',engine,': backward cross-item partial selection, inline emphasis, independent local anchors, write failure, reload, batch recolor, individual remove, multi-paragraph selection and private export');
   console.log('PASS',engine,': add, click/recolor/remove, read-only package, heading dot, search, reload, private export/print, ambiguous quote and manual re-anchor');
 } finally {await browser?.close();await server.close();}

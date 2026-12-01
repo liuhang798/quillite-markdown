@@ -59,10 +59,11 @@ type TextPackExportResult struct {
 	AssetCount int               `json:"assetCount"`
 }
 type textBundleSnapshot struct {
-	Content  string
-	Revision string
-	Assets   map[string][]byte
-	Warnings []TextPackWarning
+	TextEntry string
+	Content   string
+	Revision  string
+	Assets    map[string][]byte
+	Warnings  []TextPackWarning
 }
 
 func textPackError(code string) error { return errors.New(code) }
@@ -149,13 +150,20 @@ func (t *textPackPathTree) add(name string, directory bool) error {
 	return nil
 }
 
-func textPackReadBounded(r io.Reader, maximum int64) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maximum+1))
-	if err != nil {
+func textPackReadSized(r io.Reader, size, maximum int64) ([]byte, error) {
+	if size < 0 || size > maximum {
+		return nil, textPackError("TEXTPACK_LIMIT")
+	}
+	data := make([]byte, size)
+	if _, err := io.ReadFull(r, data); err != nil {
 		return nil, err
 	}
-	if int64(len(data)) > maximum {
-		return nil, textPackError("TEXTPACK_LIMIT")
+	// Reading to EOF also checks the ZIP reader's trailing checksum.
+	var end [1]byte
+	if n, err := io.ReadFull(r, end[:]); n != 0 {
+		return nil, textPackError("TEXTPACK_CHANGED")
+	} else if err != io.EOF {
+		return nil, err
 	}
 	return data, nil
 }
@@ -209,34 +217,43 @@ func textPackOpenRoot(name string) (*os.Root, error) {
 }
 
 func textPackReadRootFile(root *os.Root, name string, limit int64) ([]byte, error) {
-	before, err := root.Lstat(name)
+	var data []byte
+	err := withTextPackRootFile(root, name, limit, func(f *os.File, size int64) (err error) { data, err = textPackReadSized(f, size, limit); return err })
 	if err != nil {
 		return nil, err
 	}
+	return data, nil
+}
+
+func withTextPackRootFile(root *os.Root, name string, limit int64, use func(*os.File, int64) error) error {
+	before, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
 	if !before.Mode().IsRegular() {
-		return nil, textPackError("TEXTPACK_UNSAFE_PATH: non-regular entry")
+		return textPackError("TEXTPACK_UNSAFE_PATH: non-regular entry")
 	}
 	if before.Size() > limit {
-		return nil, textPackError("TEXTPACK_LIMIT")
+		return textPackError("TEXTPACK_LIMIT")
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer f.Close()
 	opened, err := f.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
-		return nil, textPackError("TEXTPACK_CHANGED")
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) || opened.Size() > limit {
+		return textPackError("TEXTPACK_CHANGED")
 	}
-	data, err := textPackReadBounded(f, limit)
-	if err != nil {
-		return nil, err
+	if err := use(f, opened.Size()); err != nil {
+		return err
 	}
 	after, err := f.Stat()
-	if err != nil || int64(len(data)) != opened.Size() || after.Size() != opened.Size() || !after.ModTime().Equal(opened.ModTime()) {
-		return nil, textPackError("TEXTPACK_CHANGED")
+	named, nameErr := root.Lstat(name)
+	if err != nil || nameErr != nil || !os.SameFile(opened, named) || after.Size() != opened.Size() || !after.ModTime().Equal(opened.ModTime()) {
+		return textPackError("TEXTPACK_CHANGED")
 	}
-	return data, nil
+	return nil
 }
 
 func textPackFileLimit(name string) int64 {
@@ -314,7 +331,7 @@ func readTextPackEntries(source string, include func(string) bool) (map[string][
 		if err != nil {
 			return nil, textPackError("TEXTPACK_INVALID")
 		}
-		data, readErr := textPackReadBounded(r, int64(limit))
+		data, readErr := textPackReadSized(r, int64(entry.UncompressedSize64), int64(limit))
 		closeErr := r.Close()
 		if readErr != nil || closeErr != nil || uint64(len(data)) != entry.UncompressedSize64 {
 			return nil, textPackError("TEXTPACK_INVALID: corrupt or oversized ZIP entry")
@@ -333,12 +350,26 @@ func readTextBundleDirectory(source string) (map[string][]byte, error) {
 }
 
 func readTextBundleEntries(source string, include func(string) bool) (map[string][]byte, error) {
-	root, err := textPackOpenRoot(source)
+	files := map[string][]byte{}
+	err := visitTextBundleHandles(source, include, func(name string, f *os.File, size int64) error {
+		data, err := textPackReadSized(f, size, textPackFileLimit(name))
+		if err == nil {
+			files[name] = data
+		}
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	return files, nil
+}
+
+func visitTextBundleHandles(source string, include func(string) bool, consume func(string, *os.File, int64) error) error {
+	root, err := textPackOpenRoot(source)
+	if err != nil {
+		return err
+	}
 	defer root.Close()
-	files := map[string][]byte{}
 	var tree textPackPathTree
 	count := 0
 	total := 0
@@ -388,12 +419,13 @@ func readTextBundleEntries(source string, include func(string) bool) (map[string
 				if info.Size() > int64(textPackMaxBytes-total) {
 					return textPackError("TEXTPACK_LIMIT")
 				}
-				data, err := textPackReadRootFile(root, name, textPackFileLimit(name))
+				err = withTextPackRootFile(root, name, min(int64(textPackMaxBytes-total), textPackFileLimit(name)), func(f *os.File, size int64) error {
+					total += int(size)
+					return consume(name, f, size)
+				})
 				if err != nil {
 					return err
 				}
-				total += len(data)
-				files[name] = data
 			}
 			if readErr == io.EOF {
 				break
@@ -404,10 +436,7 @@ func readTextBundleEntries(source string, include func(string) bool) (map[string
 		}
 		return nil
 	}
-	if err := visit(".", 0); err != nil {
-		return nil, err
-	}
-	return files, nil
+	return visit(".", 0)
 }
 
 // Reject duplicate metadata keys rather than accepting JSON's last-key-wins
@@ -465,35 +494,53 @@ func validateTextPackJSON(data []byte) error {
 	return nil
 }
 
-func textPackImageType(data []byte) (string, error) {
+func textPackRasterType(data []byte) string {
 	switch kind := http.DetectContentType(data); kind {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/x-icon":
+		return kind
+	}
+	return ""
+}
+
+func textPackImageType(data []byte) (string, error) {
+	if kind := textPackRasterType(data); kind != "" {
 		return kind, nil
 	}
 	// Recognise SVG by its XML root, not its extension; never execute it or
 	// resolve entities. Its dependency completeness is deliberately uncertified.
 	if len(data) <= int(maxImportedImageSize) && utf8.Valid(data) {
-		d := xml.NewDecoder(bytes.NewReader(data))
-		for {
-			token, err := d.Token()
-			if err != nil {
-				break
+		return textPackSVGRoot(bytes.NewReader(data))
+	}
+	return "", textPackError("UNSUPPORTED_IMAGE")
+}
+
+func textPackSVGRoot(r io.Reader) (string, error) {
+	d := xml.NewDecoder(r)
+	for {
+		token, err := d.Token()
+		if err != nil {
+			break
+		}
+		switch v := token.(type) {
+		case xml.StartElement:
+			if v.Name.Local == "svg" {
+				return "image/svg+xml", nil
 			}
-			switch v := token.(type) {
-			case xml.StartElement:
-				if v.Name.Local == "svg" {
-					return "image/svg+xml", nil
-				}
-				return "", textPackError("UNSUPPORTED_IMAGE")
-			case xml.Directive:
-				return "", textPackError("UNSUPPORTED_IMAGE")
-			}
+			return "", textPackError("UNSUPPORTED_IMAGE")
+		case xml.Directive:
+			return "", textPackError("UNSUPPORTED_IMAGE")
 		}
 	}
 	return "", textPackError("UNSUPPORTED_IMAGE")
 }
 
 func parseTextBundleFiles(files map[string][]byte) (*textBundleSnapshot, error) {
+	return parseTextBundleLayout(files, false)
+}
+
+// In layout-only mode payloads were already streamed and checked by the ZIP
+// reader. Only info.json and the Markdown body need to be present in memory.
+func parseTextBundleLayout(files map[string][]byte, layoutOnly bool) (*textBundleSnapshot, error) {
 	prefix := ""
 	if _, ok := files["info.json"]; !ok {
 		for name := range files {
@@ -529,8 +576,10 @@ func parseTextBundleFiles(files map[string][]byte) (*textBundleSnapshot, error) 
 	hash := sha256.New()
 	for _, original := range names {
 		data := files[original]
-		fmt.Fprintf(hash, "%d:%s:%d:", len(original), original, len(data))
-		hash.Write(data)
+		if !layoutOnly {
+			fmt.Fprintf(hash, "%d:%s:%d:", len(original), original, len(data))
+			hash.Write(data)
+		}
 		if !strings.HasPrefix(original, prefix) {
 			if strings.HasPrefix(original, "__MACOSX/") || original == ".DS_Store" {
 				continue
@@ -543,7 +592,11 @@ func parseTextBundleFiles(files map[string][]byte) (*textBundleSnapshot, error) 
 				return nil, textPackError("TEXTPACK_INVALID: ambiguous or invalid text")
 			}
 			textName = name
+			result.TextEntry = original
 			result.Content = string(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}))
+			continue
+		}
+		if layoutOnly {
 			continue
 		}
 		if strings.HasPrefix(name, "assets/") {

@@ -2,10 +2,14 @@
 
 All notable changes to Quillite Markdown are documented here.
 
+## Unreleased / 未发布
+
 ## [3.3.0] - 2026-11-27
 
 ### 简体中文
 
+- 12 月 1 日同版本更新：大型 TextPack 打开、恢复及加图后保存改为分块处理。包内图片随阅读位置加载；滚动或允许联网时不重复读取同一张图，打印和导出仍会加载屏幕外的图片（#23）。
+- 阅读标注支持跨段落和列表条目：一次选色，按段保存，可分别换色或移除，不改原文。
 - 11 月 30 日 AI 模型更新：OpenAI 新配置推荐 GPT-6.1 Terra。使用 GPT-5 mini 的用户可在验证账号可用模型后主动切换；不会自动替换现有设置，自定义端点不受影响。
 - 刷新模型列表失败不会误启用未验证的模型；同时刷新和切换时保留最终选择。服务明确告知模型不可用时，长文档不会重复发送。
 - 开发维护：按职责整理桌面后端、平台代码、资源和测试；原有启动、构建命令及前端运行时接口不变。
@@ -45,6 +49,8 @@ All notable changes to Quillite Markdown are documented here.
 
 ### English
 
+- December 1 rebuild: stream large TextPack opens, recovery and saves with new attachments. Load package images near the viewport, reuse local reads when scrolling or allowing network access, and include offscreen images when printing or exporting (#23).
+- Apply one reading highlight color across paragraphs or list items. Each passage can be recolored or removed separately without editing the document.
 - November 30 AI model update: new OpenAI configurations recommend GPT-6.1 Terra. GPT-5 mini users can switch after verifying account access. Existing selections and custom endpoints are not changed automatically.
 - A failed refresh no longer enables an unverified model or rolls back a concurrent selection. Long documents are not resent when the provider explicitly reports that a model is unavailable.
 - The November 30 rebuild preserves text, captions and image order when pasting rich content with multiple image attachments, without inserting duplicate copies. Existing 3.3.0 users can download the refreshed installer from the website.

@@ -12,7 +12,7 @@
     "summaryEn": "Play local MP4/WebM and HTTPS video in live editing, and enjoy smoother large tables, image previews, and formula navigation."
   },
   "3.3.0": {
-    "summaryZh": "支持双文档对照、AI 翻译和八色标注，改进 TextPack 图片与图文粘贴；切换推荐模型前验证账号可用性，模型停用时不再重发长文。",
-    "summaryEn": "Compare documents, translate and highlight in eight colors; improve TextPack images and mixed pastes, verify model switches and stop retries on retired models."
+    "summaryZh": "支持双文档对照、AI 翻译和跨段八色标注；大型 TextPack 分块读写、图片按需加载，改进图文粘贴和 AI 模型切换。",
+    "summaryEn": "Compare documents, translate and highlight across paragraphs; stream large TextPacks, load images on demand, and improve mixed pastes and AI model switching."
   }
 }

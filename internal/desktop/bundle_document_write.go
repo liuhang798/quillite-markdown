@@ -3,6 +3,7 @@ package desktop
 import (
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -11,11 +12,32 @@ import (
 // package-policy callback. This writer owns only its fresh private stage, not
 // arbitrary attachments or any recovery copies retained by the commit layer.
 func writeBundleDocumentWithRevision(target string, data []byte, revision string, limit int64, recoveryParent string, beforePublish func() error) error {
-	if !validDocumentRevisionLimit(limit) {
-		return errDocumentConflict
-	}
 	if int64(len(data)) > limit {
 		return textPackError("TEXTPACK_LIMIT: staged package data exceeds its supported save limit")
+	}
+	return writeBundleDocumentStream(target, revision, limit, recoveryParent, beforePublish, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+type bundleBoundedWriter struct {
+	io.Writer
+	remaining int64
+}
+
+func (w *bundleBoundedWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > w.remaining {
+		return 0, textPackError("TEXTPACK_LIMIT: staged package data exceeds its supported save limit")
+	}
+	n, err := w.Writer.Write(p)
+	w.remaining -= int64(n)
+	return n, err
+}
+
+func writeBundleDocumentStream(target, revision string, limit int64, recoveryParent string, beforePublish func() error, produce func(io.Writer) error) error {
+	if !validDocumentRevisionLimit(limit) {
+		return errDocumentConflict
 	}
 	target, err := filepath.Abs(filepath.Clean(target))
 	if err != nil {
@@ -89,7 +111,7 @@ func writeBundleDocumentWithRevision(target string, data []byte, revision string
 		return retained(err)
 	}
 	if err = file.Chmod(mode); err == nil {
-		_, err = file.Write(data)
+		err = produce(&bundleBoundedWriter{file, limit})
 	}
 	if err == nil {
 		err = file.Sync()

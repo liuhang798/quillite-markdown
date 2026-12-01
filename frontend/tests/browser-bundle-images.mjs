@@ -12,7 +12,7 @@ const server = await createServer({
   server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, logLevel: 'error',
   plugins: [{ name: 'bundle-image-test-only', enforce: 'pre', transform(code, id) {
     if (!id.replaceAll('\\', '/').endsWith('/src/renderer.js')) return;
-    return code + '\nwindow.bundleImageUI = {state, open:displayDocument, text:editorContent, tools:documentTools};';
+    return code + '\nwindow.bundleImageUI = {state, open:displayDocument, text:editorContent, tools:documentTools, html:renderedHTMLForExport};';
   } }]
 });
 let browser;
@@ -20,7 +20,7 @@ try {
   await server.listen();
   browser = await playwright[engine].launch({ headless: true,
     ...(engine === 'chromium' && process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {}) });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 2000 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 2000 }, deviceScaleFactor: 2 });
   const errors = [], remote = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
@@ -34,6 +34,103 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForFunction(() => window.quilliteMarkdown && window.bundleImageUI && document.querySelector('#fileList')?.childElementCount);
+  await page.setViewportSize({width:1100,height:700});
+  for (const complex of [false,true]) {
+    const url='https://example.invalid/gallery-'+complex+'.png';
+    await page.route(url,route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXxkAAAAASUVORK5CYII=','base64')}));
+    const seen=[];const watch=r=>{if(r.url()===url)seen.push(url)};page.on('request',watch);
+    await page.evaluate(async({complex,url})=>{
+      const directory='/fixture/'+complex+'/work', c=document.createElement('canvas');c.width=32;c.height=32;
+      const png=c.toDataURL(), calls=window.galleryCalls=[];
+      window.quilliteMarkdown.readImageData=async(ref,base)=>{if(base!==directory)throw Error('wrong workspace');calls.push(ref);return png};
+      const images=Array.from({length:80},(_,i)=>'![Fig](assets/p'+i+'.png)\n\n'+'Paragraph\n\n'.repeat(4)).join('');
+      await bundleImageUI.open({path:'/fixture/'+complex+'.textpack',directory,resourcePath:directory+'/text.md',packageDirectory:'/fixture',
+        name:'gallery.textpack',bundleSessionId:String(complex),bundleKind:'textpack',bundleTextPath:'text.md',revision:'a'.repeat(64),
+        content:'# Gallery\n\n![Remote]('+url+')\n\n'+(complex?'<span style="color:red">Styled</span>\n\n':'')+images},{addToLibrary:false});
+    },{complex,url});
+    await page.locator('#markdownContent img[alt=Fig]').first().scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=Fig]')?.naturalWidth===32);
+    const first=await page.evaluate(()=>{window.galleryFirst=document.querySelector('#markdownContent img[alt=Fig]');return [...galleryCalls]});
+    assert.ok(first.length>0&&first.length<12,'only the first screen and its margin should read local images: '+JSON.stringify(first));
+    assert.deepEqual(seen,[],'no remote request before consent');
+    page.once('dialog',d=>d.accept());await page.locator('#markdownContent .bundle-image-consent button').first().click();
+    await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=Remote]')?.naturalWidth>0);
+    await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=Fig]')?.naturalWidth===32);
+    const after=await page.evaluate(()=>({calls:[...galleryCalls],same:galleryFirst===document.querySelector('#markdownContent img[alt=Fig]')}));
+    assert.equal(after.same,!complex,'image-only consent preserves DOM; complex content is re-sanitized and rendered');
+    for(const ref of first)assert.equal(after.calls.filter(r=>r===ref).length,1,'consent must not re-read '+ref);
+    assert.ok(after.calls.length<12);assert.ok(seen.length>0);
+    await page.locator('#markdownContent img[alt=Fig]').last().scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>galleryCalls.includes('assets/p79.png'));
+    const exported=await page.evaluate(async()=>{
+      const html=await bundleImageUI.html();
+      const t=document.createElement('template');t.innerHTML=html;
+      return t.content.querySelectorAll('img[alt=Fig][src^="data:image/"]').length;
+    });
+    assert.equal(exported,80);
+    assert.equal(await page.evaluate(()=>galleryCalls.length),80);
+    page.off('request',watch);
+    console.log('PASS '+engine+' '+(complex?'styled':'simple')+' gallery: initial reads='+first.length+'/80, after consent='+after.calls.length+', export=80/80');
+  }
+  // Hold the native read across the authorization click, not just until
+  // the first decoded frame. Repeat for both consent presentation paths.
+  const misplaced = [];
+  const allowed = [];
+  await page.route('https://example.invalid/allow.png', route => { allowed.push(route.request().url()); return route.abort(); });
+  await page.route('**/retina-package.png', route => { misplaced.push(route.request().url()); return route.abort(); });
+  for (const complex of [false,true]) {
+    const allowedBefore = allowed.length;
+    await page.evaluate(async complex => {
+      const directory='/fixture/pending-'+complex+'/work';
+      const c=document.createElement('canvas');c.width=21;c.height=18;
+      const png=c.toDataURL(),calls=window.scopedCalls=[];
+      let resolve; const gate=new Promise(r=>{resolve=r;}); window.finishNativeRead=resolve;
+      window.quilliteMarkdown.readImageData=async(ref,base)=>{
+        if(base!==directory) throw Error('wrong workspace');
+        calls.push(ref);await gate;return png;
+      };
+      const repeat=Array.from({length:32},()=> '![repeat](assets/logo.png)\n\n'+'Text\n\n'.repeat(6)).join('');
+      await bundleImageUI.open({path:directory+'.textpack',directory,resourcePath:directory+'/text.md',bundleKind:'textpack',
+        bundleSessionId:'pending-'+complex,name:'pending.textpack',revision:'b'.repeat(64),
+        content:'# Pending gallery\n\n![remote](https://example.invalid/allow.png)\n\n'+(complex?'<span style="color:red">Styled</span>\n\n':'')+
+          '<img alt="hi-dpi" src="assets/normal.png" srcset="assets/retina-package.png 2x">\n\n'+repeat},{addToLibrary:false});
+    },complex);
+    await page.waitForFunction(()=>scopedCalls.includes('assets/normal.png') && scopedCalls.includes('assets/logo.png'));
+    assert.equal(allowed.length, allowedBefore, 'no remote access while native local reads are pending');
+    page.once('dialog', d=>d.accept()); await page.locator('#markdownContent .bundle-image-consent button').first().click();
+    await page.evaluate(()=>finishNativeRead());
+    const loaded=()=>page.waitForFunction(()=>document.querySelector('#markdownContent img[alt="hi-dpi"]')?.naturalWidth===21);
+    await loaded();
+    for(const i of [10,20,31]){
+      await page.locator('#markdownContent img[alt=repeat]').nth(i).scrollIntoViewIfNeeded();
+      await page.waitForFunction(i=>document.querySelectorAll('#markdownContent img[alt=repeat]')[i]?.naturalWidth===21,i);
+    }
+    assert.deepEqual(await page.evaluate(()=>[...scopedCalls].sort()),['assets/logo.png','assets/normal.png']);
+    assert.deepEqual(misplaced,[]);
+    console.log('PASS '+engine+' '+(complex?'styled':'simple')+' DPR=2 consent during reads, checked fallback and one read per repeated ref');
+  }
+  // Same ref in two packages is not a shared attachment. A late result
+  // must never populate the new document, even after it has granted access.
+  await page.evaluate(async()=>{
+    const png=width=>{const c=document.createElement('canvas');c.width=width;c.height=8;return c.toDataURL();};
+    const base='/fixture/scope/';
+    window.openScoped=(key,markup)=>bundleImageUI.open({path:base+key+'.textpack',name:key+'.textpack',directory:base+key,
+      resourcePath:base+key+'/text.md',bundleKind:'textpack',bundleSessionId:key,revision:'a'.repeat(64),
+      content:'# Scope\n\n'+markup+'\n\n![remote](https://example.invalid/allow.png)'},{addToLibrary:false});
+    window.scopeReads=[];window.quilliteMarkdown.readImageData=(ref,dir)=>{
+      scopeReads.push([ref,dir]);return dir===base+'old'?new Promise(r=>{window.releaseOldScope=()=>r(png(21));}):Promise.resolve(png(39));
+    };
+    await openScoped('old','![scoped](assets/shared.png)');
+  });
+  await page.waitForFunction(()=>Boolean(window.releaseOldScope));
+  await page.evaluate(()=>openScoped('new','<img alt="scoped" srcset="assets/shared.png 2x">'));
+  assert.equal(await page.locator('#markdownContent img[alt=scoped]').getAttribute('src'),null);
+  page.once('dialog',d=>d.accept());await page.locator('#markdownContent .bundle-image-consent button').first().click();
+  await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=scoped]')?.naturalWidth===39);
+  await page.evaluate(async()=>{releaseOldScope();await new Promise(requestAnimationFrame);});
+  assert.equal(await page.locator('#markdownContent img[alt=scoped]').evaluate(i=>i.naturalWidth),39);
+  assert.deepEqual(await page.evaluate(()=>scopeReads),[['assets/shared.png','/fixture/scope/old'],['assets/shared.png','/fixture/scope/new']]);
+  await page.setViewportSize({width:1440,height:2000});
   await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 3; canvas.height = 2;
     const context = canvas.getContext('2d'); context.fillStyle = '#0a6'; context.fillRect(0, 0, 3, 2);
@@ -126,6 +223,7 @@ try {
   await control.waitFor();page.once('dialog',d=>d.dismiss());await control.click();
   assert.equal(requests,0,'opening and declining consent must make zero image requests');
   page.once('dialog',d=>d.accept());await control.click();
+  assert.equal(await page.locator('#markdownContent img').count(),0,'consent in split must not mount another hidden reader');
   for(const owner of ['#editorPreviewContent','#markdownEditor','#markdownContent']) {
     if(owner==='#markdownContent')await page.locator('#editButton').click();
     await page.waitForFunction(owner=>{

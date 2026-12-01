@@ -98,7 +98,7 @@ func editableTextPackSnapshot(source string, data []byte) (*editableBundleSnapsh
 	if err != nil {
 		return nil, textPackError("TEXTPACK_INVALID: invalid ZIP")
 	}
-	files, err := editableArchiveFiles(reader)
+	files, err := editableArchiveFiles(reader, data)
 	if err != nil {
 		return nil, err
 	}
@@ -206,44 +206,77 @@ func editableDirectoryHeaders(source string) (map[string]zip.FileHeader, error) 
 	return headers, nil
 }
 
-func editableArchiveFiles(reader *zip.Reader) (map[string][]byte, error) {
-	if len(reader.File) == 0 || len(reader.File) > textPackMaxEntries {
-		return nil, textPackError("TEXTPACK_LIMIT")
+func editableArchiveFiles(reader *zip.Reader, raw []byte) (map[string][]byte, error) {
+	files := make(map[string][]byte)
+	err := visitEditableArchive(reader, func(entry *zip.File) error {
+		r, err := entry.Open()
+		if err != nil {
+			return err
+		}
+		var data []byte
+		var readErr error
+		if entry.Method == zip.Store {
+			// ZIP Store is already uncompressed in this immutable snapshot.
+			// Validate through archive/zip (including descriptor and CRC) before
+			// sharing a capacity-limited view; no second full image allocation.
+			offset, e := entry.DataOffset()
+			size := int64(entry.UncompressedSize64)
+			if e != nil || offset < 0 || offset > int64(len(raw))-size || entry.CompressedSize64 != entry.UncompressedSize64 {
+				r.Close()
+				return textPackError("TEXTPACK_INVALID: invalid stored entry")
+			}
+			n, e := io.Copy(io.Discard, r)
+			if e != nil || n != size {
+				r.Close()
+				return textPackError("TEXTPACK_INVALID: corrupt stored entry")
+			}
+			data = raw[offset : offset+size : offset+size]
+		} else {
+			data, readErr = textPackReadSized(r, int64(entry.UncompressedSize64), textPackFileLimit(entry.Name))
+		}
+		closeErr := r.Close()
+		if readErr != nil || closeErr != nil {
+			return textPackError("TEXTPACK_INVALID: corrupt or oversized ZIP entry")
+		}
+		files[entry.Name] = data
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	files := make(map[string][]byte, len(reader.File))
+	return files, nil
+}
+
+func visitEditableArchive(reader *zip.Reader, visit func(*zip.File) error) error {
+	if len(reader.File) == 0 || len(reader.File) > textPackMaxEntries {
+		return textPackError("TEXTPACK_LIMIT")
+	}
 	var tree textPackPathTree
 	var total uint64
 	for _, entry := range reader.File {
 		directory := strings.HasSuffix(entry.Name, "/")
 		if err := tree.add(entry.Name, directory); err != nil {
-			return nil, err
+			return err
 		}
 		if entry.Mode()&os.ModeSymlink != 0 || (directory && !entry.Mode().IsDir()) || (!directory && !entry.Mode().IsRegular()) || entry.Flags&1 != 0 {
-			return nil, textPackError("TEXTPACK_UNSAFE_PATH")
+			return textPackError("TEXTPACK_UNSAFE_PATH")
 		}
 		if directory {
 			if entry.UncompressedSize64 != 0 {
-				return nil, textPackError("TEXTPACK_INVALID")
+				return textPackError("TEXTPACK_INVALID")
 			}
 			continue
 		}
 		limit := uint64(textPackFileLimit(entry.Name))
 		if entry.UncompressedSize64 > limit || entry.CompressedSize64 > textPackMaxBytes || entry.UncompressedSize64 > textPackMaxBytes-total {
-			return nil, textPackError("TEXTPACK_LIMIT")
+			return textPackError("TEXTPACK_LIMIT")
 		}
 		total += entry.UncompressedSize64
-		r, err := entry.Open()
-		if err != nil {
-			return nil, textPackError("TEXTPACK_INVALID")
+		if err := visit(entry); err != nil {
+			return err
 		}
-		data, readErr := textPackReadBounded(r, int64(limit))
-		closeErr := r.Close()
-		if readErr != nil || closeErr != nil || uint64(len(data)) != entry.UncompressedSize64 {
-			return nil, textPackError("TEXTPACK_INVALID: corrupt or oversized ZIP entry")
-		}
-		files[entry.Name] = data
 	}
-	return files, nil
+	return nil
 }
 
 // editableBundleFilesWithContent is a shallow copy: unchanged image/metadata
@@ -373,6 +406,11 @@ func buildEditableTextPack(snapshot *editableBundleSnapshot, content string, add
 		return snapshot.archiveRaw, nil
 	}
 	var buffer bytes.Buffer
+	// Unchanged entries are copied as compressed ZIP records. Reserve their
+	// exact compressed payload instead of growing through successive copies.
+	if len(snapshot.archiveRaw) >= 1<<20 {
+		buffer.Grow(min(textPackMaxBytes, len(snapshot.archiveRaw)+64*1024))
+	}
 	writer := zip.NewWriter(&buffer)
 	if snapshot.archive != nil {
 		if err := writer.SetComment(snapshot.archive.Comment); err != nil {

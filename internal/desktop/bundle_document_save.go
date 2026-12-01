@@ -17,6 +17,13 @@ func (a *App) SaveBundleDocument(source, content, revision, sessionID string) (*
 	defer bundleDocumentMu.Unlock()
 	documentSaveMu.Lock()
 	defer documentSaveMu.Unlock()
+	manifest, dir, err := a.bundleManifest(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if manifest.Kind == "textpack" {
+		return a.saveIndexedTextPack(&bundleSession{manifest: manifest, dir: dir}, source, content, revision)
+	}
 	session, err := a.loadBundleSession(sessionID)
 	if err != nil {
 		return nil, err
@@ -44,17 +51,6 @@ func (a *App) SaveBundleDocument(source, content, revision, sessionID string) (*
 		if !sameFilesystemPath(filepath.Clean(accessible), session.manifest.SourcePath) {
 			return errDocumentConflict
 		}
-		if session.manifest.Kind == "textpack" {
-			data, err := buildEditableTextPack(session.base, content, assets)
-			if err != nil {
-				return err
-			}
-			nextRevision = documentRevision(data)
-			if nextRevision == revision {
-				return nil
-			}
-			return writeBundleDocumentWithRevision(accessible, data, revision, textPackMaxBytes, filepath.Dir(accessible), nil)
-		}
 		if err := saveTextBundleDirectory(accessible, session.base, files, revision); err != nil {
 			return err
 		}
@@ -74,14 +70,19 @@ func (a *App) SaveBundleDocument(source, content, revision, sessionID string) (*
 	for name, data := range assets {
 		session.manifest.CommittedAssets[name] = documentRevision(data)
 	}
+	return a.finishBundleSave(session, content, nextRevision), nil
+}
+
+func (a *App) finishBundleSave(session *bundleSession, content, nextRevision string) *Document {
+	session.manifest.CurrentRevision = nextRevision
 	doc := bundleDocumentReceipt(session, content, nextRevision)
 	if err := a.persistBundleManifest(session); err != nil {
 		// The package has been durably saved, but further saves must reload the
 		// session. Returning an exact receipt avoids claiming the write failed.
 		doc.Warning = "BUNDLE_SESSION_PERSIST_WARNING"
 	}
-	_ = a.rememberFile(source)
-	return doc, nil
+	_ = a.rememberFile(session.manifest.SourcePath)
+	return doc
 }
 
 func (a *App) persistBundleManifest(session *bundleSession) error {

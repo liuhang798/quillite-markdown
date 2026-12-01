@@ -33,6 +33,45 @@ function domRange(b, at, n) {
   r.setStart(start.node,at-start.from); r.setEnd(end.node,at+n-end.from); return r;
 }
 
+// Project the selected DOM text onto its nearest paragraph/list item. Inline
+// formatting stays together; an outer list item never owns its children's text.
+function selectedParts(range, root) {
+  const common=range.commonAncestorContainer, parts=[];
+  if (!root.contains(common) || elementOf(common)?.closest(excluded)) return null;
+  let problem='';
+  function visit(node) {
+    if (node.nodeType===1) {
+      if (node.matches(excluded)) problem='annoMixed';
+      return;
+    }
+    const from=node===range.startContainer?range.startOffset:0;
+    const to=node===range.endContainer?range.endOffset:node.length;
+    if (from>=to) return;
+    const el=node.parentElement?.closest(blocksSelector);
+    if (!el || !root.contains(el)) {
+      if (/\S/.test(node.substringData(from,to-from))) problem='annoMixed';
+      return;
+    }
+    let part=parts.at(-1);
+    if (!part || part.el!==el) {
+      if (parts.length>=maxAnnotations) {problem='annoTooMany';return;}
+      parts.push(part={el,node,from,quote:''});
+    }
+    if (part.quote.length+to-from>maxQuote) {problem='annoTooLong';return;}
+    part.quote+=node.substringData(from,to-from);
+  }
+  if (common.nodeType===3) visit(common);
+  else {
+    // nextNode yields elements as well as text so a rejected/oversized
+    // selection can stop immediately, without walking the rest of the tree.
+    const walker=document.createTreeWalker(common,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+      acceptNode:n=>range.intersectsNode(n)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT
+    });
+    for (let n; !problem && (n=walker.nextNode());) visit(n);
+  }
+  return problem?{problem}:{parts:parts.filter(p=>p.quote.trim())};
+}
+
 export function installReadingAnnotations({root,toc,view,panel,menu,current,t,notify,translate}) {
   const supported=!!(globalThis.CSS?.highlights && typeof Highlight==='function');
   let key='', revision='', snapshot=null, items=[], storageError=false;
@@ -117,27 +156,29 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
     revision=version(doc);
     close(); paint();
   }
-  function selected() {
-    const sel=window.getSelection();
-    if (!key || !sel?.rangeCount || sel.isCollapsed) return null;
-    const range=sel.getRangeAt(0), start=elementOf(range.startContainer), end=elementOf(range.endContainer);
-    const el=start?.closest(blocksSelector);
-    if (!el || !root.contains(el) || el!==end?.closest(blocksSelector) || start.closest(excluded) || end.closest(excluded)) return null;
-    const quote=range.toString();
-    if (!quote.trim() || quote.length>maxQuote || (el.matches('.plain-text') && /[\r\n]/.test(quote))) return null;
-    const blocks=documentBlocks(root), block=blocks.findIndex(b=>b.el===el);
-    if (block<0) return null;
-    for (const p of blocks[block].pieces) {
-      if (!range.intersectsNode(p.node)) continue;
-      const off=range.startContainer===p.node?range.startOffset:0;
-      if (off===p.node.length) continue;
-      const at=p.from+off, anchor=captureAnchor(blocks,block,at,quote,revision);
-      if (!anchor) return null;
+  function selected(range) {
+    const result=selectedParts(range,root);
+    if (!result || result.problem) return result;
+    if (!result.parts.length) return null;
+    const blocks=documentBlocks(root), indexes=new Map(blocks.map((b,i)=>[b.el,i])), segments=[];
+    for (const [index,part] of result.parts.entries()) {
+      const {el,node,from}=part;
+      // Renderers can leave a structural newline on the parent item's text
+      // beside a nested list. Keep actual spaces and inline line breaks.
+      const leading=index ? (/^[\r\n]+/.exec(part.quote)?.[0].length || 0) : 0;
+      let quote=part.quote.slice(leading);
+      if (index<result.parts.length-1) quote=quote.replace(/[\r\n]+$/,'');
+      const block=indexes.get(el), p=blocks[block]?.pieces.find(p=>p.node===node);
+      if (!p || (el.matches('.plain-text') && /[\r\n]/.test(quote))) return {problem:'annoMixed'};
+      const at=p.from+from+leading;
       const intersect=ranges.find(r=>r.el===el && r.at<at+quote.length && at<r.at+r.item.quote.length);
-      if (intersect && !(intersect.at===at && intersect.item.quote===quote)) return {overlap:true};
-      return {anchor,item:intersect?.item,range:range.cloneRange()};
+      if (intersect && !(intersect.at===at && intersect.item.quote===quote)) return {problem:'annoOverlap'};
+      const anchor=captureAnchor(blocks,block,at,quote,revision);
+      if (!anchor) return {problem:'annoMixed'};
+      segments.push({anchor,item:intersect?.item});
     }
-    return null;
+    if (relocating && segments.length>1) return {problem:'annoRelocateSingle'};
+    return {segments,item:segments.length===1?segments[0].item:null,range,text:window.getSelection().toString()};
   }
   function hit(e) {
     const el=elementOf(e.target)?.closest(blocksSelector);
@@ -146,31 +187,32 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
   function open(e,found,extra=null) {
     if (!found) return;
     e.preventDefault();e.stopPropagation();
-    if (!supported || storageError || found.overlap) {notify(t(!supported?'annoUnsupported':storageError?'annoStoreError':'annoOverlap'),'warning');return;}
+    if (!supported || storageError || found.problem) {notify(t(found.problem || (!supported?'annoUnsupported':'annoStoreError'),{count:maxAnnotations,max:maxQuote}),'warning');return;}
     target={...found,key,revision,session:current()?.session};
     menu.replaceChildren();
     const title=document.createElement('strong'); title.textContent=t('annoTitle'); menu.append(title);
-    const hint=document.createElement('small'); hint.textContent=t('annoPrivate'); menu.append(hint);
+    const hint=document.createElement('small'); hint.textContent=found.segments?.length>1?t('annoMulti',{count:found.segments.length}):t('annoPrivate'); menu.append(hint);
     const controls=document.createElement('div'); controls.className='reading-mark-colors'; menu.append(controls);
     const action=fn=>()=>{
       const doc=current();
-      if (!target || target.key!==localKey(doc) || target.revision!==version(doc) || target.session!==doc?.session || !root.contains(target.range.startContainer)) {close();return;}
+      if (!target || target.key!==localKey(doc) || target.revision!==version(doc) || target.session!==doc?.session || !root.contains(target.range.commonAncestorContainer)) {close();return;}
       fn(target);
     };
-    if (relocating && found.anchor && !found.item) {
-      menu.append(button(t('annoPlace'),action(v=>write(items.map(i=>i.id===relocating?{...i,...v.anchor}:i)))));
+    if (relocating && found.segments?.length===1 && !found.item) {
+      menu.append(button(t('annoPlace'),action(v=>write(items.map(i=>i.id===relocating?{...i,...v.segments[0].anchor}:i)))));
     } else for (const color of annotationColors) {
       const b=button(t('anno_'+color),action(v=>{
-        if (v.item) write(items.map(i=>i.id===v.item.id?{...i,color}:i));
-        else if (items.length>=maxAnnotations) {close();notify(t('annoLimit',{count:maxAnnotations}),'warning');}
-        else write([...items,{...v.anchor,id:randomID(),color}]);
+        const segments=v.segments||[v], existing=new Set(segments.filter(s=>s.item).map(s=>s.item.id));
+        if (items.length+segments.length-existing.size>maxAnnotations) {close();notify(t('annoLimit',{count:maxAnnotations}),'warning');return;}
+        write([...items.map(i=>existing.has(i.id)?{...i,color}:i),
+          ...segments.filter(s=>!s.item).map(s=>({...s.anchor,id:randomID(),color}))]);
         window.getSelection()?.removeAllRanges();
       }));
       b.dataset.color=color; b.setAttribute('aria-pressed',String(found.item?.color===color)); controls.append(b);
     }
     if (found.item) menu.append(button(t('annoRemove'),action(v=>write(items.filter(i=>i.id!==v.item.id)))));
     menu.append(button(t('copyAsPlainText'),action(async v=>{
-      const text=v.item?.quote ?? v.anchor.quote; close();
+      const text=v.text ?? v.item.quote; close();
       try {await navigator.clipboard.writeText(text);} catch {notify(t('clipboardCopyFailed'),'warning');}
     })));
     if(extra) menu.append(extra);
@@ -192,13 +234,17 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
     if(selectedRange && (!root.contains(selectedRange.startContainer) || !root.contains(selectedRange.endContainer)))return;
     const range=selectedRange?.cloneRange(), session=current()?.session;
     const line=Number(elementOf(e.target)?.closest('[data-line]')?.dataset.line);
-    const found=key && key===localKey(current()) && (range?selected():hit(e));
+    const found=key && key===localKey(current()) && (range?selected(range):hit(e));
     const extra=translate && (range || (line && !elementOf(e.target)?.closest(excluded))) ? button(t(range?'rtSelection':'rtTranslateHere'),()=>{
       close();if(current()?.session===session && (!range || root.contains(range.startContainer)))translate(range,line);
     }) : null;
     if(extra && range)extra.title=t('rtSelectionHint');
-    if(found && (!extra || (supported && !storageError && !found.overlap))) open(e,found,extra);
-    else if(extra){e.preventDefault();e.stopPropagation();menu.replaceChildren(extra);position(e,e.target.getBoundingClientRect());}
+    if(found && (!extra || (supported && !storageError && !found.problem))) open(e,found,extra);
+    else if(extra){
+      e.preventDefault();e.stopPropagation();menu.replaceChildren();
+      if(found?.problem){const hint=document.createElement('small');hint.textContent=t(found.problem,{count:maxAnnotations,max:maxQuote});menu.append(hint);}
+      menu.append(extra);position(e,e.target.getBoundingClientRect());
+    }
   });
   root.addEventListener('click',e=>{
     if (!key || !window.getSelection()?.isCollapsed || e.ctrlKey || e.metaKey || e.shiftKey) return;

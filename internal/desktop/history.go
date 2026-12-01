@@ -197,6 +197,9 @@ func (a *App) captureDocumentVersion(filePath, nextContent string) error {
 	}
 	var current []byte
 	readCurrent := func(accessiblePath string) error {
+		if strings.EqualFold(filepath.Ext(accessiblePath), ".textpack") {
+			return withTextPackIndex(accessiblePath, func(idx *textPackIndex) error { current = []byte(idx.snapshot.Content); return nil })
+		}
 		if isEditableBundlePath(accessiblePath) {
 			snapshot, err := readEditableBundle(accessiblePath)
 			if err != nil {
@@ -219,6 +222,10 @@ func (a *App) captureDocumentVersion(filePath, nextContent string) error {
 			return err
 		}
 	}
+	return a.captureKnownDocumentVersion(cleaned, current, nextContent)
+}
+
+func (a *App) captureKnownDocumentVersion(cleaned string, current []byte, nextContent string) error {
 	if len(current) > maxDocumentVersionContent || string(current) == nextContent {
 		return nil
 	}
