@@ -79,7 +79,7 @@ func TestIndexedTextPackCommittedGallery(t *testing.T) {
 }
 
 func TestBundleStreamingStageKeepsOriginalOnFailure(t *testing.T) {
-	dir := t.TempDir()
+	dir := textPackTestDirectory(t)
 	target := filepath.Join(dir, "source.textpack")
 	data := []byte("original")
 	if err := os.WriteFile(target, data, 0600); err != nil {
@@ -128,7 +128,7 @@ func TestIndexedTextPackRoundTrip(t *testing.T) {
 	if os.Getenv("QUILLITE_LARGE_BUNDLE_TEST") == "1" {
 		n = 226
 	}
-	source := filepath.Join(t.TempDir(), "gallery.textpack")
+	source := filepath.Join(textPackTestDirectory(t), "gallery.textpack")
 	f, err := os.Create(source)
 	if err != nil {
 		t.Fatal(err)
