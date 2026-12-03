@@ -132,6 +132,10 @@ func (a *App) writeImageAsset(resource, preferredName string, data []byte) (stri
 	}
 	bundleDocumentMu.Lock()
 	defer bundleDocumentMu.Unlock()
+	return a.writeBundleImageAssetLocked(resource, preferredName, data)
+}
+
+func (a *App) writeBundleImageAssetLocked(resource, preferredName string, data []byte) (string, error) {
 	if err := a.validateBundleImageDestination(resource); err != nil {
 		return "", err
 	}

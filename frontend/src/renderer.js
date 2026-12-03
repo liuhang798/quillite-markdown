@@ -47,6 +47,8 @@ import { aiModelOptions, recommendedAIModel, aiModelRetirement } from './ai-mode
 import { exceedsAIInputLimit, protectEmbeddedImages, aiInputCharacterCount } from './ai-input.js';
 import { documentMediaRanges, transformMarkdownImages } from './portable-images.js';
 import { prepareTextPackExport } from './textpack.js';
+import { picturePermissions, remembersPictures, setPicturePermission } from './package-pictures.js';
+import { offlinePicturePlan, singlePictureEdits } from './offline-pictures.js';
 import { imageSourceKind, normalizeImageRows } from './image-layout.js';
 import { deleteAIModelCache, readAIModelCache, writeAIModelCache } from './ai-model-cache.js';
 import { ACCENT_THEMES, normalizeAccentTheme, normalizeColorMode, readAppearanceStorage, resolveMacColorMode, temporaryMacColorModeAfterToggle } from './appearance.js';
@@ -418,6 +420,7 @@ const state = {
   pandocStatus: { available: false, path: '', version: '' },
   exportDraft: { format: 'docx', header: '', footer: '', extraArguments: '', customWriter: 'plain', customExtension: '.txt', imageScale: 2, imageLayout: 'pages' },
   exportInProgress: false,
+  packagePicturesAllowed: false,
   blockImportedRemoteImages: false
 };
 
@@ -1545,7 +1548,7 @@ function editorPresentationExtensions() {
   if (state.editorPresentation === 'source') return [sourceImageFolding];
   if (!state.editing) return [sourceImageFolding];
   const session = state.documentSession, path = state.currentFile?.path;
-  const mediaExtensions = [embeddedImagePreview, imagePreviewContext.of({ directory: state.currentFile?.directory || '', blockRemoteImages: state.blockImportedRemoteImages, openImage:viewEditorImage, readImageData: (ref, directory) => window.quilliteMarkdown.readImageData(ref, directory) }),
+  const mediaExtensions = [embeddedImagePreview, imagePreviewContext.of({ directory: state.currentFile?.directory || '', blockRemoteImages: state.blockImportedRemoteImages && !state.packagePicturesAllowed, openImage:viewEditorImage, readImageData: (ref, directory) => window.quilliteMarkdown.readImageData(ref, directory) }),
       editorFormulaPreview, formulaPreviewContext.of({ enabled: state.formulaDisplay !== 'source', sanitize: html => DOMPurify.sanitize(html),
         edit: (formula, view) => {
           const owner = resolveEditableOwner(view, formula, true);
@@ -7889,6 +7892,16 @@ function* prepareMarkdownPresentation(container, doc, content, reference = false
   return {tableLayouts, deferred, prepared, sourceMap, renderedMath, html, cacheKey};
 }
 
+Object.assign(translations['zh-CN'],{
+ pictureManage:'管理图片权限…',
+ pictureConsentHint:'图片仍是外链，加载会连接图片来源网站。',pictureAllowOnce:'本次加载图片',pictureRemember:'始终允许此文档',pictureOtherResources:'允许图表和其他网络资源…',pictureRememberFailed:'未能保存授权设置。',pictureGlobal:'自动加载所有文档包的网络图片',pictureGlobalHint:'仅限图片，打开文档时可能连接图片来源网站。不下载到文档包。',pictureClear:'清除记住的文档授权',pictureCleared:'已清除记住的文档授权。',
+ offlinePictureExport:'另存为离线 TextPack…',offlinePictureSingle:'将此网络图片保存到文档包',offlinePictureHint:'发现 {count} 个不同的外链图片地址。只下载公开 HTTPS 图片；无法下载的保留原链接。另存新包，不修改当前文档。',offlineSingleHint:'下载此图片，并在编辑器中替换同一地址的 {count} 处引用。更改可撤销，按文档原有方式保存。',offlineBegin:'选择另存位置',offlineSingleBegin:'下载并替换',offlineProgress:'已处理 {done} / {total}',offlineDone:'已另存：{saved} 张已下载，{failed} 张仍为外链。',offlineSingleDone:'图片已存入工作区，正文引用已替换。',offlineChanged:'文档已变化，未替换正文。',offlineFetchFailed:'未能保存图片。请检查图片是否为可公开访问的 HTTPS 位图、文件大小和保存位置。',offlineCancelling:'正在取消…'
+});
+Object.assign(translations.en,{
+ pictureManage:'Manage picture permissions…',
+ pictureConsentHint:'Loading linked images contacts their hosting sites.',pictureAllowOnce:'Load images once',pictureRemember:'Always allow for this document',pictureOtherResources:'Allow charts and other network resources…',pictureRememberFailed:'Could not save the permission.',pictureGlobal:'Automatically load online images in all packages',pictureGlobalHint:'Images only. Opening a document may contact image hosts. Does not save images into the package.',pictureClear:'Clear remembered document permissions',pictureCleared:'Remembered document permissions cleared.',
+ offlinePictureExport:'Save offline TextPack copy…',offlinePictureSingle:'Save this linked image to the package',offlinePictureHint:'Found {count} distinct linked images. Only public HTTPS images are downloaded; failed links are retained. Creates a new package without changing this document.',offlineSingleHint:'Download this image and replace its {count} matching references in the editor. This is undoable and uses normal document saving.',offlineBegin:'Choose destination',offlineSingleBegin:'Download and replace',offlineProgress:'Processed {done} / {total}',offlineDone:'Copy saved: {saved} downloaded, {failed} still linked.',offlineSingleDone:'Image staged and document references replaced.',offlineChanged:'The document changed; its text was not replaced.',offlineFetchFailed:'Could not save the image. Check the public HTTPS image, size, and destination.',offlineCancelling:'Cancelling…'
+});
 const imageConsentPlans = new WeakMap();
 // A WebView resolves relative srcset URLs against the application, never
 // against the package workspace. Keep native responsive selection only for
@@ -7912,7 +7925,8 @@ function packageImageScope(doc) {
     ? JSON.stringify([state.documentSession, doc.path, doc.directory, doc.bundleSessionId]) : '';
 }
 
-function importedImagePresentation(html, { cleanStyles = true, consentPlan = null } = {}) {
+const packageImageRefs = new WeakMap();
+function importedImagePresentation(html, { cleanStyles = true, consentPlan = null, pictures = false } = {}) {
   // A template is inert: remove network-bearing image attributes before any
   // nodes enter the live document, not after a request has already started.
   const template = document.createElement('template');
@@ -7939,6 +7953,11 @@ function importedImagePresentation(html, { cleanStyles = true, consentPlan = nul
     for (const name of ['src', 'srcset', 'poster', 'background']) {
       const value = element.getAttribute(name);
       if (value && (name === 'srcset' || remote(value))) {
+        if (element.tagName === 'IMG' && name === 'src' && remote(value)) packageImageRefs.set(element, value);
+        if (pictures && (element.tagName === 'IMG' || (name === 'srcset' && element.tagName === 'SOURCE' && element.parentElement?.tagName === 'PICTURE'))) {
+          if (name === 'srcset') continue; // Normalised while still inert, after removing authored data-markdown-src.
+          if (name === 'src') { element.referrerPolicy = 'no-referrer'; element.loading = 'lazy'; continue; }
+        }
         if (consentPlan?.simple && element.tagName === 'IMG') {
           consentPlan.attrs.push({ element, name, value, title: element.getAttribute('title') });
         }
@@ -7974,8 +7993,11 @@ function importedImagePresentation(html, { cleanStyles = true, consentPlan = nul
 
 function loadImportedNetworkImages(options = {}) {
   if (!state.blockImportedRemoteImages || !state.currentFile) return;
-  if (!options.confirmed && !window.confirm(t('textBundleNetworkNotice'))) return;
-  state.blockImportedRemoteImages = false;
+  if (options.allResources) {
+    if (!options.confirmed && !window.confirm(t('textBundleNetworkNotice'))) return;
+    state.blockImportedRemoteImages = false;
+  }
+  state.packagePicturesAllowed = true;
   const doc = state.currentFile, scope = packageImageScope(doc);
   function grant(container) {
     const plan = imageConsentPlans.get(container);
@@ -7983,7 +8005,7 @@ function loadImportedNetworkImages(options = {}) {
     if (!plan?.simple || plan.session !== state.documentSession || plan.doc !== doc ||
         !container.contains(plan.notice) || !plan.attrs.every(a => container.contains(a.element))) return false;
     for (const { element, name, value, title } of plan.attrs) {
-      element.loading = 'lazy'; element.decoding = 'async';
+      element.loading = 'lazy'; element.decoding = 'async'; element.referrerPolicy = 'no-referrer';
       if (name === 'src') {
         delete element.dataset.remoteImageBlocked;
         element.classList.remove('remote-image-blocked');
@@ -8009,7 +8031,7 @@ function loadImportedNetworkImages(options = {}) {
 function allowImportedResourcesForRendering() {
   if (!state.blockImportedRemoteImages) return true;
   if (!window.confirm(t('textBundleRenderConsent'))) return false;
-  loadImportedNetworkImages({confirmed: true});
+  loadImportedNetworkImages({confirmed: true, allResources: true});
   return true;
 }
 
@@ -8051,7 +8073,7 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
   const consentPlan = blocked && !reference ? { doc, session: state.documentSession, attrs: [], controls: [] } : null;
   if (blocked || hasMedia || reference || imageScope) {
     let fragment;
-    if (blocked) fragment = importedImagePresentation(html, { consentPlan });
+    if (blocked) fragment = importedImagePresentation(html, { consentPlan, pictures: !reference && state.packagePicturesAllowed });
     else {
       const template = document.createElement('template');
       template.innerHTML = html;
@@ -8059,7 +8081,9 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
     }
     if (imageScope) {
       for (const img of fragment.querySelectorAll('img')) delete img.dataset.markdownSrc;
-      if (!blocked) for (const el of fragment.querySelectorAll('img[srcset], source[srcset]')) {
+      if (!blocked || (!reference && state.packagePicturesAllowed)) for (const el of fragment.querySelectorAll('img[srcset], picture > source[srcset]')) {
+        const img = el.tagName === 'IMG' ? el : el.parentElement?.querySelector('img');
+        if (img) img.referrerPolicy = 'no-referrer';
         enablePackageSrcset(el, el.getAttribute('srcset'));
       }
     }
@@ -8125,7 +8149,7 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
     for (const image of container.querySelectorAll('img.remote-image-blocked[data-remote-image-blocked="true"]')) {
       const control = document.createElement('span'), allow = document.createElement('button');
       control.className = 'imported-network-notice bundle-image-consent';
-      allow.type = 'button'; allow.textContent = t('bundleImageConsent');
+      allow.type = 'button'; allow.textContent = t('pictureAllowOnce');
       allow.addEventListener('click', event => {
         event.stopPropagation();
         if (session === state.documentSession && container.contains(control)) loadImportedNetworkImages();
@@ -8135,9 +8159,24 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
       (image.closest('a') || image).after(control);
     }
     const notice = document.createElement('div'); notice.className = 'imported-network-notice';
-    const label = document.createElement('span'); label.textContent = t('textBundleRemoteBlocked');
-    const button = document.createElement('button'); button.type = 'button'; button.textContent = t('textBundleLoadRemote'); button.addEventListener('click', loadImportedNetworkImages);
-    notice.append(label, button); container.prepend(notice);
+    const label = document.createElement('span'); label.textContent = t('pictureConsentHint');
+    const addAction = (key, action) => {
+      const b=document.createElement('button'); b.type='button'; b.textContent=t(key);
+      b.addEventListener('click', () => { if(session === state.documentSession && container.contains(notice)) action(); }); notice.append(b);
+    };
+    if (!state.packagePicturesAllowed && (container.querySelector('img.remote-image-blocked') || /\bsrcset\s*=/i.test(html))) {
+      notice.append(label);
+      addAction('pictureAllowOnce', loadImportedNetworkImages);
+      addAction('pictureRemember', () => {
+        try { setPicturePermission(localStorage,'document',doc); } catch { showToast(t('pictureRememberFailed'),'warning'); }
+        loadImportedNetworkImages();
+      });
+      addAction('pictureManage', () => openAbout($('#packagePictureGlobal')));
+    }
+    if (/<(?:style|svg|link)\b|\sstyle\s*=|(?:mermaid|echarts)-diagram/i.test(html)) {
+      addAction('pictureOtherResources', () => loadImportedNetworkImages({allResources:true}));
+    }
+    if (notice.childElementCount) container.prepend(notice);
     if (consentPlan?.simple) { consentPlan.notice = notice; imageConsentPlans.set(container, consentPlan); }
   }
   if (reference && blocked) {
@@ -8175,7 +8214,7 @@ function renderLightweightTable(container, source, definitions) {
   const template = document.createElement('template');
   if (!state.blockImportedRemoteImages) template.innerHTML = html;
   // This renderer applies a stricter style allowlist below, before mounting.
-  const content = state.blockImportedRemoteImages ? importedImagePresentation(html, { cleanStyles: false }) : template.content;
+  const content = state.blockImportedRemoteImages ? importedImagePresentation(html, { cleanStyles: false, pictures: state.packagePicturesAllowed }) : template.content;
   // Keep KaTeX's numeric layout geometry (fractions, superscripts, radicals).
   // Discard all other CSS before mount, including possible resource loads.
   const lengths = ['height', 'width', 'min-width', 'top', 'left', 'bottom', 'vertical-align', 'margin-left', 'margin-right', 'padding-left', 'border-bottom-width', 'border-top-width'];
@@ -8192,7 +8231,7 @@ function renderLightweightTable(container, source, definitions) {
     if (image.dataset.remoteImageBlocked === 'true') continue;
     const ref = image.getAttribute('src') || '';
     const kind = imageSourceKind(ref);
-    if (!kind || kind === 'local' || (kind === 'remote' && state.blockImportedRemoteImages)) {
+    if (!kind || kind === 'local' || (kind === 'remote' && state.blockImportedRemoteImages && !state.packagePicturesAllowed)) {
       image.removeAttribute('src');
       if (kind === 'local') image.dataset.markdownSrc = ref;
       else image.dataset.remoteImageBlocked = 'true';
@@ -8362,6 +8401,7 @@ function displayDocument(doc, { addToLibrary = true, presentation = null } = {})
   if (!sameDocumentPath(state.currentFile?.path, doc.path)) state.spellcheckIgnoredWords = new Set();
   state.currentFile = doc;
   state.blockImportedRemoteImages = Boolean(doc.blockRemoteImages || doc.bundleKind);
+  state.packagePicturesAllowed = remembersPictures(localStorage, doc);
   state.currentDocumentHasDiagrams = documentHasDiagrams(doc.content);
   missingCurrentFilePath = '';
   state.savedContent = doc.content;
@@ -8603,7 +8643,10 @@ async function refreshCurrentFileFromDisk() {
     const reader = $('.reader-pane');
     const scrollTop = reader.scrollTop;
     state.currentFile = refreshed;
-    if (refreshed.bundleKind) state.blockImportedRemoteImages = true;
+    if (refreshed.bundleKind) {
+      state.blockImportedRemoteImages = true;
+      state.packagePicturesAllowed = remembersPictures(localStorage, refreshed);
+    }
     state.savedContent = refreshed.content;
     els.editorFileName.textContent = refreshed.name;
     if (state.editing) {
@@ -9032,6 +9075,7 @@ function adoptBundleIdentity(doc) {
   const content = state.editing ? editorContent() : state.currentFile.content;
   state.currentFile = { ...doc, content };
   state.blockImportedRemoteImages = true;
+  state.packagePicturesAllowed = remembersPictures(localStorage, doc);
   if (codeEditor && typeof updateImagePreviewDirectory !== 'undefined' && updateImagePreviewDirectory) {
     codeEditor.dispatch({ effects: updateImagePreviewDirectory.of(doc.directory || '') });
   }
@@ -9757,6 +9801,7 @@ function syncExportCenterUI() {
     button.setAttribute('aria-checked', String(active));
   });
   els.exportFormatDescription.textContent = t(EXPORT_FORMAT_DESCRIPTIONS[format]);
+  $('#exportOfflinePictures').classList.toggle('hidden', format !== 'textpack');
   els.exportImageOptions.classList.toggle('hidden', !['png', 'jpeg'].includes(format));
   els.pandocExportOptions.classList.toggle('hidden', !needsPandocSetup && !customPandoc);
   $('#pandocSetupFields').classList.toggle('hidden', !needsPandocSetup);
@@ -10077,6 +10122,65 @@ function closeTextBundleResult() {
   if (!document.querySelector('.dialog-backdrop:not(.hidden)')) document.body.classList.remove('dialog-open');
   $('#moreButton').focus();
 }
+
+let offlineTask = null;
+function showOfflinePictures(event, ref = null) {
+  const doc=state.currentFile;
+  if (!doc || offlineTask || (ref && (!doc.bundleKind || doc.readOnly))) return;
+  const snapshot=state.editing?editorContent():doc.content, session=state.documentSession, revision=doc.revision;
+  const id=crypto.randomUUID().replaceAll('-','');
+  let plan, count;
+  try {
+    if (ref) { count=singlePictureEdits(snapshot,ref,'assets/image').length; if(!count)return; }
+    else { plan=offlinePicturePlan(snapshot,Boolean(doc.bundleKind),id); count=plan.links.length; }
+  } catch(error){showToast(textBundleError(error),'warning');return;}
+  event?.preventDefault();event?.stopPropagation();
+  const modal=$('#offlinePicturesDialog'),start=$('#startOfflinePictures'),cancel=$('#cancelOfflinePictures'),status=$('#offlinePicturesProgress');
+  const task={id,ref,started:false,cancelled:false};
+  offlineTask=task;
+  const bundleSession=doc.bundleSessionId;
+  const current=()=>state.documentSession===session && state.currentFile?.path===doc.path &&
+    state.currentFile?.bundleSessionId===bundleSession && ((bundleSession && !ref) || state.currentFile?.revision===revision) &&
+    (state.editing?editorContent():state.currentFile?.content)===snapshot;
+  const finish=()=>{if(offlineTask===task){offlineTask=null;modal.close();}};
+  $('#offlinePicturesTitle').textContent=t(ref?'offlinePictureSingle':'offlinePictureExport');
+  $('#offlinePicturesDetails').textContent=t(ref?'offlineSingleHint':'offlinePictureHint',{count});
+  status.textContent='';start.textContent=t(ref?'offlineSingleBegin':'offlineBegin');start.disabled=false;cancel.disabled=false;
+  const abort=()=>{if(!task.started){finish();return;}if(ref || task.cancelled)return;task.cancelled=true;cancel.disabled=true;status.textContent=t('offlineCancelling');void window.quilliteMarkdown.cancelOfflinePictures(id).catch(()=>{});};
+  cancel.onclick=abort;modal.oncancel=e=>{e.preventDefault();abort();};
+  start.onclick=async()=>{
+    if(task.started)return;
+    if(!current()){finish();showToast(t('offlineChanged'),'warning');return;}
+    task.started=true;start.disabled=true;cancel.disabled=Boolean(ref);
+    let off=()=>{};
+    try {
+      if(ref){
+        if(!state.editing)await toggleEditor(true);
+        if(!state.editing || !current()){finish();return;}
+        const local=await window.quilliteMarkdown.saveOfflinePicture(doc.path,doc.bundleSessionId,revision,ref);
+        if(!current() || !state.editing){finish();showToast(t('offlineChanged'),'warning');return;}
+        codeEditor.dispatch({changes:singlePictureEdits(snapshot,ref,local),userEvent:'input'});
+        finish();showToast(t('offlineSingleDone'),'success');return;
+      }
+      off=window.quilliteMarkdown.onOfflinePictures(p=>{if(p.id===id && !task.cancelled)status.textContent=t('offlineProgress',{done:p.done,total:p.total});});
+      status.textContent=t('offlineProgress',{done:0,total:count});
+      const {warnings,...payload}=plan;
+      const out=await window.quilliteMarkdown.exportOfflineTextPack({...payload,id,source:doc.path,session:doc.bundleSessionId||'',revision:revision||''});
+      finish();if(!out?.path)return;
+      if(state.documentSession===session)closeExportCenter(false);
+      showTextBundleResult(out.path,textBundleWarnings({warnings},out));
+      $('#textBundleResultTitle').textContent=t('offlineDone',{saved:out.saved,failed:out.failed});
+    }catch(error){finish();if(!task.cancelled)showToast(ref?t('offlineFetchFailed'):textBundleError(error),'warning',8000);}
+    finally{off();}
+  };
+  modal.showModal();start.focus();
+}
+$('#exportOfflinePictures').addEventListener('click',e=>showOfflinePictures(e));
+for(const pane of [els.content,els.editorPreview]) pane.addEventListener('contextmenu',e=>{
+  const img=e.target.closest?.('img');if(!img || !pane.contains(img))return;
+  const ref=packageImageRefs.get(img)||img.getAttribute('src');
+  if(ref && /^(?:https?:|\/\/)/i.test(ref))showOfflinePictures(e,ref);
+},true);
 
 
 function setExportInProgress(inProgress) {
@@ -10786,11 +10890,11 @@ function setEditorPreviewWidth(percent, userResize = false) {
   els.editorResizer?.setAttribute('aria-valuenow', String(fitted.percent));
 }
 
-function openAbout() {
+function openAbout(focusTarget = $('#closeAbout')) {
   els.usageAnalyticsToggle.checked = state.usageAnalytics;
   els.aboutDialog.classList.remove('hidden');
   document.body.classList.add('dialog-open');
-  requestAnimationFrame(() => $('#closeAbout').focus());
+  requestAnimationFrame(() => focusTarget.focus());
 }
 
 function closeAbout() {
@@ -13410,6 +13514,23 @@ els.feedbackImageList.addEventListener('click', event => {
 els.feedbackDialog.addEventListener('click', event => {
   if (event.target === els.feedbackDialog) closeFeedback();
 });
+function syncPackagePicturePreference(action) {
+  try {
+    if (action) setPicturePermission(localStorage,action);
+    $('#packagePictureGlobal').checked = picturePermissions(localStorage).all;
+    if (!action) return;
+    if (state.currentFile && (state.currentFile.bundleKind || state.currentFile.blockRemoteImages)) {
+      state.blockImportedRemoteImages = true;
+      state.packagePicturesAllowed = remembersPictures(localStorage,state.currentFile);
+      if (!state.editing) renderCurrentDocument();
+      else { if (codeEditor && editorPresentation) codeEditor.dispatch({effects:editorPresentation.reconfigure(editorPresentationExtensions())}); renderEditorPreview(editorContent()); }
+    }
+    if (action==='clear') showToast(t('pictureCleared'),'success');
+  } catch { $('#packagePictureGlobal').checked=picturePermissions(localStorage).all; showToast(t('pictureRememberFailed'),'warning'); }
+}
+$('#packagePictureGlobal').addEventListener('change',e=>syncPackagePicturePreference(e.target.checked?'all':'ask'));
+$('#clearPackagePicturePermissions').addEventListener('click',()=>syncPackagePicturePreference('clear'));
+syncPackagePicturePreference();
 els.usageAnalyticsToggle.addEventListener('change', async () => {
   const enabled = els.usageAnalyticsToggle.checked;
   els.usageAnalyticsToggle.disabled = true;
@@ -14614,6 +14735,10 @@ els.editorPreview.addEventListener('dblclick', event => {
 
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented) return;
+  if ($('#offlinePicturesDialog').open) {
+    if ((event.ctrlKey || event.metaKey) && /^[noespf]$/i.test(event.key)) event.preventDefault();
+    return; // Native cancel belongs to the top dialog, not the export center below.
+  }
   if ($('#localVideoChoice').open || $('#videoInsertDialog').open) return;
   if (!els.recoveryDialog.classList.contains('hidden')) {
     if (event.key === 'Escape') { event.preventDefault(); void discardRecoverySnapshot(); }

@@ -25,14 +25,18 @@ const bundleWorkspaceCount = 64
 var bundleDocumentMu sync.Mutex
 
 type bundleSessionManifest struct {
-	Version         int               `json:"version"`
-	ID              string            `json:"id"`
-	SourcePath      string            `json:"sourcePath"`
-	Kind            string            `json:"kind"`
-	TextEntry       string            `json:"textEntry"`
-	BaseArchiveHash string            `json:"baseArchiveHash"`
-	BaseRevision    string            `json:"baseRevision"`
-	CurrentRevision string            `json:"currentRevision"`
+	Version         int    `json:"version"`
+	ID              string `json:"id"`
+	SourcePath      string `json:"sourcePath"`
+	Kind            string `json:"kind"`
+	TextEntry       string `json:"textEntry"`
+	BaseArchiveHash string `json:"baseArchiveHash"`
+	BaseRevision    string `json:"baseRevision"`
+	CurrentRevision string `json:"currentRevision"`
+	// A receipt for the last revision-changing save by this session. Older
+	// manifests have no receipt and cannot relax an export revision check.
+	LastSaveFrom    string            `json:"lastSaveFrom,omitempty"`
+	LastSaveText    string            `json:"lastSaveText,omitempty"`
 	CommittedAssets map[string]string `json:"committedAssets,omitempty"`
 }
 

@@ -951,12 +951,20 @@ func (b *textPackLimitedBuffer) Write(data []byte) (int, error) {
 }
 
 func (a *App) buildTextPack(sourcePath, content string, images []TextPackImage) ([]byte, *TextPackExportResult, error) {
+	var output textPackLimitedBuffer
+	result, err := a.writeTextPack(&output, sourcePath, content, images)
+	if err != nil {
+		return nil, nil, err
+	}
+	return output.Bytes(), result, nil
+}
+
+func (a *App) writeTextPack(dst io.Writer, sourcePath, content string, images []TextPackImage) (*TextPackExportResult, error) {
 	if len(content) > maxSupportedDocumentBytes || !utf8.ValidString(content) || strings.IndexByte(content, 0) >= 0 || len(images) > textPackMaxEntries-2 {
-		return nil, nil, textPackError("TEXTPACK_LIMIT")
+		return nil, textPackError("TEXTPACK_LIMIT")
 	}
 	result := &TextPackExportResult{Warnings: []TextPackWarning{}}
-	var output textPackLimitedBuffer
-	writer := zip.NewWriter(&output)
+	writer := zip.NewWriter(dst)
 	writeEntry := func(name string, data []byte, method uint16) error {
 		header := &zip.FileHeader{Name: name, Method: method}
 		header.SetMode(0o600)
@@ -968,16 +976,16 @@ func (a *App) buildTextPack(sourcePath, content string, images []TextPackImage) 
 		return err
 	}
 	if err := writeEntry("text.md", []byte(content), zip.Deflate); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var tree textPackPathTree
 	total := len(content)
 	for _, image := range images {
 		if !strings.HasPrefix(image.Target, "assets/") {
-			return nil, nil, textPackError("TEXTPACK_UNSAFE_PATH")
+			return nil, textPackError("TEXTPACK_UNSAFE_PATH")
 		}
 		if err := tree.add(image.Target, false); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		data, kind, err := a.readTextPackImage(image.Source, filepath.Dir(sourcePath))
 		if err != nil {
@@ -987,19 +995,19 @@ func (a *App) buildTextPack(sourcePath, content string, images []TextPackImage) 
 			} else if strings.Contains(err.Error(), "UNSAFE") {
 				code = "UNSAFE_REFERENCE"
 			} else if strings.Contains(err.Error(), "LIMIT") {
-				return nil, nil, err
+				return nil, err
 			}
 			result.Warnings = append(result.Warnings, textPackWarning(code, image.Source))
 			continue
 		}
 		if len(data) > textPackMaxBytes-total {
-			return nil, nil, textPackError("TEXTPACK_LIMIT")
+			return nil, textPackError("TEXTPACK_LIMIT")
 		}
 		total += len(data)
 		// Copy each image to the bounded archive before reading the next; do not
 		// retain another complete in-memory map of all attachment bytes.
 		if err := writeEntry(image.Target, data, zip.Store); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		result.AssetCount++
 		if kind == "image/svg+xml" {
@@ -1008,15 +1016,15 @@ func (a *App) buildTextPack(sourcePath, content string, images []TextPackImage) 
 	}
 	info, err := json.Marshal(map[string]any{"version": 2, "type": "net.daringfireball.markdown", "creatorIdentifier": "cn.ssssa.quillite-markdown", "cn.ssssa.quillite-markdown": map[string]any{"version": 1, "offlineComplete": false, "assetCount": result.AssetCount, "warningCount": len(result.Warnings)}})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err = writeEntry("info.json", info, zip.Deflate); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err = writer.Close(); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return output.Bytes(), result, nil
+	return result, nil
 }
 
 func writeTextPackCopy(source, target string, data []byte) error {

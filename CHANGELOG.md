@@ -8,6 +8,8 @@ All notable changes to Quillite Markdown are documented here.
 
 ### 简体中文
 
+- 12 月 3 日同版本更新（#23）：可一键加载文档包中的外链图片，并按文档记住授权。支持右键保存单张图片，也可将能下载的图片另存到新 TextPack；损坏或下载失败的图片保留原链接，批量另存不改原包。
+- 离线另存期间，自动保存同一份正文不会中断导出；原包被外部修改时仍会停止。按 Esc 只取消当前操作，保留导出面板。
 - 12 月 1 日同版本更新：大型 TextPack 打开、恢复及加图后保存改为分块处理。包内图片随阅读位置加载；滚动或允许联网时不重复读取同一张图，打印和导出仍会加载屏幕外的图片（#23）。
 - 阅读标注支持跨段落和列表条目：一次选色，按段保存，可分别换色或移除，不改原文。
 - 11 月 30 日 AI 模型更新：OpenAI 新配置推荐 GPT-6.1 Terra。使用 GPT-5 mini 的用户可在验证账号可用模型后主动切换；不会自动替换现有设置，自定义端点不受影响。
@@ -49,6 +51,8 @@ All notable changes to Quillite Markdown are documented here.
 
 ### English
 
+- December 3 rebuild (#23): Load linked images with one click and optionally remember permission for the document. Save one image or create a new TextPack with downloaded images. Damaged or unavailable images stay linked; bulk export leaves the source untouched.
+- Autosaving the same text no longer interrupts an offline export. External changes still stop it, and Escape cancels only the current operation without closing the export panel.
 - December 1 rebuild: stream large TextPack opens, recovery and saves with new attachments. Load package images near the viewport, reuse local reads when scrolling or allowing network access, and include offscreen images when printing or exporting (#23).
 - Apply one reading highlight color across paragraphs or list items. Each passage can be recolored or removed separately without editing the document.
 - November 30 AI model update: new OpenAI configurations recommend GPT-6.1 Terra. GPT-5 mini users can switch after verifying account access. Existing selections and custom endpoints are not changed automatically.

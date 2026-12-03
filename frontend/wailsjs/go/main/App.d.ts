@@ -14,6 +14,8 @@ export function CancelAIDocumentReview():Promise<void>;
 
 export function CancelAIRewrite():Promise<void>;
 
+export function CancelOfflinePictures(arg1:string):Promise<void>;
+
 export function CancelPicGoCLILogin(arg1:string):Promise<void>;
 
 export function CancelReadingTranslation(arg1:string):Promise<void>;
@@ -53,6 +55,8 @@ export function ExportDOCX(arg1:string,arg2:string,arg3:string):Promise<string>;
 export function ExportHTML(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
 
 export function ExportMarkdownWithAssets(arg1:string,arg2:string,arg3:string,arg4:Array<desktop.TextPackImage>):Promise<desktop.TextPackExportResult>;
+
+export function ExportOfflineTextPack(arg1:desktop.OfflinePictureRequest):Promise<desktop.OfflinePictureResult>;
 
 export function ExportPDF(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
 
@@ -187,6 +191,8 @@ export function SaveExportImageSlices(arg1:string,arg2:string,arg3:string,arg4:A
 export function SaveFile(arg1:string,arg2:string):Promise<desktop.Document>;
 
 export function SaveFileWithRevision(arg1:string,arg2:string,arg3:string):Promise<desktop.Document>;
+
+export function SaveOfflinePicture(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
 
 export function SavePastedImage(arg1:string,arg2:string):Promise<string>;
 

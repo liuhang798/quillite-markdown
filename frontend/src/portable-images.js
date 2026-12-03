@@ -15,7 +15,7 @@ const local = ref => !/^(?:data:|https?:|\/\/|#)/i.test(ref);
 const videoMarkup = /<video(?=[\s/>])/i;
 const mediaTags = new Set(['video', 'audio', 'picture']);
 
-function htmlImages(html, base, preview, media) {
+function htmlImages(html, base, preview, media, report) {
   const result = [];
   let cursor = 0;
   while (cursor < html.length) {
@@ -78,6 +78,7 @@ function htmlImages(html, base, preview, media) {
       // The editor uses the img's actual src, not author-supplied responsive
       // candidates. Preserve all markup when aligning; portable export still
       // refuses complex responsive sources rather than silently losing them.
+      if (report?.skipResponsive) { report.skippedResponsive = true; continue; }
       if (!preview) throw new Error('PORTABLE_UNSUPPORTED_IMAGE');
     }
     if (tag === 'img') {
@@ -142,7 +143,7 @@ export function markdownImageRanges(source, { preview = false, definitions, excl
     if (!['HTMLTag', 'HTMLBlock'].includes(node.name)) return;
     const html = source.slice(node.from, node.to);
     // No executable/stylesheet content is interpreted or fetched.
-    for (const image of htmlImages(html, node.from, preview, media)) result.push({ ...image, ...(preview ? (node.name === 'HTMLBlock' ? { blockFrom: node.from, blockTo: node.to } : (() => {
+    for (const image of htmlImages(html, node.from, preview, media, mediaReport)) result.push({ ...image, ...(preview ? (node.name === 'HTMLBlock' ? { blockFrom: node.from, blockTo: node.to } : (() => {
       let paragraph = node.node.parent;
       while (paragraph && paragraph.name !== 'Paragraph') paragraph = paragraph.parent;
       return paragraph ? { paragraphFrom: paragraph.from, paragraphTo: paragraph.to } : {};
@@ -155,10 +156,10 @@ export function markdownImageRanges(source, { preview = false, definitions, excl
 // Export/save-as scan the whole document, unlike preview widgets which scan
 // their own editable scope. Footnote continuations look like code to the root
 // parser, so scan their projected bodies and map only image ranges back.
-export function documentMediaRanges(source) {
+export function documentMediaRanges(source, { skipResponsive = false } = {}) {
   const notes=source.includes('[^')?prepareFootnotes(source).definitions:new Map();
   const definitions=markdownImageDefinitions(source);
-  const mediaReport = { hasVideo: false };
+  const mediaReport = { hasVideo: false, skipResponsive };
   const result=markdownImageRanges(source,{definitions,excludedRanges:[...notes.values(),...scanMarkdownFormulas(source)],mediaReport});
   for(const note of notes.values()) {
     const projection=footnoteProjection(source,note),range={from:note.bodyFrom,to:note.to,projection};
@@ -166,7 +167,7 @@ export function documentMediaRanges(source) {
       result.push({...item,from:fieldPosition(range,item.from),to:fieldPosition(range,item.to),continuationPrefix:projection.prefix});
     }
   }
-  return { images: result.sort((a,b)=>a.from-b.from), hasVideo: mediaReport.hasVideo };
+  return { images: result.sort((a,b)=>a.from-b.from), hasVideo: mediaReport.hasVideo, skippedResponsive: Boolean(mediaReport.skippedResponsive) };
 }
 
 export function documentImageRanges(source) { return documentMediaRanges(source).images; }

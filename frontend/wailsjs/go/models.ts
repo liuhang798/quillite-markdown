@@ -683,6 +683,122 @@ export namespace desktop {
 	        this.external = source["external"];
 	    }
 	}
+	export class OfflinePictureEdit {
+	    start: number;
+	    end: number;
+	    index: number;
+	    before: string;
+	    after: string;
+
+	    static createFrom(source: any = {}) {
+	        return new OfflinePictureEdit(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.start = source["start"];
+	        this.end = source["end"];
+	        this.index = source["index"];
+	        this.before = source["before"];
+	        this.after = source["after"];
+	    }
+	}
+	export class TextPackImage {
+	    source: string;
+	    target: string;
+
+	    static createFrom(source: any = {}) {
+	        return new TextPackImage(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.target = source["target"];
+	    }
+	}
+	export class OfflinePictureRequest {
+	    id: string;
+	    source: string;
+	    session: string;
+	    revision: string;
+	    content: string;
+	    links: string[];
+	    edits: OfflinePictureEdit[];
+	    local: TextPackImage[];
+	    required: string[];
+
+	    static createFrom(source: any = {}) {
+	        return new OfflinePictureRequest(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.source = source["source"];
+	        this.session = source["session"];
+	        this.revision = source["revision"];
+	        this.content = source["content"];
+	        this.links = source["links"];
+	        this.edits = this.convertValues(source["edits"], OfflinePictureEdit);
+	        this.local = this.convertValues(source["local"], TextPackImage);
+	        this.required = source["required"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OfflinePictureResult {
+	    path: string;
+	    saved: number;
+	    failed: number;
+	    warnings: TextPackWarning[];
+
+	    static createFrom(source: any = {}) {
+	        return new OfflinePictureResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.saved = source["saved"];
+	        this.failed = source["failed"];
+	        this.warnings = this.convertValues(source["warnings"], TextPackWarning);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class PandocExportInput {
 	    sourcePath: string;
 	    title: string;
@@ -1049,20 +1165,7 @@ export namespace desktop {
 		    return a;
 		}
 	}
-	export class TextPackImage {
-	    source: string;
-	    target: string;
 
-	    static createFrom(source: any = {}) {
-	        return new TextPackImage(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.source = source["source"];
-	        this.target = source["target"];
-	    }
-	}
 
 	export class UpdateReleaseNotes {
 	    version: string;

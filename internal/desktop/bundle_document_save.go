@@ -66,7 +66,6 @@ func (a *App) SaveBundleDocument(source, content, revision, sessionID string) (*
 	}
 	// Describe exactly this submitted generation, not a reread of a pathname
 	// another editor may already have replaced. Its later change will conflict.
-	session.manifest.CurrentRevision = nextRevision
 	for name, data := range assets {
 		session.manifest.CommittedAssets[name] = documentRevision(data)
 	}
@@ -74,6 +73,10 @@ func (a *App) SaveBundleDocument(source, content, revision, sessionID string) (*
 }
 
 func (a *App) finishBundleSave(session *bundleSession, content, nextRevision string) *Document {
+	if nextRevision != session.manifest.CurrentRevision {
+		session.manifest.LastSaveFrom = session.manifest.CurrentRevision
+		session.manifest.LastSaveText = documentRevision([]byte(content))
+	}
 	session.manifest.CurrentRevision = nextRevision
 	doc := bundleDocumentReceipt(session, content, nextRevision)
 	if err := a.persistBundleManifest(session); err != nil {

@@ -10,7 +10,7 @@ const server = await createServer({root: fileURLToPath(new URL('..', import.meta
   server: {host:'127.0.0.1', port:Number(process.env.AUDIT_PORT) || 41748, watch:null, hmr:false}, logLevel:'error',
   plugins:[{name:'save-outline-audit-only', enforce:'pre', transform(code,id) {
     if (!id.replaceAll('\\','/').endsWith('/src/renderer.js')) return;
-    return code + '\nwindow.saveOutlineAudit={state,headings:currentEditorHeadings,renderToc,allow:loadImportedNetworkImages,'
+    return code + '\nwindow.saveOutlineAudit={state,headings:currentEditorHeadings,renderToc,allow:()=>loadImportedNetworkImages({allResources:true}),'
       + 'replace:text=>codeEditor.dispatch({changes:{from:0,to:codeEditor.state.doc.length,insert:text},selection:{anchor:0}})};';
   }}]});
 let browser;

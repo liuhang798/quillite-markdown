@@ -26,6 +26,10 @@ export function CancelAIRewrite() {
   return window['go']['main']['App']['CancelAIRewrite']();
 }
 
+export function CancelOfflinePictures(arg1) {
+  return window['go']['main']['App']['CancelOfflinePictures'](arg1);
+}
+
 export function CancelPicGoCLILogin(arg1) {
   return window['go']['main']['App']['CancelPicGoCLILogin'](arg1);
 }
@@ -104,6 +108,10 @@ export function ExportHTML(arg1, arg2, arg3, arg4, arg5) {
 
 export function ExportMarkdownWithAssets(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['ExportMarkdownWithAssets'](arg1, arg2, arg3, arg4);
+}
+
+export function ExportOfflineTextPack(arg1) {
+  return window['go']['main']['App']['ExportOfflineTextPack'](arg1);
 }
 
 export function ExportPDF(arg1, arg2, arg3, arg4, arg5) {
@@ -372,6 +380,10 @@ export function SaveFile(arg1, arg2) {
 
 export function SaveFileWithRevision(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveFileWithRevision'](arg1, arg2, arg3);
+}
+
+export function SaveOfflinePicture(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SaveOfflinePicture'](arg1, arg2, arg3, arg4);
 }
 
 export function SavePastedImage(arg1, arg2) {

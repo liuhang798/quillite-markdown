@@ -12,7 +12,7 @@ const server = await createServer({
   server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }, logLevel: 'error',
   plugins: [{ name: 'bundle-image-test-only', enforce: 'pre', transform(code, id) {
     if (!id.replaceAll('\\', '/').endsWith('/src/renderer.js')) return;
-    return code + '\nwindow.bundleImageUI = {state, open:displayDocument, text:editorContent, tools:documentTools, html:renderedHTMLForExport};';
+    return code + '\nwindow.bundleImageUI = {state, open:displayDocument, text:editorContent, tools:documentTools, html:renderedHTMLForExport, openExportCenter};';
   } }]
 });
 let browser;
@@ -53,7 +53,7 @@ try {
     const first=await page.evaluate(()=>{window.galleryFirst=document.querySelector('#markdownContent img[alt=Fig]');return [...galleryCalls]});
     assert.ok(first.length>0&&first.length<12,'only the first screen and its margin should read local images: '+JSON.stringify(first));
     assert.deepEqual(seen,[],'no remote request before consent');
-    page.once('dialog',d=>d.accept());await page.locator('#markdownContent .bundle-image-consent button').first().click();
+    await page.locator('#markdownContent .bundle-image-consent button').first().click();
     await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=Remote]')?.naturalWidth>0);
     await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=Fig]')?.naturalWidth===32);
     const after=await page.evaluate(()=>({calls:[...galleryCalls],same:galleryFirst===document.querySelector('#markdownContent img[alt=Fig]')}));
@@ -97,7 +97,7 @@ try {
     },complex);
     await page.waitForFunction(()=>scopedCalls.includes('assets/normal.png') && scopedCalls.includes('assets/logo.png'));
     assert.equal(allowed.length, allowedBefore, 'no remote access while native local reads are pending');
-    page.once('dialog', d=>d.accept()); await page.locator('#markdownContent .bundle-image-consent button').first().click();
+    await page.locator('#markdownContent .bundle-image-consent button').first().click();
     await page.evaluate(()=>finishNativeRead());
     const loaded=()=>page.waitForFunction(()=>document.querySelector('#markdownContent img[alt="hi-dpi"]')?.naturalWidth===21);
     await loaded();
@@ -125,7 +125,7 @@ try {
   await page.waitForFunction(()=>Boolean(window.releaseOldScope));
   await page.evaluate(()=>openScoped('new','<img alt="scoped" srcset="assets/shared.png 2x">'));
   assert.equal(await page.locator('#markdownContent img[alt=scoped]').getAttribute('src'),null);
-  page.once('dialog',d=>d.accept());await page.locator('#markdownContent .bundle-image-consent button').first().click();
+  await page.locator('#markdownContent .bundle-image-consent button').first().click();
   await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=scoped]')?.naturalWidth===39);
   await page.evaluate(async()=>{releaseOldScope();await new Promise(requestAnimationFrame);});
   assert.equal(await page.locator('#markdownContent img[alt=scoped]').evaluate(i=>i.naturalWidth),39);
@@ -220,9 +220,10 @@ try {
   await page.locator('#markdownEditor .cm-content').press('Control+Home');
   if(await page.locator('#restoreLivePreviewButton').isVisible())await page.locator('#restoreLivePreviewButton').click();
   const control=page.locator('#editorPreviewContent .bundle-image-consent button').first();
-  await control.waitFor();page.once('dialog',d=>d.dismiss());await control.click();
-  assert.equal(requests,0,'opening and declining consent must make zero image requests');
-  page.once('dialog',d=>d.accept());await control.click();
+  await control.waitFor();
+  assert.equal(requests,0,'opening the package must make zero image requests');
+  const unexpectedDialog = dialog => { void dialog.dismiss(); throw Error('image permission needs only one click'); };
+  page.on('dialog',unexpectedDialog);await control.click();page.off('dialog',unexpectedDialog);
   assert.equal(await page.locator('#markdownContent img').count(),0,'consent in split must not mount another hidden reader');
   for(const owner of ['#editorPreviewContent','#markdownEditor','#markdownContent']) {
     if(owner==='#markdownContent')await page.locator('#editButton').click();
@@ -235,6 +236,74 @@ try {
   await openSample();
   assert.equal(await page.locator('#markdownContent img[alt=example]').getAttribute('src'),null);
   console.log('PASS '+engine+': Chinese HTTPS image stays offline until consent, then decodes in reader, split and already-open live editor');
+  await page.getByRole('button',{name:'Always allow for this document',exact:true}).click();
+  await openSample();
+  await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=example]')?.naturalWidth>0);
+  assert.equal(await page.evaluate(()=>bundleImageUI.state.blockImportedRemoteImages),true,'image-only consent must keep non-image network resources blocked');
+  await page.evaluate(()=>bundleImageUI.open({...bundleImageUI.state.currentFile,path:'/elsewhere/online.textpack'}));
+  assert.equal(await page.locator('#markdownContent img[alt=example]').getAttribute('src'),null,'another file with the same name is untrusted');
+  await page.getByRole('button',{name:'Manage picture permissions…'}).click();
+  await page.locator('#packagePictureGlobal').check();
+  await page.locator('#aboutDone').click();
+  await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=example]')?.naturalWidth>0);
+  await page.evaluate(()=>bundleImageUI.open({...bundleImageUI.state.currentFile,path:'/third/sample.textpack',
+    content:bundleImageUI.state.currentFile.content+'\n\n<span style="background-image:url(https://style.invalid/do-not-load.png)">Styled</span>'}));
+  await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt=example]')?.naturalWidth>0);
+  assert.ok(!remote.some(url=>String(url).includes('style.invalid')),'global picture permission does not enable network CSS');
+  await page.evaluate(()=>document.querySelector('#packagePictureGlobal').click());
+  await page.waitForFunction(()=>!document.querySelector('#markdownContent img[alt=example]')?.hasAttribute('src'));
+  await openSample();
+  await page.evaluate(()=>{
+    Object.assign(quilliteMarkdown,{
+      saveOfflinePicture:async(...args)=>{window.singleArgs=args;return 'assets/saved.png';},
+      onOfflinePictures:()=>()=>{},
+      exportOfflineTextPack:async req=>{window.exportRequest=req;return {path:'/elsewhere/offline.textpack',saved:0,failed:1,warnings:[{code:'REMOTE_IMAGE',reference:'#1'}]};}
+    });
+  });
+  await page.locator('#markdownContent img[alt=example]').click({button:'right'});
+  await page.locator('#startOfflinePictures').click();
+  await page.waitForFunction(()=>bundleImageUI.text().includes('assets/saved.png'));
+  assert.equal(await page.evaluate(()=>singleArgs[3]),sample);
+  await page.locator('#markdownEditor .cm-content').first().press('Control+z');
+  assert.ok((await page.evaluate(()=>bundleImageUI.text())).includes(sample),'an ordinary editor undo restores the link');
+  const unchanged=await page.evaluate(()=>bundleImageUI.text());
+  await page.evaluate(()=>bundleImageUI.openExportCenter());
+  await page.locator('[data-export-format="textpack"]').click();
+  const parent=page.locator('#exportCenterDialog'), child=page.locator('#offlinePicturesDialog');
+  await page.locator('#exportOfflinePictures').click();
+  await page.keyboard.press('Escape');
+  await child.waitFor({state:'hidden'});
+  assert.ok(await parent.isVisible(),'Esc on confirmation must not also dismiss the export center');
+  await page.evaluate(()=>{
+    window.realExport=quilliteMarkdown.exportOfflineTextPack; window.cancelCalls=0;
+    quilliteMarkdown.exportOfflineTextPack=()=>new Promise(resolve=>{window.completeCancelledExport=()=>resolve(null);});
+    quilliteMarkdown.cancelOfflinePictures=async()=>{window.cancelCalls++;};
+  });
+  await page.locator('#exportOfflinePictures').click();
+  await page.locator('#startOfflinePictures').click();
+  await page.waitForFunction(()=>typeof window.completeCancelledExport==='function');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>window.cancelCalls===1);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>window.cancelCalls),1);
+  assert.ok(await child.isVisible() && await parent.isVisible());
+  await page.evaluate(()=>{completeCancelledExport();quilliteMarkdown.exportOfflineTextPack=window.realExport;});
+  await child.waitFor({state:'hidden'});
+  assert.ok(await parent.isVisible());
+  await page.locator('#exportOfflinePictures').click();
+  const beforeSaveRevision=await page.evaluate(()=>{
+    const doc=bundleImageUI.state.currentFile;
+    bundleImageUI.state.currentFile={...doc,revision:'b'.repeat(64)};
+    return doc.revision;
+  });
+  await page.locator('#startOfflinePictures').click();
+  await page.locator('#textBundleResultDialog:not(.hidden)').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.exportRequest.links),[sample]);
+  assert.equal(await page.evaluate(()=>window.exportRequest.revision),beforeSaveRevision,'backend must receive the confirmed revision, not blindly use the latest');
+  assert.equal(await page.evaluate(()=>bundleImageUI.text()),unchanged);
+  assert.match(await page.locator('#textBundleResultTitle').innerText(),/0 downloaded, 1 still linked/);
+  await page.locator('#closeTextBundleResult').click();
+  console.log('PASS '+engine+': remembered document only, undo single-image replacement, partial offline export leaves source unchanged');
   await page.evaluate(()=>{
     window.batchCalls=[];window.checkedPaths=[];window.failAt=0;
     Object.assign(quilliteMarkdown,{

@@ -8,6 +8,10 @@ These are focused regression entry points, not a claim of exhaustive coverage of
 
 Issue #23：`go test ./internal/desktop -run TestIndexedTextPackRoundTrip -count=1 -v` 验证首次打开、加图保存、重开与恢复，核对附件、正文及第三方元数据。设置环境变量 `QUILLITE_LARGE_BUNDLE_TEST=1` 切换至约 170 MiB 的 226 图样例，检查各阶段累计分配（测试临时目录需约 1 GiB 空间）。前端运行 `node tests/browser-bundle-images.mjs`，分别设置 `BUNDLE_BROWSER=chromium` 和 `webkit`，检查 DPR=2 下的包内主图、读取中授权、跨屏重复图片和导出。
 
+同一条反馈的图片授权与离线保存回归：在上述两种浏览器中检查单击加载、重新打开已授权文档、同名文档隔离、「管理图片权限」的全局选项和撤销单张替换。运行 `go test ./internal/desktop -run TestOffline -count=1 -v`，使用模拟图片服务核对单张暂存后保存、三种来源的部分成功另存、重复引用、原包元数据、拒绝覆盖及中途取消。失败图片不能破坏正文，也不能把输出报告为完全离线。
+
+上述 Go 回归也覆盖 HTTP 200 但图片截断、GIF/WebP 后续帧、解码限额，以及 TextPack/TextBundle 选择目标前或下载中的同正文保存。修改正文或外部只修改包内附件时，仍须报告冲突且不生成目标。浏览器回归通过实际按键检查：确认时 Esc 只返回导出面板，下载中连按 Esc 只请求一次取消。
+
 Go 1.25、Node.js 22、Wails 2.13。从仓库根目录运行 / Run from the repository root:
 
 ```bash

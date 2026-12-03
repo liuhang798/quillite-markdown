@@ -889,6 +889,11 @@
           <svg class="about-arrow" viewBox="0 0 24 24"><path d="M9 18 15 12 9 6"/></svg>
         </a>
       </div>
+      <label class="usage-analytics-setting" for="packagePictureGlobal">
+        <input id="packagePictureGlobal" type="checkbox">
+        <span><strong data-i18n="pictureGlobal">自动加载所有文档包的网络图片</strong><small data-i18n="pictureGlobalHint">仅限图片，打开文档时可能连接图片来源网站。不下载到文档包。</small></span>
+      </label>
+      <button id="clearPackagePicturePermissions" class="text-button" type="button" data-i18n="pictureClear">清除记住的文档授权</button>
       <label class="usage-analytics-setting" for="usageAnalyticsToggle">
         <input id="usageAnalyticsToggle" type="checkbox" checked>
         <span><strong data-i18n="usageAnalytics">参与产品改进计划</strong><small data-i18n="usageAnalyticsDescription">此开关仅控制异常回传。勾选后，软件发生异常时会静默提交已清理的错误日志。无论是否勾选，每天最多提交一次匿名活跃记录；不会上传文档内容、文件名、文件路径或联系方式。</small></span>
@@ -1226,6 +1231,7 @@
           </div>
         </section>
 
+        <button id="exportOfflinePictures" type="button" class="large-button hidden" data-i18n="offlinePictureExport">另存为离线 TextPack…</button>
         <section id="exportImageOptions" class="export-center-section hidden">
           <div class="export-section-heading"><strong data-i18n="imageExportOptions">图片选项</strong><span data-i18n="imageResolution">清晰度：2×</span></div>
           <label class="export-inline-field">
@@ -1807,5 +1813,12 @@
     <span class="toast-progress" aria-hidden="true"><i id="toastProgressBar"></i></span>
   </div>
   <script type="module" src="/src/main.js"></script>
+  <dialog id="offlinePicturesDialog" class="offline-picture-dialog" aria-labelledby="offlinePicturesTitle" aria-describedby="offlinePicturesDetails">
+    <h2 id="offlinePicturesTitle"></h2>
+    <p id="offlinePicturesDetails"></p>
+    <p id="offlinePicturesProgress" role="status"></p>
+    <footer><button type="button" id="cancelOfflinePictures" class="text-button" data-i18n="cancel">取消</button>
+      <button type="button" id="startOfflinePictures" class="large-button primary"></button></footer>
+  </dialog>
 </body>
 </html>

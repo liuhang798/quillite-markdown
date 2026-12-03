@@ -10,10 +10,10 @@ const warning = (code, reference) => ({ code, reference: safeLabel(reference) })
 const isRemote = ref => /^(?:https?:|\/\/)/i.test(ref.trim());
 const isEmbedded = ref => /^data:image\/[a-z0-9.+-]+(?:;[^,]*)?,/i.test(ref);
 
-function inspect(source) {
+function inspect(source, options) {
   if (typeof source !== 'string' || source.length > MAX_PORTABLE_BYTES || encoder.encode(source).length > MAX_PORTABLE_BYTES) throw new Error('TEXTPACK_LIMIT');
-  let ranges, hasVideo;
-  try { ({ images: ranges, hasVideo } = documentMediaRanges(source)); }
+  let ranges, hasVideo, skippedResponsive;
+  try { ({ images: ranges, hasVideo, skippedResponsive } = documentMediaRanges(source, options)); }
   catch (error) {
     if (String(error.message).includes('PORTABLE_UNSUPPORTED_IMAGE')) throw new Error('TEXTPACK_UNSUPPORTED_IMAGE');
     throw error;
@@ -22,7 +22,7 @@ function inspect(source) {
   // These are not collected as images. Be conservative, even in an example
   // code block: never turn an incomplete resource scan into an offline promise.
   const external = /<(?:style|link|iframe|object|embed|audio|svg)\b|\bstyle\s*=|\burl\s*\(/i.test(source);
-  return { ranges, external, hasVideo };
+  return { ranges, external, hasVideo, skippedResponsive };
 }
 
 function uncollectedWarnings(external, hasVideo) {
@@ -63,9 +63,17 @@ function exportReferenceAllowed(ref) {
   return /^[a-z]:[\\/]/i.test(ref) || !/^[a-z][a-z0-9+.-]*:/i.test(ref);
 }
 
-export function prepareTextPackExport(source, {assetDirectory = 'assets'} = {}) {
+export function scanOfflinePackageImages(source) {
+  const {ranges, external, hasVideo, skippedResponsive} = inspect(source, {skipResponsive:true});
+  const warnings = uncollectedWarnings(external, hasVideo);
+  if (skippedResponsive) warnings.push(warning('UNSUPPORTED_IMAGE', 'srcset / source'));
+  return {ranges,warnings};
+}
+
+export function prepareTextPackExport(source, {assetDirectory = 'assets', skipResponsive = false} = {}) {
   if (!/^assets(?:\/[A-Za-z0-9_-]+)*$/.test(assetDirectory)) throw new Error('TEXTPACK_INVALID');
-  const { ranges, external, hasVideo } = inspect(source), warnings = uncollectedWarnings(external, hasVideo), images = [], cache = new Map();
+  const { ranges, external, hasVideo, skippedResponsive } = inspect(source, {skipResponsive}), warnings = uncollectedWarnings(external, hasVideo), images = [], cache = new Map();
+  if (skippedResponsive) warnings.push(warning('UNSUPPORTED_IMAGE', 'srcset / source'));
   let remoteCount = 0, unsupportedCount = warnings.length;
   const content = replaceImages(source, ranges, ref => {
     if (cache.has(ref)) return cache.get(ref);

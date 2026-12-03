@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { prepareTextPackExport } from '../src/textpack.js';
+import { remembersPictures } from '../src/package-pictures.js';
 
 const source = readFileSync(new URL('../src/renderer.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -55,7 +56,7 @@ function harness() {
     }
   };
   const c = vm.createContext({
-    state, $, window: { quilliteMarkdown: api, confirm: () => true },
+    state, $, remembersPictures, localStorage: { getItem: () => null }, window: { quilliteMarkdown: api, confirm: () => true },
     document: { body: { classList: $('#body').classList }, querySelector: () => null },
     els: { editorFileName: {}, editorSaveState: {} }, codeEditor: null,
     editorContent: () => state.currentFile.content, focusCodeEditor() {},

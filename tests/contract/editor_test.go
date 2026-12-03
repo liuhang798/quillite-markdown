@@ -302,7 +302,7 @@ func TestPortableImagesIncludeProjectedFootnotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, guard := range []string{
-		"function documentMediaRanges(source)",
+		"function documentMediaRanges(source, { skipResponsive = false } = {})",
 		"footnoteProjection(source,note)",
 		"from:fieldPosition(range,item.from)",
 		"const { images: ranges, hasVideo } = documentMediaRanges(source)",
@@ -437,7 +437,7 @@ func TestEditorSplitResizeDoesNotReplaceDocumentState(t *testing.T) {
 	}
 	source := string(data)
 	start := strings.Index(source, "function editorSplitBounds(")
-	end := strings.Index(source, "function openAbout()")
+	end := strings.Index(source, "function openAbout(")
 	if start < 0 || end <= start {
 		t.Fatal("split sizing functions missing")
 	}

@@ -106,6 +106,10 @@ func (a *App) saveIndexedTextPack(s *bundleSession, source, content, revision st
 }
 
 func (idx *textPackIndex) writeEdited(dst io.Writer, content, work string, assets map[string]bundleAssetDigest) error {
+	return idx.writeEditedWithDownloads(dst, content, work, assets, "", nil)
+}
+
+func (idx *textPackIndex) writeEditedWithDownloads(dst io.Writer, content, work string, assets map[string]bundleAssetDigest, stage string, downloads map[string]string) error {
 	buf := make([]byte, 64*1024)
 	if content == idx.snapshot.Content && len(assets) == 0 {
 		sum, e := copyHashed(dst, io.NewSectionReader(idx.file, 0, idx.size), idx.size, buf)
@@ -179,6 +183,14 @@ func (idx *textPackIndex) writeEdited(dst io.Writer, content, work string, asset
 		return err
 	}
 	defer root.Close()
+	var staged *os.Root
+	if len(downloads) > 0 {
+		staged, err = textPackOpenRoot(stage)
+		if err != nil {
+			return err
+		}
+		defer staged.Close()
+	}
 	for _, name := range names {
 		h := zip.FileHeader{Name: name, Method: zip.Store}
 		h.SetMode(0600)
@@ -187,10 +199,14 @@ func (idx *textPackIndex) writeEdited(dst io.Writer, content, work string, asset
 			return err
 		}
 		local := filepath.FromSlash(name)
-		if err := textPackNoLinks(filepath.Join(work, local)); err != nil {
+		base, handle := work, root
+		if tmp, ok := downloads[name]; ok {
+			base, handle, local = stage, staged, tmp
+		}
+		if err := textPackNoLinks(filepath.Join(base, local)); err != nil {
 			return err
 		}
-		err = withTextPackRootFile(root, local, maxImportedImageSize, func(f *os.File, size int64) error {
+		err = withTextPackRootFile(handle, local, maxImportedImageSize, func(f *os.File, size int64) error {
 			asset := assets[name]
 			if size != asset.size {
 				return textPackError("BUNDLE_ASSET_CONFLICT")

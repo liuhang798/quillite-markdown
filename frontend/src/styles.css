@@ -2565,3 +2565,7 @@ body[data-editor-layout="editor-only"] .editor-outline-mode .editor-header { pad
 .qm-cell-image-actions button { white-space:nowrap; padding:3px 6px; border:1px solid var(--line); border-radius:5px; background:var(--paper-strong); color:var(--text); font-family:inherit; font-size:11px; font-weight:600; line-height:1.5; cursor:pointer; }
 #picGoCLIUploadStatus.is-success { padding: 14px 16px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); color: var(--text); font-size: 13px; line-height: 1.7; white-space: pre-line; }
 .picgo-cli-enable-dialog > .picgo-ready-icon { margin-bottom: 16px; }
+.offline-picture-dialog { width:min(420px,90vw); padding:22px; border:1px solid var(--line); border-radius:14px; background:var(--paper-strong); color:var(--text); box-shadow:var(--shadow); }
+.offline-picture-dialog::backdrop { background:rgb(20 29 25 / .42); }
+.offline-picture-dialog p { line-height:1.6; }
+.offline-picture-dialog footer { display:flex; justify-content:flex-end; gap:8px; }
