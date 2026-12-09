@@ -13,7 +13,9 @@ export function renderPreparedFootnotes(prepared, markdown, label, parseBody = n
   const parse=text=>{
     const lexer=new markdown.Lexer({...markdown.defaults});
     Object.assign(lexer.tokens.links,links);
-    return markdown.parser(lexer.lex(text));
+    const tokens = lexer.lex(text);
+    // This reference-aware path bypasses markdown.parse(), including its token hooks.
+    return markdown.parser(markdown.defaults.hooks?.processAllTokens(tokens) ?? tokens);
   };
   return (parseBody ? parseBody(prepared.markdown, links) : parse(prepared.markdown))+renderFootnoteSection(prepared.notes,parse,label);
 }

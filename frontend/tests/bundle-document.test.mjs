@@ -99,6 +99,93 @@ test('manual and automatic package saves use the original path, exact revision a
   }
 });
 
+// Run the actual status and button renderers with independently delayed recovery
+// and disk writes. No native filesystem, timers or race-dependent sleeps.
+function saveFeedbackHarness() {
+  const h = harness(), {c, $, api} = h;
+  for (const id of ['editorSaveState','documentView','editButton','saveButton']) c.els[id] = $('#'+id);
+  c.els.editorPackageSaving = $('#editorPackageSaving'); c.els.editorSaveAsButton = $('#saveAsButton');
+  c.els.readerPackageSaving = $('#readerPackageSaving');
+  c.els.readerSaveAsButtons = [$('#documentSaveAsButton'), $('#menuSaveAs')];
+  api.setDirty = async () => {}; c.updateWindowTitle = () => {};
+  vm.runInContext(section('let lastDirtyBridgeUpdate;', 'function cancelScheduledEditorPreview('), c);
+  vm.runInContext(section('function syncDocumentAccessControls(', 'async function readDocumentForOpen('), c);
+  c.setDirty(true); c.syncDocumentAccessControls();
+  return h;
+}
+
+test('slow package save signals immediately and writes only once; newer edits are never reported as saved', async () => {
+  for (const auto of [false, true]) for (const edit of [false, true]) {
+    const { c, state, calls, api, $ } = saveFeedbackHarness();
+    const recovery=deferred(), write=deferred(), started=deferred(), original=api.saveBundleDocument;
+    c.flushBundleRecoverySnapshot = () => recovery.promise;
+    api.saveBundleDocument = async (...args) => { started.resolve(); await write.promise; return original(...args); };
+    const saving = c.saveDocument(false, {auto});
+    assert.equal($('#editorPackageSaving').hidden, false);
+    assert.equal(c.els.editorSaveState.hidden, true);
+    assert.equal(c.els.saveButton.disabled, true);
+    assert.equal($('#saveAsButton').disabled, true);
+    recovery.resolve(true); await started.promise;
+    await Promise.all([c.saveDocument(), c.saveDocument(true), c.saveDocument(false,{auto:true})]);
+    if(edit){state.currentFile.content += ' later'; c.setDirty(true);}
+    assert.equal($('#editorPackageSaving').hidden, false);
+    write.resolve(); await saving;
+    assert.equal(calls.filter(x=>x[0]==='write-package').length, 1);
+    assert.equal(calls.filter(x=>x[0]==='copy-package').length, 0);
+    assert.equal(c.els.saveButton.disabled, false);
+    assert.equal($('#saveAsButton').disabled, false);
+    assert.equal($('#editorPackageSaving').hidden, true);
+    assert.equal(c.els.editorSaveState.hidden, false);
+    assert.equal(c.els.editorSaveState.textContent, edit ? 'bundleUnsavedEdits' : auto ? 'autoSaved' : 'saved');
+    assert.equal(state.dirty, edit);
+    assert.equal(state.currentFile.content, edit ? 'local later' : 'local');
+    if(edit)assert.ok(!calls.some(x=>x[0]==='toast' && x[1]==='saveDone'));
+  }
+});
+
+test('failed, superseded, and pre-write aborted package saves reveal the correct status', async () => {
+  for(const end of ['error','switched','changed-before-write']){
+    const { c,state,api,$,calls }=saveFeedbackHarness(), gate=deferred(),started=deferred(),original=api.saveBundleDocument;
+    if(end==='changed-before-write')c.flushBundleRecoverySnapshot=()=>{started.resolve();return gate.promise;};
+    else api.saveBundleDocument=async(...args)=>{started.resolve();await gate.promise;return original(...args);};
+    const saving=c.saveDocument(); await started.promise;
+    if(end==='switched'){
+      state.documentSession++; state.currentFile=document({content:'other',readOnly:true});
+      c.setDirty(false); c.syncDocumentAccessControls();
+      assert.equal($('#editorPackageSaving').textContent,'bundleSavingPrevious');
+      assert.equal(c.els.editorSaveState.hidden,false);
+      assert.ok(c.els.readerSaveAsButtons.every(b=>b.disabled && b.title==='bundleSavingPreviousHint'));
+    } else if(end==='changed-before-write'){state.currentFile.content='newer'; c.setDirty(true);}
+    if(end==='error')gate.reject(Error('TEXTBUNDLE_SAVE_FAILED')); else gate.resolve(true);
+    await saving;
+    const expected=end==='error'?'bundleSaveFailedState':end==='switched'?'saved':'bundleSaveInterrupted';
+    assert.equal(c.els.editorSaveState.textContent,expected);
+    assert.equal(c.els.editorSaveState.hidden,false);
+    assert.equal($('#editorPackageSaving').hidden,true);
+    assert.equal(c.els.saveButton.disabled,end==='switched');
+    assert.equal(state.dirty,end!=='switched');
+    if(end==='changed-before-write'){
+      assert.ok(!calls.some(x=>x[0]==='write-package'));
+      assert.ok(calls.some(x=>x[0]==='toast' && x[1]==='bundleSaveInterruptedHint'));
+    }
+  }
+});
+
+test('a pre-write edit aborts autosave quietly and undo back to disk does not ask for a retry', async () => {
+  for (const auto of [false,true]) for (const revert of [false,true]) {
+    const {c,state,calls}=saveFeedbackHarness(),gate=deferred();
+    c.flushBundleRecoverySnapshot=()=>gate.promise;
+    const saving=c.saveDocument(false,{auto});
+    state.currentFile.content=revert?state.savedContent:'new edit'; c.setDirty(!revert);
+    gate.resolve(false); await saving;
+    assert.ok(!calls.some(x=>x[0]==='write-package'));
+    assert.equal(calls.filter(x=>x[0]==='toast').length,!auto&&!revert?1:0);
+    assert.equal(c.els.editorSaveState.textContent,revert?'saved':auto?'unsaved':'bundleSaveInterrupted');
+    assert.ok(c.els.readerPackageSaving.hidden);
+    assert.ok(c.els.readerSaveAsButtons.every(b=>!b.disabled && !b.title));
+  }
+});
+
 test('format bridge preserves opaque package contents and validates conversion receipts', async () => {
   const calls = [];
   const c = vm.createContext({desktopRuntime: true, prepareTextPackExport, crypto: {randomUUID: () => 'test-id'},

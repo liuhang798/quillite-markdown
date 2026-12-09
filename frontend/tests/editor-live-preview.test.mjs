@@ -12,6 +12,27 @@ import { TEXT_COLOR_BY_ID, textColorValue } from '../src/text-colors.js';
 import { formatSelectionEdits, inlineFormatEdit, textColorEdit } from '../src/inline-format-toggle.js';
 import { findMarkdownLinkAt } from '../src/link-editing.js';
 
+test('one pair of HTML marks spans soft lines without taking ownership of the next block',()=>{
+  const body='第一行\n第二行\n第三行\n第四行';
+  const source='<mark>'+body+'</mark>\n\n| A | B |\n| --- | --- |\n| x | y |';
+  const plan=buildLivePlan(source), end=source.indexOf('</mark>')+7;
+  assert.deepEqual(plan.marks.filter(m=>m.className==='cm-live-mark'),[{from:0,to:end,className:'cm-live-mark'}]);
+  assert.ok(plan.hides.some(h=>h.from===0&&h.to===6));
+  assert.ok(plan.hides.some(h=>h.from===end-7&&h.to===end));
+  assert.ok(plan.widgets.some(w=>w.kind==='table'&&w.from>end));
+});
+
+test('only Markdown HTML tag tokens in the same prose block pair as highlights',()=>{
+  const marks=doc=>buildLivePlan(doc).marks.filter(m=>m.className==='cm-live-mark').map(m=>doc.slice(m.from,m.to));
+  for(const source of ['<mark>open\n\nother</mark>', '- <mark>first\n- second</mark>',
+    'inline `<mark>`\nnot marked</mark>', '\\<mark>literal\ntext</mark>', '```html\n<mark>1\n2</mark>\n```',
+    '[link](<mark>)\nother</mark>'])assert.deepEqual(marks(source),[],source);
+  const quoted='> <MARK>first\n> second</MARK> and <mark>end</mark>';
+  assert.deepEqual(marks(quoted),['<MARK>first\n> second</MARK>','<mark>end</mark>']);
+  const literalClose='<mark>first `</mark>`\nstill marked</mark>';
+  assert.deepEqual(marks(literalClose),[literalClose]);
+});
+
 test('footnote widget equality invalidates captured actions when identity context changes',()=>{
  const scope=new Compartment(),first={editFootnote(){}},second={editFootnote(){}};
  let state=EditorState.create({doc:'Ref[^n]\n\n[^n]: Note',extensions:[livePreviewField,scope.of(livePreviewContext.of(first))]});

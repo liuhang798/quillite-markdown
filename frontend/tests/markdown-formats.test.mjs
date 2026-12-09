@@ -89,16 +89,19 @@ test('toolbar hides overflow and dynamically mirrors collapsed commands into Mor
   assert.match(renderer, /rebuildOverflowFormatOptions\(collapsed\)/);
   assert.match(html, /class="extended-format-button popular-format-button"[^>]*data-format="formula-builder"[^>]*data-overflow-priority="-1"/);
   assert.match(html, /class="extended-format-button popular-format-button"[^>]*data-format="diagram-builder"[^>]*data-overflow-priority="-2"/);
+  assert.match(html, /data-format="diagram-builder"[^\n]*<\/button>\s*<span[^>]*data-format-overflow="paragraph"[^>]*>[\s\S]*?id="paragraphAlignSelect"[\s\S]*?<\/select>\s*<\/span>\s*<button[^>]*data-format="hard-break"/);
   assert.match(renderer, /els\.moreFormatButton\.hidden = true;[\s\S]*if \(bar\.scrollWidth > bar\.clientWidth \+ 1\) \{\s*els\.moreFormatButton\.hidden = false/);
   assert.match(html, /data-format="image"[^\n]*<\/button>\s*<button[^>]*data-format="local-video"[^>]*data-format-overflow="local-video"[^>]*data-i18n-aria-label="insertVideo"[^>]*aria-haspopup="dialog"[^>]*>\s*<svg/);
   assert.doesNotMatch(html, /id="videoFormatGroup"|data-format-command="local-video"/);
-  assert.match(renderer, /element\.hidden = element\.dataset\.formatOverflow === 'local-video' && !canInsertLocalVideo\(\);\s*return !element\.hidden/);
+  assert.match(renderer, /element\.dataset\.formatOverflow === 'local-video' && !canInsertLocalVideo\(\)/);
+  assert.match(renderer, /element\.dataset\.formatOverflow === 'paragraph' &&\s*\(!state\.currentFile \|\| isPlainTextFile\(state\.currentFile\.path\) \|\| !!codeEditor\?\.state\.readOnly\)/);
 });
 
-test('double equals syntax renders a semantic highlight', () => {
+test('legacy and HTML highlights render as semantic marks with the same reading style', () => {
   marked.use({ extensions: [highlightExtension] });
   assert.match(marked.parse('Read ==this **carefully**==.'), /<mark class="markdown-highlight">this <strong>carefully<\/strong><\/mark>/);
-  assert.match(styles, /\.markdown-body mark\.markdown-highlight\s*\{/);
+  assert.match(marked.parse('<mark>first</mark>\n\n- <mark>second</mark>'), /<p><mark>first<\/mark><\/p>[\s\S]*<li><mark>second<\/mark><\/li>/);
+  assert.match(styles, /\.markdown-body :is\(mark\.markdown-highlight, mark:not\(\[class\]\)\)\s*\{/);
 });
 
 test('footnotes keep fenced code untouched and render linked notes', () => {

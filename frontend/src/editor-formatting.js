@@ -279,14 +279,14 @@ export function selectedLineFormat(state, kind, headingPrefix = '', { ensureQuot
 
 export const PAINTER_WRAPPERS = {
   bold: ['**', '**'], italic: ['*', '*'], strikethrough: ['~~', '~~'],
-  highlight: ['==', '=='], 'inline-code': ['`', '`'],
+  highlight: ['<mark>', '</mark>'], 'inline-code': ['`', '`'],
   underline: ['<u>', '</u>'], superscript: ['<sup>', '</sup>'],
   subscript: ['<sub>', '</sub>'], keyboard: ['<kbd>', '</kbd>'],
 };
 
 const styleNames = {
   'cm-live-strong': 'bold', 'cm-live-em': 'italic', 'cm-live-strike': 'strikethrough',
-  'cm-live-highlight': 'highlight', 'cm-live-inline-code': 'inline-code',
+  'cm-live-highlight': 'highlight', 'cm-live-mark': 'highlight', 'cm-live-inline-code': 'inline-code',
   'cm-live-u': 'underline', 'cm-live-sup': 'superscript', 'cm-live-sub': 'subscript',
   'cm-live-kbd': 'keyboard',
 };

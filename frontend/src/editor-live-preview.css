@@ -10,6 +10,11 @@
 @media (prefers-reduced-motion: reduce) { .editor-presentation-switch::before { transition: none; } }
 .cm-editor.cm-live-preview .cm-content { font-family: var(--body-font-family); }
 .cm-editor.cm-live-preview .cm-line { line-height: var(--body-line-height, 1.86); }
+.cm-editor.cm-live-preview:not(.cm-live-inner) > .cm-scroller > .cm-content > .cm-prose-first:not(.cm-paragraph-center, .cm-paragraph-right) { text-indent: var(--body-first-indent, 0em); }
+.cm-editor.cm-live-preview:not(.cm-live-inner) > .cm-scroller > .cm-content > .cm-prose-gap { line-height: var(--body-live-gap-height, var(--body-line-height, 1.86)); }
+.cm-editor.cm-live-preview .cm-paragraph-left { text-align:left; }
+.cm-editor.cm-live-preview .cm-paragraph-center { text-align:center; }
+.cm-editor.cm-live-preview .cm-paragraph-right { text-align:right; }
 #markdownEditor .cm-editor.cm-live-preview { font-size: calc(16px * var(--font-scale, 1)); letter-spacing: .02em; }
 /* Shared typography with the editing preview. Use padding, not vertical
    margins, in CodeMirror so its measured heights and mouse positions agree. */

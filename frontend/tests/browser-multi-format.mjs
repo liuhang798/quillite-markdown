@@ -49,7 +49,7 @@ try {
       if(await direct.count())await direct.first().click();
       else {await app.locator('#moreFormatButton').click();await app.locator(`#moreFormatMenu [data-format-command="${command}"]:visible`).click();}
     };
-    const pairs=[['bold','**','**'],['italic','*','*'],['bold-italic','***','***'],['strikethrough','~~','~~'],['highlight','==','=='],['inline-code','`','`'],['underline','<u>','</u>'],['superscript','<sup>','</sup>'],['subscript','<sub>','</sub>'],['keyboard-key','<kbd>','</kbd>']];
+    const pairs=[['bold','**','**'],['italic','*','*'],['bold-italic','***','***'],['strikethrough','~~','~~'],['highlight','<mark>','</mark>'],['inline-code','`','`'],['underline','<u>','</u>'],['superscript','<sup>','</sup>'],['subscript','<sub>','</sub>'],['keyboard-key','<kbd>','</kbd>']];
     for(const mode of ['live','source'])for(const [command,open,close]of pairs){
       await selectThree(mode);const before=await read(),expected=original.replaceAll('alpha',open+'alpha'+close);
       await format(command);assert.equal((await read()).doc,expected,mode+' '+command);assert.equal((await read()).ranges.length,3);
@@ -89,9 +89,9 @@ try {
       await selectThree(mode);await page.keyboard.press('ArrowRight');
       const cursors=await read();assert.equal(cursors.ranges.length,3);assert.ok(cursors.ranges.every(r=>r.anchor===r.head));
       await format('highlight');const highlighted=await read();
-      assert.equal(highlighted.doc,original.replaceAll('alpha','alpha==高亮=='));
+      assert.equal(highlighted.doc,original.replaceAll('alpha','alpha<mark>高亮</mark>'));
       assert.equal(highlighted.ranges.length,3);
-      await page.keyboard.type('new');assert.equal((await read()).doc,original.replaceAll('alpha','alpha==new=='));
+      await page.keyboard.type('new');assert.equal((await read()).doc,original.replaceAll('alpha','alpha<mark>new</mark>'));
       await page.keyboard.press('Control+z');assert.equal((await read()).doc,highlighted.doc);
       await page.keyboard.press('Control+z');assert.deepEqual(await read(),cursors);
       console.log(mode+': three empty cursors, placeholders, typing and undo passed');

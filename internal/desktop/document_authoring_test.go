@@ -151,6 +151,9 @@ func TestSavePickerPrefersDocumentDirectoryAndLastChosenForDraft(t *testing.T) {
 
 func TestEmbeddedImageModeDoesNotCreateAssets(t *testing.T) {
 	a := testApp(t)
+	if !strings.Contains(a.imagePickerOptions().Filters[0].Pattern, "*.svg") {
+		t.Fatal("local attachments should offer SVG")
+	}
 	dir := t.TempDir()
 	doc := filepath.Join(dir, "a.md")
 	image := filepath.Join(t.TempDir(), "sample.png")
@@ -159,6 +162,9 @@ func TestEmbeddedImageModeDoesNotCreateAssets(t *testing.T) {
 	_, err := a.SetImageUploadSettings(ImageUploadSettingsInput{Mode: "embedded"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if strings.Contains(a.imagePickerOptions().Filters[0].Pattern, "*.svg") {
+		t.Fatal("embedding picker should not offer SVG")
 	}
 	ref, err := a.ImportImage(doc, image)
 	if err != nil || !strings.HasPrefix(ref, "data:image/png;base64,") {
@@ -173,6 +179,19 @@ func TestEmbeddedImageModeDoesNotCreateAssets(t *testing.T) {
 	}
 	if _, err := a.SavePastedImage(doc, "data:image/webp;base64,"+base64.StdEncoding.EncodeToString(png)); err == nil {
 		t.Fatal("mismatched MIME accepted")
+	}
+	misnamed := filepath.Join(t.TempDir(), "photo.jpg")
+	if err := os.WriteFile(misnamed, png, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.ImportImage(doc, misnamed); err != nil || got != ref {
+		t.Fatalf("disk file should embed under its byte type: %v", err)
+	}
+	if err := os.WriteFile(misnamed, []byte("not an image"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ImportImage(doc, misnamed); err == nil {
+		t.Fatal("non-raster file accepted")
 	}
 }
 

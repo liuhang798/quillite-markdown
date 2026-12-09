@@ -141,7 +141,7 @@ func TestTextStyleIconFollowsAIAndRetainsNativeSelect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(menu), "menu.id='textStyleMenu'") || !strings.Contains(string(menu), "event.key==='Escape'") {
+	if !strings.Contains(string(menu), "menuId='textStyleMenu'") || !strings.Contains(string(menu), "menu.id=menuId") || !strings.Contains(string(menu), "event.key==='Escape'") {
 		t.Fatal("independent accessible text style menu missing")
 	}
 	data, err := os.ReadFile("../../frontend/index.html")
@@ -149,7 +149,7 @@ func TestTextStyleIconFollowsAIAndRetainsNativeSelect(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(data)
-	ai, style := strings.Index(html, `id="aiToolbarButton"`), strings.Index(html, `class="heading-style-control"`)
+	ai, style := strings.Index(html, `id="aiToolbarButton"`), strings.Index(html, `id="headingSelect"`)
 	if ai < 0 || style < ai {
 		t.Fatal("text style must follow AI")
 	}
@@ -602,7 +602,9 @@ func TestTableWhitespaceRenderingDoesNotRewriteDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(data), "stripTableWidthMetadata(tableRenderSource(frontmatterRenderSource(content)))") != 2 {
+	// The check path can also observe which table widths were stripped.
+	// Both paths must still normalize the same render-only input.
+	if strings.Count(string(data), "stripTableWidthMetadata(tableRenderSource(frontmatterRenderSource(content))") != 2 {
 		t.Fatal("reading and export must both normalize table delimiters only in rendering input")
 	}
 	parser, err := os.ReadFile("../../frontend/src/markdown-parser.js")

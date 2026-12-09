@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {hasSourceFallback} from '../src/render-recovery.js';
 const renderer = readFileSync(new URL('../src/renderer.js', import.meta.url), 'utf8');
 const source = renderer.slice(renderer.indexOf('let printRequest = 0;'), renderer.indexOf('function closeDocumentActionsMenu()'));
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => {resolve=a;reject=b;}); return {promise,resolve,reject}; };
@@ -10,7 +11,7 @@ function fixture() {
   const reads=deferred(), decodes=deferred(), calls=[], toasts=[];
   const context=vm.createContext({
     state:{currentFile:{path:'a.md'},documentSession:1,editing:false},
-    els:{content:{firstChild:{}}}, closeTypographySettings:()=>true,
+    els:{content:{firstChild:{}}}, hasSourceFallback, closeTypographySettings:()=>true,
     toggleEditor:async()=>{calls.push('exit-editor');context.state.editing=false;},
     finishReaderWork:()=>calls.push('highlight'),highlightReaderSource(){},
     requestAnimationFrame:fn=>fn(),renderMermaidDiagrams:async()=>{},renderEChartsDiagrams:async()=>{},
@@ -25,6 +26,10 @@ function fixture() {
   vm.runInContext(source,context);
   return {context,reads,decodes,calls,toasts,run:()=>context.printCurrentDocument()};
 }
+test('source fallback cannot be printed as a successfully rendered document',async()=>{
+  const f=fixture();f.context.hasSourceFallback=()=>true;
+  assert.equal(await f.run(),false);assert.deepEqual(f.calls,[]);assert.deepEqual(f.toasts,['parserLimitHint']);
+});
 test('printing waits for the whole read queue and image decoding before invoking the bridge',async()=>{
   const f=fixture();f.context.state.editing=true;
   const job=f.run();await tick();assert.deepEqual(f.calls,['exit-editor','highlight','reads']);

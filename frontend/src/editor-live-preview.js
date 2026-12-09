@@ -4,6 +4,7 @@ import { TreeFragment } from '@lezer/common';
 import { insertNewlineContinueMarkup, deleteMarkupBackward } from '@codemirror/lang-markdown';
 import { searchPanelOpen } from '@codemirror/search';
 import { markdownParser, tableRenderSource } from './markdown-parser.js';
+import {alignmentPrefix, ordinaryParagraph} from './paragraph-layout.js';
 import { frontmatterRange, maskFrontmatter } from './frontmatter.js';
 import { isolateHistory, insertNewlineAndIndent, deleteCharBackward, deleteCharForward, deleteGroupBackward, deleteGroupForward } from '@codemirror/commands';
 import { decodeHTML } from 'entities';
@@ -30,14 +31,15 @@ import {compositionSession, editorHasComposition, liveComposition, editorComposi
 export {afterComposition, editorHasComposition} from './editor-composition.js';
 import { imageDefinitionsField, imageDefinitionsFor, updateImageDefinitions, footnotesField, footnotesFor, updateFootnotes, footnoteBodyContext } from './editor-reference-context.js';
 import { footnoteProjection } from './footnote-editing.js';
-import { prepareFootnotes } from './markdown-formats.js';
+import { prepareFootnotes, literalHtmlCodeRanges, legacyHighlightPairs } from './markdown-formats.js';
 import { normalizeSetextCaret } from './editor-formatting.js';
 import { findMarkdownLinkAt, validLinkDestination, markdownReferenceKey } from './link-editing.js';
 import { inlineCodeLines } from './inline-code-syntax.js';
 import { liveRangeIndex } from './live-range-index.js';
+import { isParserStackLimit } from './render-recovery.js';
 export { resolveEditableOwner } from './editable-owner.js';
 export {spellingDecorations, setSpellingDecorations} from './spelling-decorations.js';
-export { pasteEditableTableGrid, canPasteEditableTableGrid } from './live-editable-block.js';
+export { pasteEditableTableGrid, canPasteEditableTableGrid, tableContextAt } from './live-editable-block.js';
 
 // Presentation only: the CodeMirror document remains the sole source of truth.
 // Never round-trip rendered HTML back to Markdown or create a second undo stack.
@@ -51,6 +53,7 @@ export const liveFormatSelection = StateEffect.define();
 export const livePreviewPhrases = {
   'Click to edit source': '点击编辑源码', 'Toggle task': '切换任务完成状态',
   'Edit table': '编辑表格', 'Source retained for large document': '文档较大，保留源码编辑',
+  'Preview parser limit reached; source is still editable': '即时渲染达到解析限制，仍可编辑原文',
   'View source': '查看源码', 'Table cell': '表格单元格', 'Code content': '代码内容',
   'Tab / Shift+Tab: indent / unindent. Escape: return to document.': 'Tab / Shift+Tab：增加／减少缩进；Escape：返回正文。',
   'Section title': '折叠标题', 'Section content': '区块正文', 'Comment (not shown when reading)': '注释（阅读时不显示）',
@@ -76,6 +79,17 @@ function liveParseFragments(plan, changes) {
 }
 
 export function buildLivePlan(source, footnotes = null, inFootnote = false, definitions = null, fragments) {
+  try {
+    return parseLivePlan(source, footnotes, inFootnote, definitions, fragments);
+  } catch (error) {
+    if (!isParserStackLimit(error)) throw error;
+    // Never apply partially collected decorations or change the editor state.
+    // A subsequent change builds a fresh plan and enables rendering again.
+    return { marks: [], hides: [], lines: [], widgets: [], oversized: false, parserLimited: true };
+  }
+}
+
+function parseLivePlan(source, footnotes, inFootnote, definitions, fragments) {
   const plan = { marks: [], hides: [], lines: [], widgets: [], oversized: source.length > LIVE_PREVIEW_LIMIT };
   if (plan.oversized) {
     // Base64 size is not prose size. Parse a compact projection, then restore
@@ -186,7 +200,9 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
     line(metadata.from, 'cm-live-frontmatter-start');
     line(metadata.to, 'cm-live-frontmatter-end');
   }
+  const highlightSyntax=[];
   const collect = node => {
+    if(['URL','LinkTitle','LinkLabel','HTMLTag'].includes(node.name))highlightSyntax.push({from:node.from,to:node.to});
     if (['FencedCode', 'CodeBlock', 'InlineCode', 'Image'].includes(node.name)) htmlProtected.push({ from: node.from, to: node.to, code: node.name !== 'Image' });
     if (node.name === 'Image') imageRanges.push({ from: node.from, to: node.to });
     if (/^(ATXHeading|SetextHeading)[1-6]$/.test(node.name)) headings.push({ from: node.from, level: Number(node.name.slice(-1)), text: source.slice(node.from, node.to).replace(/^#{1,6}\s+/, '').replace(/\s+#+\s*$/, '').replace(/\n[=-]+\s*$/, '') });
@@ -194,10 +210,13 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
       const label = children(node).find(child => child.name === 'LinkLabel');
       if (label) references.add(markdownReferenceKey(source.slice(label.from + 1, label.to - 1)));
     }
-    if (['Image', 'FencedCode', 'CodeBlock', 'InlineCode', 'HTMLBlock', 'CommentBlock', 'Table'].includes(node.name)) blocked.push({ from: node.from, to: node.to });
+    if (['Image', 'FencedCode', 'CodeBlock', 'InlineCode', 'HTMLBlock', 'CommentBlock', 'Table'].includes(node.name)) blocked.push({ from: node.from, to: node.to, kind:node.name });
     children(node).forEach(collect);
   };
   collect(tree.topNode);
+  const insideHighlightSyntax=liveRangeIndex(highlightSyntax);
+  const literalCode=/<code[\s/>]/i.test(source)
+    ?liveRangeIndex(literalHtmlCodeRanges(source,tree,liveRangeIndex(htmlProtected))):()=>false;
   const inlineImages = new Set([...imageRanges, ...images].map(image => `${image.from}:${image.to}`));
   const htmlBlocks = structuredHtmlBlocks(source, htmlProtected);
   if (/<svg[\s/>]/i.test(source)) {
@@ -230,7 +249,7 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
     outside.push(parsedSource.slice(end));
     tree = markdownParser.parse(outside.join(''));
   }
-  const visit = node => {
+  const visit = (node, openMarks = null) => {
     const name = node.name, raw = source.slice(node.from, node.to), parts = children(node);
     // Standalone video blocks have their own inert editor widget and source
     // toggle. Don't layer generic HTML decorations over the same range.
@@ -242,7 +261,10 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
       if (!['Blockquote', 'BulletList', 'OrderedList', 'ListItem'].includes(name)
         || overlapsHtml(node.from, node.to, range => range.from <= node.from && node.to <= range.to)) return;
     }
-    if (name !== 'Document' && !parts.length && overlapsFormula(node.from, node.to)) return;
+    // Masking inline math can leave a prose node with no syntax children.
+    // Keep decorations outside the formula; only the formula itself is opaque.
+    if (name !== 'Document' && !parts.length && overlapsFormula(node.from,node.to,r=>
+      name!=='Paragraph' || r.mode!=='inline' || (r.from<=node.from&&node.to<=r.to))) return;
     if (name === 'Image') return; // The existing image extension owns these ranges.
     if (name === 'CommentBlock' && tableMetadata.has(node.from)) { hide(node.from,node.to); return; }
     if (node.parent?.name !== 'Document' && ['HTMLBlock', 'CommentBlock'].includes(name)) return;
@@ -405,6 +427,14 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
       return;
     } else if (name === 'HTMLTag' && /^<br\s*\/?>$/i.test(raw)) {
       plan.widgets.push({ from: node.from, to: node.to, kind: 'break', raw }); return;
+    } else if (name === 'HTMLTag' && openMarks && !overlapsBlocked(node.from,node.to) && !literalCode(node.from,node.to)) {
+      // Pair actual HTML tokens, not tag-shaped text inside code or URLs.
+      if (/^<mark>$/i.test(raw)) openMarks.push(node.from);
+      else if (/^<\/mark>$/i.test(raw) && openMarks.length) {
+        const from = openMarks.pop();
+        mark(from, node.to, 'cm-live-mark');
+        hide(from, from + 6); hide(node.from, node.to);
+      }
     } else if (name === 'Escape') {
       hide(node.from, node.from + 1); return;
     } else if (name === 'Entity') {
@@ -415,6 +445,21 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
     // GFM task text is a Task node, not a Paragraph. It is still editable
     // prose and must share the same inline formatting and closing boundaries.
     if (name === 'Paragraph' || name === 'Task' || /Heading[1-6]$/.test(name)) {
+      // A soft line break is part of the same prose block. A new paragraph,
+      // list item or table must never close a mark from a previous block.
+      openMarks = /<mark>/i.test(raw) ? [] : null;
+      if (!inFootnote && name === 'Paragraph' && node.parent?.name === 'Document'
+        && !overlapsFormula(node.from, node.to, f => f.mode !== 'inline')) {
+        const marker = alignmentPrefix(raw);
+        if (marker) {
+          hide(node.from, node.from+marker[0].length);
+          eachLine(node, 'cm-paragraph-'+marker[1]);
+        }
+        if (ordinaryParagraph(raw,node)) {
+          line(node.from, 'cm-prose-first');
+          if (source.slice(node.to,node.to+2) === '\n\n') line(node.to+1, 'cm-prose-gap');
+        }
+      }
       const addInline = (pattern, css, openLength, closeLength) => {
         for (const match of raw.matchAll(pattern)) {
           const from = node.from + match.index, to = from + match[0].length;
@@ -422,9 +467,17 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
           mark(from, to, css); hide(from, from + openLength(match)); hide(to - closeLength(match), to);
         }
       };
-      addInline(/==(?=\S)([^\n]*?\S)==/g, 'cm-live-highlight', () => 2, () => 2);
+      for(const pair of legacyHighlightPairs(raw,offset=>{
+        const at=node.from+offset;
+        return !insideHighlightSyntax(at,at+2)&&!literalCode(at,at+2)&&!overlapsBlocked(at,at+2);
+      })){
+        const from=node.from+pair.from,to=node.from+pair.to;
+        if(!overlapsBlocked(from,to,r=>!((r.kind==='InlineCode'||r.mode==='inline'||inlineImages.has(r.from+':'+r.to))&&r.from>=from+2&&r.to<=to-2))){
+          mark(from,to,'cm-live-highlight');hide(from,from+2);hide(to-2,to);
+        }
+      }
       if (/Heading[1-6]$/.test(name)) addInline(/<span class="reference-new-badge">NEW<\/span>/g, 'reference-new-badge', match => match[0].indexOf('>') + 1, () => 7);
-      for (const tag of ['u', 'sup', 'sub', 'kbd', 'mark']) addInline(new RegExp(`<${tag}>([^\\n]*?)<\\/${tag}>`, 'gi'), `cm-live-${tag}`, () => tag.length + 2, () => tag.length + 3);
+      for (const tag of ['u', 'sup', 'sub', 'kbd']) addInline(new RegExp(`<${tag}>([^\\n]*?)<\\/${tag}>`, 'gi'), `cm-live-${tag}`, () => tag.length + 2, () => tag.length + 3);
       for (const [tag,css] of [['strong','strong'],['em','em'],['del','strike']]) addInline(new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, 'gi'), `cm-live-${css}`, () => tag.length + 2, () => tag.length + 3);
       // Toolbar colors use named, whitelisted palette values, not inline CSS.
       // Decorate the original editable text; never mount document HTML here.
@@ -435,7 +488,7 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
         hide(from, from + span.openLength); hide(to - span.closeLength, to);
       }
     }
-    parts.forEach(visit);
+    for (const child of parts) visit(child, openMarks);
   };
   visit(tree.topNode);
   const overlapsBlock = liveRangeIndex(plan.widgets.filter(item => item.block));
@@ -680,6 +733,7 @@ class SourceReturnWidget extends WidgetType {
 
 function decorate(plan, state, sourceBlock = null, searchSelection = false) {
   const decorations = [], lines = new Map(), lineStyles = new Map();
+  if (plan.parserLimited) return Decoration.set([Decoration.widget({ widget: new SourceNotice(state.phrase('Preview parser limit reached; source is still editable')), block: true, side: -1 }).range(0)]);
   if (plan.oversized) return Decoration.set([Decoration.widget({ widget: new SourceNotice(state.phrase('Source retained for large document')), block: true, side: -1 }).range(0)]);
   for (const item of plan.lines) {
     if (!lines.has(item.from)) lines.set(item.from, new Set());

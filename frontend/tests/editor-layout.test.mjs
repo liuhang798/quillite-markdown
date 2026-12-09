@@ -200,7 +200,9 @@ test('editor-only guards scheduled, direct and cursor rendering and explicitly r
   }
   assert.match(source, /cancelMermaidRendering\(els\.editorPreview\)/);
   assert.match(source, /releaseEChartsDiagrams\(els\.editorPreview\)/);
-  assert.match(source, /await renderMarkdownTo\(container, state\.currentFile, editorContent\(\)\)/);
+  assert.match(source, /const needsRender = state\.editing && \(state\.editorLayout === 'editor-only' \|\| comparison\.active\(\)/);
+  assert.match(source, /const prepared = needsRender \? renderMarkdownTo\(container, state\.currentFile, editorContent\(\)\)/);
+  assert.match(source, /await prepared; check\(\)/);
   assert.match(html, /id="hideLivePreviewButton"[^>]*data-i18n-aria-label="hideLivePreview"/);
   assert.match(html, /role="menuitemradio" data-editor-layout="editor-only"/);
 });

@@ -7,21 +7,27 @@
   <p><a href="README.md">简体中文</a> · <strong>English</strong></p>
   <p>
     <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="Build status"></a>
-    <a href="https://qm.ssssa.cn/#download"><img src="https://img.shields.io/badge/download-V3.3.0-159A63" alt="Download V3.3.0"></a>
+    <a href="https://qm.ssssa.cn/#download"><img src="https://img.shields.io/badge/download-V3.4.0-159A63" alt="Download V3.4.0"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT License"></a>
   </p>
   <p><a href="https://qm.ssssa.cn/">Official website</a> · <a href="https://qm.ssssa.cn/#download">Download</a> · <a href="#quick-start">Quick start</a> · <a href="#development">Build from source</a></p>
 </div>
 
+If Markdown hits the parser's stack limit, the reader shows the complete source without changing the file. In the editor outline, a heading that hits this limit is shown as text; other headings keep their formatting. Simple clipboard SVG drawings paste as PNG. To keep a vector original, save the SVG as a file and insert it using local attachments.
+
+If the entire outline reaches its parser limit, the outline is temporarily unavailable but you can still edit. Returning to the window does not let a delayed disk read replace newer edits or saves. Missing files and denied read access have separate notices.
+
+The next launch restores a normal or maximized window; the first launch keeps its default size. Opening another document keeps the current window layout. Switching documents while an export is preparing cancels it so the file name and content cannot come from different documents.
+
 Back to top moves to the right edge when the outline is collapsed and makes room for it again when expanded.
 
-**Read alongside:** open a document, then right-click a different file in Recent, Favorites or Explorer and choose **Read alongside on the right**. Scroll independently and drag the divider (or focus it and use the arrow keys). The reference is read-only and excluded from saves, prints and exports. Close it with × to restore the previous outline and layout.
+**Read alongside:** open a document, then choose **More → Read alongside…** in the reader and pick a second file. You can also right-click a file in Recent, Favorites or Explorer and choose **Read alongside on the right**. The reference loads only after selection. Scroll independently and drag the divider (or focus it and use the arrow keys). The reference is read-only and excluded from saves, prints and exports. Close it with × to restore the previous outline and layout.
 
 Place a standalone raw `<svg>…</svg>` in Markdown to show artwork in reading, split preview and live editing. Use `width` and `viewBox` for its intended width and aspect ratio. Use a fenced code block to show the source instead.
 
 Quillite Markdown is built with Go + Wails, without Electron. The Windows installer is about 13 MB. Read long documents, write READMEs, maintain technical notes and browse local Markdown folders; plain-text `.txt` files are supported too. Documents stay in local files, and no Quillite account is required.
 
-V3.3.0: Read documents side by side, translate with AI, add private highlights, search file contents in the sidebar, and zoom in on table images. See the [changelog](CHANGELOG.md) for details.
+V3.4.0 adds paragraph spacing, first-line indentation and alignment, cross-paragraph highlighting, and row or column insertion from the table menu. It also improves access to side-by-side reading and feedback when saving document bundles. See the [changelog](CHANGELOG.md).
 
 Dark mode is restored before first paint. Linux waits for page readiness before showing the window; Linux/Windows startup activation requests wait for the initial show to finish. macOS retains native window behavior and follows system appearance at launch.
 
@@ -36,7 +42,7 @@ Dark mode is restored before first paint. Linux waits for page readiness before 
 - **[qm.ssssa.cn](https://qm.ssssa.cn/)** is the official website and the app's only update/download channel. GitHub retains source code, release records and build assets.
 - Windows installation shows the final destination before confirmation. A custom ordinary folder is treated as a parent for a dedicated product directory. Upgrades reuse only a validated installation directory; uninstalling preserves user documents.
 - Formal Windows Authenticode / Apple Developer ID certificates are not configured. SmartScreen or Gatekeeper may display warnings. Updates or file access may require authorization depending on the operating system; a prompt-free experience is not guaranteed.
-- Windows and macOS support in-app downloading, verification and updates. V3.0.0 users can check for updates to V3.3.0; use the full official installer when an update cannot be applied safely. **Replacing a release under the same version does not trigger a newer-version notification**.
+- Windows and macOS support in-app downloading, verification and updates. V3.0.0 users can check for updates to V3.4.0; use the full official installer when an update cannot be applied safely. **Replacing a release under the same version does not trigger a newer-version notification**.
 - New releases appear in a banner without opening a dialog automatically. Dismiss the banner to pause automatic reminders for seven days; manual checks are still available. Open it to see missed-version notes and use **Update now** when supported, or open the official download link.
 
 ## Quick start
@@ -121,6 +127,11 @@ The 2026-10-29 rebuild of v3.0.2 fixes editor tile traversal when rendered widge
 ### Tables, images and attachments
 
 - The visual table designer supports row/column changes and ordering, column alignment and widths. In-place cells can be emptied and edited again.
+- In live editing, right-click a cell to insert a row above or below, or a column on either side. The header stays first.
+- Highlight multiple lines of prose in one edit using portable HTML `<mark>`, or toggle off a legacy `==highlight==`. Personal reading annotations remain private and do not change the document.
+- Live editing also displays a single `<mark>…</mark>` pair across lines of the same paragraph. Source mode keeps the original tags and line breaks.
+- Highlighting leaves formulas, code, front matter and footnote identifiers untouched. Select the full label to highlight a shortcut reference link. To remove only part of a highlight, select those words and click Highlight again; the remaining highlights and bold formatting are preserved.
+- Legacy `==highlights==` across soft line breaks can also be partially cleared. Highlighting bold or italic words within a sentence preserves both styles in the reader. Toggle a full reference label again to clear its highlight without changing its target.
 - Live editing preserves original layout traversal ranges when reusing replacement blocks whose lengths change, without rewriting text or undo history or automatically switching to source mode.
 - Paste regular TSV or HTML text tables with empty cells, alignment and undo preserved. Unsupported merged cells or complex media tables are rejected with feedback instead of overwriting content.
 - Use local attachments, online URLs, reference images or embedded Base64 images. Adjust size, alignment and image rows, including images inside tables.
@@ -158,6 +169,10 @@ The sidebar automatically remembers its last expanded or collapsed state and res
 
 - Searchable, collapsible document outlines, document search, zoom, eight accent colors, light/dark themes and Chinese/English interfaces.
 - Body & math settings independently control body style, equation size and four body line-spacing presets. Preview before saving or cancel to restore; inline code uses a theme-aware neutral background in reading and live editing.
+- The same panel offers first-line indent (none or two characters) and paragraph spacing (compact, standard or loose). These local preferences never insert spaces or blank lines into the file.
+- To save alignment in the file, place the cursor in prose or select multiple paragraphs. Open **Paragraph alignment** after **Charts** on the toolbar to align left, center, right, or clear alignment. When the toolbar is too narrow, the same actions appear in **More formats**. Undo in one step. Headings, lists, quotes, tables and code blocks are skipped. Other Markdown readers may ignore the alignment marker; the prose, emphasis and links remain regular Markdown.
+  Display equations are skipped. If the editor cannot verify formula boundaries, it leaves the document unchanged and explains why.
+- Editor controls for alignment, color, column widths, math and diagrams include brief notes about other viewers. Before sharing, use **More → Document tools → Check → Check document** to see which supported extensions your document uses and how often. Compatibility notes are not errors and do not change the document.
 - Windows Show in Folder selects the full file path without guessing the target from same-named window titles.
 - Document lists show the name without its extension on the first line and a type badge plus location on the second, distinguishing TextPack, TextBundle and ordinary Markdown. Long paths truncate without hiding the badge; hover to see complete names and paths. Actual files are never renamed.
 - Recent, Favorites and a folder explorer. Recent supports pinning, ordering and `Ctrl / ⌘` multi-selection removal. `Shift + click` selects an inclusive range; `Ctrl / ⌘ + Shift + click` adds a range to the selection. Removing records does not delete files.
@@ -176,6 +191,8 @@ The sidebar automatically remembers its last expanded or collapsed state and res
 ### Export and optional assistance
 
 - TextPack/TextBundle use the ordinary opening, editing and saving workflow, without separate import/direct-edit modes. Open `.textpack` through **Open**; drag in a TextBundle, select its `.textbundle` directory through **Open folder**, or enter the package in the file picker and select its text document. Ctrl/Command+S and 10-second autosave update the current original package.
+- While the original package is being saved, the editor shows “Saving package…”. You can keep typing; if the write finishes with newer edits still in the editor, the status tells you they still need saving.
+- If you type during preparation and the manual save stops before writing, you are asked to save again. The status is also visible in reading mode and tells you when a previous document is still being saved.
 - Package previews load nearby images first and reuse reads. Local `srcset` candidates retain a valid `src` fallback on high-DPI screens; print/export materializes offscreen images. TextPack saves and crash recovery stream package data and preserve attachments, metadata and conflict checks.
 - Online pictures are blocked by default. Choose **Load images once** or **Always allow for this document**, or change the default and clear remembered documents in Settings. This permission does not allow network styles or charts. Normal packing never downloads external images. To keep a picture, right-click it in a package reader or split preview and confirm the undoable replacement. For bulk conversion, choose **Export → Pack document (with images) → Save offline TextPack copy…**. Only public HTTPS raster images are fetched; failed links are retained and reported, complex responsive images are not supported, and the original document is unchanged.
 - Offline saving decodes images before replacing links. Damaged images and images over the decode limits stay linked. Autosaving the same text does not interrupt a bulk export; changes to the source package by another program still stop it. Escape returns to the export panel from confirmation, or requests cancellation during a bulk download.

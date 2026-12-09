@@ -28,6 +28,7 @@ func Run(assets fs.FS, bind func(*App) interface{}) {
 	err := wails.Run(&options.App{
 		Title:             appNameZH,
 		Width:             1440,
+		WindowStartState:  app.initialWindowMode(),
 		Height:            920,
 		MinWidth:          920,
 		MinHeight:         620,

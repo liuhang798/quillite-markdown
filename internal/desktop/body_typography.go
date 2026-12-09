@@ -4,14 +4,23 @@ import "strings"
 
 // Body fonts are local, allowlisted presets, never user-supplied CSS or file paths.
 type BodyTypography struct {
-	ChineseFont string `json:"chineseFont"`
-	EnglishFont string `json:"englishFont"`
-	FormulaSize string `json:"formulaSize"`
-	LineSpacing string `json:"lineSpacing"`
+	ChineseFont      string `json:"chineseFont"`
+	EnglishFont      string `json:"englishFont"`
+	FormulaSize      string `json:"formulaSize"`
+	LineSpacing      string `json:"lineSpacing"`
+	FirstLineIndent  string `json:"firstLineIndent"`
+	ParagraphSpacing string `json:"paragraphSpacing"`
 }
 
 func normaliseBodyTypography(input BodyTypography) BodyTypography {
-	result := BodyTypography{ChineseFont: "follow", EnglishFont: "follow", FormulaSize: "standard", LineSpacing: "standard"}
+	result := BodyTypography{ChineseFont: "follow", EnglishFont: "follow", FormulaSize: "standard", LineSpacing: "standard", FirstLineIndent: "none", ParagraphSpacing: "standard"}
+	if strings.EqualFold(strings.TrimSpace(input.FirstLineIndent), "two") {
+		result.FirstLineIndent = "two"
+	}
+	switch value := strings.ToLower(strings.TrimSpace(input.ParagraphSpacing)); value {
+	case "compact", "loose":
+		result.ParagraphSpacing = value
+	}
 	switch value := strings.ToLower(strings.TrimSpace(input.ChineseFont)); value {
 	case "sans", "songti", "kaiti", "rounded", "mono":
 		result.ChineseFont = value

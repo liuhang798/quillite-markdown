@@ -340,6 +340,10 @@ test('saving a reference copy restores editable controls and its visible path', 
   context.els.documentView = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
   context.els.editButton = {};
   context.els.saveButton = {};
+  context.els.editorPackageSaving = {};
+  context.els.editorSaveAsButton = {};
+  context.els.readerPackageSaving = {};
+  context.els.readerSaveAsButtons = [{},{}];
   let renderedPath;
   context.renderCurrentDocument = () => { renderedPath = state.currentFile.path; };
   vm.runInContext(source.slice(source.indexOf('function syncDocumentAccessControls('), source.indexOf('function displayDocument(')), context);
@@ -349,6 +353,8 @@ test('saving a reference copy restores editable controls and its visible path', 
   assert.equal(context.els.editButton.disabled, false);
   assert.equal(context.els.saveButton.disabled, false);
   assert.equal(classes.has('reference-document'), false);
+  assert.equal(context.els.editorPackageSaving.hidden, true);
+  assert.equal(context.els.editorSaveAsButton.disabled, false);
   assert.equal(renderedPath, '/copy.md');
 });
 

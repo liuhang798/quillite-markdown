@@ -121,6 +121,7 @@ async function saveDocumentAsFormat(filePath, content, sessionId = '', format = 
 window.quilliteMarkdown = {
   newFile: () => desktopRuntime ? Backend.NewFile() : resolved({ path: 'New document.md', name: 'New document.md', directory: '.', content: '', draft: true }),
   openFile: () => desktopRuntime ? Backend.OpenFile() : resolved(null),
+  chooseComparisonDocumentPath: () => desktopRuntime ? Backend.ChooseComparisonDocumentPath() : resolved(''),
   saveBundleDocument: (path, content, revision, sessionId) => desktopRuntime ? Backend.SaveBundleDocument(path, content, revision, sessionId) : Promise.reject(new Error('DESKTOP_REQUIRED')),
   saveBundleCopy: (path, content, sessionId) => desktopRuntime ? Backend.SaveBundleCopy(path, content, sessionId) : Promise.reject(new Error('DESKTOP_REQUIRED')),
   resumeBundleDocument: (path, sessionId, baseRevision) => desktopRuntime ? Backend.ResumeBundleDocument(path, sessionId, baseRevision) : Promise.reject(new Error('DESKTOP_REQUIRED')),
@@ -304,12 +305,12 @@ window.quilliteMarkdown = {
   onAIRewriteChunk: callback => desktopRuntime ? EventsOn('ai:rewrite-chunk', callback) : () => {},
   onAIProgress: callback => desktopRuntime ? EventsOn('ai:progress', callback) : () => {},
   reportErrorLog: (source, message, stack) => desktopRuntime ? Backend.ReportErrorLog(source, message, stack) : resolved(),
-  getFeedbackSystemInfo: () => desktopRuntime ? Backend.GetFeedbackSystemInfo() : resolved({ appVersion: '3.3.0', os: browserPlatform === 'darwin' ? 'macos' : 'windows', systemVersion: navigator.userAgent }),
+  getFeedbackSystemInfo: () => desktopRuntime ? Backend.GetFeedbackSystemInfo() : resolved({ appVersion: '3.4.0', os: browserPlatform === 'darwin' ? 'macos' : 'windows', systemVersion: navigator.userAgent }),
   selectFeedbackImages: () => desktopRuntime ? Backend.SelectFeedbackImages() : resolved([]),
   submitFeedback: input => desktopRuntime ? Backend.SubmitFeedback(input) : resolved(),
   getWindowsInstallSafety: () => desktopRuntime
     ? Backend.GetWindowsInstallSafety()
-    : resolved({ applicable: false, safe: true, currentVersion: '3.3.0', downloadUrl: 'https://qm.ssssa.cn/#download' }),
+    : resolved({ applicable: false, safe: true, currentVersion: '3.4.0', downloadUrl: 'https://qm.ssssa.cn/#download' }),
   checkForUpdates: force => desktopRuntime
     ? Backend.CheckForUpdates(force)
     : resolved(mockUpdate
@@ -334,7 +335,7 @@ window.quilliteMarkdown = {
           ],
           releaseUrl: 'https://qm.ssssa.cn/#download'
         }
-      : { checked: true, available: false, currentVersion: '3.3.0', latestVersion: '3.3.0' }),
+      : { checked: true, available: false, currentVersion: '3.4.0', latestVersion: '3.4.0' }),
   snoozeUpdates: days => {
     if (desktopRuntime) return Backend.SnoozeUpdates(days);
     localStorage.setItem('suppressUpdateUntil', new Date(Date.now() + Math.max(1, Math.min(365, days)) * 86400000).toISOString());

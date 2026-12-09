@@ -25,6 +25,9 @@ try {
     for(const mode of ['partial','reverse','move','copy','delete']) {
       await app.getByRole('button',{name:'源码',exact:true}).click();await app.getByRole('textbox').fill(source);await page.keyboard.press('Control+Home');
       await app.getByRole('button',{name:'即时渲染',exact:true}).click();
+      // Entering live mode selects editor-only layout. This test inspects
+      // both panes, so explicitly request the split preview after the switch.
+      await app.locator('#restoreLivePreviewButton').click();
       const editor=app.locator('#markdownEditor'),cell=editor.getByRole('textbox',{name:'表格单元格 2, 1',exact:true}).first();
       await cell.waitFor({state:'visible'});
       const tableWidget=editor.locator('.cm-live-table').first();await tableWidget.hover();

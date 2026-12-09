@@ -10,6 +10,25 @@ export function comparisonReader({read, primary, samePath, prepare, render, rele
   const host = get('comparisonHost');
   let shadow, article, doc, disposeTranslation, generation = 0, right = 50, preferred = 50;
   const active = () => !pane.hidden;
+  let choosing = false;
+  async function choose(pickPath) {
+    const owner = primary()?.path, id = generation;
+    if (!owner || choosing) return;
+    choosing = true;
+    let path;
+    try {
+      path = await pickPath();
+    } catch {
+      if (generation === id) warn(t('compareOpenFailed'));
+      return;
+    } finally {
+      choosing = false;
+    }
+    // Opening/closing either document while the picker was up supersedes it.
+    if (!path || id !== generation || !samePath(owner,primary()?.path)) return;
+    if (samePath(owner,path)) { warn(t('compareChooseDifferent')); return; }
+    await open(path);
+  }
   function mount() {
     if (!shadow) {
       // Isolate authored IDs (including SVG paint servers) and document styles
@@ -120,5 +139,5 @@ export function comparisonReader({read, primary, samePath, prepare, render, rele
   get('comparisonClose').addEventListener('click',()=>{
     close(); get('fileList').querySelector('.file-item.active, [data-path]')?.focus({preventScroll:true});
   });
-  return {active,open,close,beginTranslation,translationActive:()=>!!disposeTranslation,content:()=>article};
+  return {active,open,choose,close,beginTranslation,translationActive:()=>!!disposeTranslation,content:()=>article};
 }

@@ -8,8 +8,9 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'
 const root=fileURLToPath(new URL('..',import.meta.url));
 const html=await readFile(root+'/index.html','utf8');
 const commands=[...new Set([...html.matchAll(/data-format="([^"]+)"/g)].map(m=>m[1]))];
-const pairs={bold:['**','**','.cm-live-strong'],italic:['*','*','.cm-live-em'],strikethrough:['~~','~~','.cm-live-strike'],highlight:['==','==','.cm-live-highlight'],'inline-code':['`','`','.cm-live-inline-code'],'bold-italic':['***','***','.cm-live-strong'],underline:['<u>','</u>','.cm-live-u'],superscript:['<sup>','</sup>','.cm-live-sup'],subscript:['<sub>','</sub>','.cm-live-sub'],'keyboard-key':['<kbd>','</kbd>','.cm-live-kbd']};
+const pairs={bold:['**','**','.cm-live-strong'],italic:['*','*','.cm-live-em'],strikethrough:['~~','~~','.cm-live-strike'],highlight:['<mark>','</mark>','.cm-live-mark'],'inline-code':['`','`','.cm-live-inline-code'],'bold-italic':['***','***','.cm-live-strong'],underline:['<u>','</u>','.cm-live-u'],superscript:['<sup>','</sup>','.cm-live-sup'],subscript:['<sub>','</sub>','.cm-live-sub'],'keyboard-key':['<kbd>','</kbd>','.cm-live-kbd']};
 const dialogs={link:['linkDialog','cancelLink'],'reference-link':['linkDialog','cancelLink'],autolink:['linkDialog','cancelLink'],table:['tableDialog','cancelTable'],image:['imageDialog','cancelImage'],'formula-builder':['formulaDialog','cancelFormula'],'diagram-builder':['diagramDialog','cancelDiagram']};
+dialogs['local-video']=['videoInsertDialog','cancelVideoInsert'];
 const server=await createServer({root,server:{host:'127.0.0.1',port:0,watch:null,hmr:false},logLevel:'error'});
 let browser,page;
 try{
@@ -47,6 +48,11 @@ try{
   if(command==='code-block')await app.locator('#codeLangMenu [data-code-lang="js"]').click();
   if(command==='table'){await app.locator('[data-table-cell-row="0"][data-table-cell-column="0"]').fill('Head');await app.locator('[data-table-cell-row="1"][data-table-cell-column="0"]').fill('Cell');await app.locator('#confirmTable').click();}
   if(command==='image'){await app.locator('#imageUrl').fill('https://toolbar.test/image.png');await app.locator('#imageAltInput').fill('Image');await app.locator('#confirmImage').click();}
+  if(command==='local-video'){
+   assert.match(await app.locator('#videoInsertDialog .viewer-hint').innerText(),/播放器/);
+   await app.locator('#videoNetworkTab').click();await app.locator('#networkVideoUrl').fill('https://video.example.com/clip.mp4');await app.locator('#confirmVideoInsert').click();
+  }
+  if(command==='highlight')assert.match(await app.locator('#editorFormatHint').innerText(),/<mark>/);
   if(command==='formula-builder')await app.locator('#insertFormula').click();
   if(command==='diagram-builder')await app.locator('#insertDiagram').click();
   await page.waitForTimeout(250);const changed=await read();console.log('RESULT',command,JSON.stringify(changed));

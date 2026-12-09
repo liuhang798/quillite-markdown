@@ -35,7 +35,9 @@ export function normalizeBodyTypography(input) {
     chineseFont: CHINESE_FONTS.has(chinese) ? chinese : 'follow',
     englishFont: ENGLISH_FONTS.has(english) ? english : 'follow',
     formulaSize: Object.hasOwn(FORMULA_SCALES, formula) ? formula : 'standard',
-    lineSpacing: Object.hasOwn(LINE_SPACING, spacing) ? spacing : 'standard'
+    lineSpacing: Object.hasOwn(LINE_SPACING, spacing) ? spacing : 'standard',
+    firstLineIndent: preset(value.firstLineIndent) === 'two' ? 'two' : 'none',
+    paragraphSpacing: ['loose','compact'].includes(preset(value.paragraphSpacing)) ? preset(value.paragraphSpacing) : 'standard'
   };
 }
 
@@ -59,5 +61,9 @@ export function applyBodyTypography(input, style, editor) {
   style.setProperty('--body-font-family', styles.fontFamily);
   style.setProperty('--math-font-scale', styles.formulaScale);
   style.setProperty('--body-line-height', styles.lineHeight);
+  const {firstLineIndent,paragraphSpacing} = normalizeBodyTypography(input);
+  style.setProperty('--body-first-indent', firstLineIndent === 'two' ? '2em' : '0em');
+  style.setProperty('--body-paragraph-gap', {compact:'.65em',standard:'1.25em',loose:'1.85em'}[paragraphSpacing]);
+  style.setProperty('--body-live-gap-height', {compact:'1.1',standard:'var(--body-line-height, 1.86)',loose:'2.6'}[paragraphSpacing]);
   editor?.requestMeasure();
 }

@@ -29,7 +29,9 @@ try {
     cmpTest.displayDocument(a);
     Object.assign(cmpTest.state,{recentFiles:docs,favoriteFiles:docs,explorerFiles:docs,root:'/right'});
     cmpTest.setSidebarMode('recent');
-    window.quilliteMarkdown.readDocumentConflict=async path=>{if(window.hold)return new Promise(resolve=>window.finish=()=>resolve(b));return docs.find(d=>d.path===path);};
+    window.comparisonReads=[];
+    window.quilliteMarkdown.readDocumentConflict=async path=>{comparisonReads.push(path);if(window.hold)return new Promise(resolve=>window.finish=()=>resolve(b));return docs.find(d=>d.path===path);};
+    window.quilliteMarkdown.chooseComparisonDocumentPath=()=>new Promise(resolve=>window.finishPick=path=>{window.finishPick=null;resolve(path);});
     window.quilliteMarkdown.readImageData=async(ref,dir)=>{imageDirs.push(dir);return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aH2QAAAAASUVORK5CYII=';};
     window.quilliteMarkdown.canEditFile=async()=>true;
   });
@@ -40,6 +42,33 @@ try {
     return page.locator('[data-recent-action="compare"]');
   };
   const open=async path=>(await openMenu(path)).click();
+  const more=page.locator('#documentActionsMoreButton'), menu=page.locator('#documentActionsMenu');
+  const choose=async()=>{
+    await more.click(); await menu.locator('[data-document-action="compare"]').click();
+    await page.waitForFunction(()=>typeof window.finishPick==='function');
+  };
+  const pick=path=>page.evaluate(value=>finishPick(value),path);
+  await page.setViewportSize({width:1920,height:900});
+  await more.click();
+  assert.equal(await menu.locator('button:visible').count(),1,'wide header should not duplicate toolbar commands');
+  assert.deepEqual(await page.evaluate(()=>[comparisonReads.length,!!document.querySelector('#comparisonHost').shadowRoot]),[0,false]);
+  await page.keyboard.press('Escape');
+  await choose();await pick('');
+  await choose();await pick('/left/API.md');
+  assert.deepEqual(await page.evaluate(()=>[comparisonReads.length,cmpTest.comparison.active(),!!document.querySelector('#comparisonHost').shadowRoot]),[0,false,false]);
+  await choose();
+  await page.evaluate(()=>{cmpTest.displayDocument(docs[2]);cmpTest.displayDocument(docs[0]);});
+  await pick('/right/Sample.md');
+  assert.equal(await page.evaluate(()=>comparisonReads.length),0,'a stale picker must not reopen under a new primary session even at the same path');
+  await page.setViewportSize({width:950,height:720});
+  await more.click();
+  assert.ok(await menu.locator('[data-document-action="export-center"]').isVisible(),'compact actions remain available');
+  await page.keyboard.press('Escape');
+  await choose();await pick('/right/Sample.md');
+  await ref.getByRole('heading',{name:'ReferenceOnly',exact:true}).waitFor();
+  await choose();await pick('');
+  assert.deepEqual(await page.evaluate(()=>[cmpTest.state.currentFile.path,comparisonReads,cmpTest.comparison.active()]),['/left/API.md',['/right/Sample.md'],true]);
+  await close.click();await page.setViewportSize({width:1540,height:840});
   await page.evaluate(()=>{document.documentElement.dataset.platform='linux';});
   await open('/left/api.md');await ref.getByRole('heading',{name:'Case reference'}).waitFor();
   assert.equal(await page.evaluate(()=>cmpTest.state.currentFile.path),'/left/API.md');
@@ -58,7 +87,11 @@ try {
   const first=blocks.first(),last=blocks.last();
   await first.locator('.hljs-keyword').first().waitFor({state:'attached'});
   assert.ok(await last.evaluate(el=>el.hasAttribute('data-reader-code')),'offscreen code must not synchronously highlight');
-  await last.scrollIntoViewIfNeeded();
+  // Drive the actual pane scrollbar. WebKit's automated scrollIntoView on a
+  // descendant in skipped Shadow DOM layout can report success at scrollTop 0.
+  const referenceScroll=page.locator('#comparisonScroll');
+  await referenceScroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await page.waitForFunction(()=>document.querySelector('#comparisonScroll').scrollTop>0);
   await last.locator('.hljs-keyword').first().waitFor({state:'attached'});
   await close.click();
   const replaced=await page.evaluate(async()=>{

@@ -13,6 +13,7 @@ import { nestedSourcePanel, revealSourceReturnCaret, preserveSourceBlockPosition
 import {getSearchQuery, searchPanelOpen} from '@codemirror/search';
 import {projectedSearchMatches, updateProjectedSearch, projectSearchMatches, sameSearchMatches} from './projected-search.js';
 import {tableGridEdit} from './table-clipboard.js';
+import {insertTableStructure} from './table-structure.js';
 import {liveSelectionDisplay} from './live-selection-layer.js';
 import {emptyCodeSeparator} from './code-fence-editing.js';
 import {spellingDecorations, setSpellingDecorations, projectSpellingDecorations} from './spelling-decorations.js';
@@ -152,6 +153,22 @@ function editableTableGridTarget(inner) {
   return null;
 }
 export function canPasteEditableTableGrid(view){return Boolean(editableTableGridTarget(view));}
+export function tableContextAt(target) {
+  const cell = target?.closest?.('td,th'), root = cell?.closest('.cm-live-table');
+  const controller = controllers.get(root);
+  if (!controller || !controller.ownsCell?.(cell) || !controller.valid()) return null;
+  const {view, widget} = controller, doc = view.state.doc;
+  const row = cell.parentElement.rowIndex;
+  const index = row * (widget.item.cells.at(-1).column + 1) + cell.cellIndex;
+  return {row, apply(action) {
+    if (view.state.doc !== doc || !controller.valid() || editorHasComposition(view)) return false;
+    const edit = insertTableStructure(doc, controller.widget.item, index, action);
+    if (!edit) return false;
+    view.dispatch({...edit, userEvent:'input.table', annotations:isolateHistory.of('full'), scrollIntoView:true});
+    view.focus(); focusEditableBlock(view);
+    return true;
+  }};
+}
 export function pasteEditableTableGrid(inner, grid) {
   const target=editableTableGridTarget(inner);if(!target)return false;
   const {controller,index}=target;
@@ -571,6 +588,7 @@ export class EditableBlockWidget extends WidgetType {
       // Only this table owns the source cells. A generated image row (or other
       // nested HTML table) belongs to its cell editor, not to this mapping.
       const table = content.querySelector('table');
+      controller.ownsCell = cell => mounts[cell.parentElement.rowIndex * (controller.widget.item.cells.at(-1).column+1) + cell.cellIndex] === cell;
       if (table) for (const row of table.rows) for (const cell of row.cells) mounts.push(cell);
       if (mounts.length !== this.item.cells.length || lazy && mounts.some((cell, i) =>
         cell.cellIndex !== this.item.cells[i].column || cell.parentElement.rowIndex !== this.item.cells[i].row)) {

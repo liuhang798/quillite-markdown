@@ -29,7 +29,11 @@ export function sameDocumentPath(left, right) {
 // error telemetry.
 export function isMissingDocumentError(error) {
   const message = error instanceof Error ? error.message : String(error || '');
-  return /(?:no such file or directory|not a directory|file does not exist|the file doesn['’]t exist|cannot find the file specified|cannot find the path specified|the system cannot find the (?:file|path) specified|path does not exist|系统找不到指定的文件|系统找不到指定的路径|找不到指定的文件|文件不存在)/i.test(message);
+  if (message.startsWith('DOCUMENT_READ_')) return message.startsWith('DOCUMENT_READ_MISSING:');
+  // Other bridges and older runtimes may return a raw PathError. Match
+  // the final OS reason exactly, never a fragment of the supplied pathname.
+  const reason = message.slice(message.lastIndexOf(': ') < 0 ? 0 : message.lastIndexOf(': ') + 2).trim();
+  return /^(?:no such file or directory|not a directory|(?:the )?file does not exist|the file doesn['’]t exist|cannot find the file specified|cannot find the path specified|the system cannot find the (?:file|path) specified|path does not exist|系统找不到指定的文件|系统找不到指定的路径|找不到指定的文件|文件不存在)[.。]?$/i.test(reason);
 }
 
 function pathFromRecentEntry(entry) {

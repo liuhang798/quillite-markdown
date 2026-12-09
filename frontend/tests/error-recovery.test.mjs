@@ -13,6 +13,97 @@ function load(name, context) {
   vm.runInContext(next < 0 ? rest : rest.slice(0, next + 1), context);
 }
 
+test('disk refresh explains access refusal once, resets after recovery and preserves the open file', async () => {
+  const doc={path:'notes.md',content:'Original',revision:'first'};
+  const notices=[], reports=[];
+  const ctx=vm.createContext({state:{documentSession:2,currentFile:doc}, externalRefreshInProgress:false,
+    refreshAccessNoticeSession:null,missingCurrentFilePath:'',sameDocumentPath:(a,b)=>a===b,isMissingDocumentError,
+    showToast:key=>notices.push(key),reportSilentError:(_err,key)=>reports.push(key),t:key=>key,
+    window:{quilliteMarkdown:{}},console:{warn(){}}
+  });
+  for(const name of ['diagnosticErrorMessage','isExportAccessDeniedError','refreshCurrentFileFromDisk']) load(name,ctx);
+  const api=ctx.window.quilliteMarkdown;
+  const deny=async()=>{throw Error('DOCUMENT_READ_DENIED: open notes.md: Operation not permitted.');};
+  api.readFile=deny;
+  await ctx.refreshCurrentFileFromDisk(); await ctx.refreshCurrentFileFromDisk();
+  assert.deepEqual(notices,['refreshAccessHint']);assert.deepEqual(reports,[]);
+  assert.equal(ctx.state.currentFile,doc);assert.equal(ctx.missingCurrentFilePath,'');
+  api.readFile=async()=>({...doc});await ctx.refreshCurrentFileFromDisk();
+  api.readFile=deny;await ctx.refreshCurrentFileFromDisk();
+  assert.deepEqual(notices,['refreshAccessHint','refreshAccessHint']);
+  api.readFile=async()=>{throw Error('unexpected read failure');};await ctx.refreshCurrentFileFromDisk();
+  assert.deepEqual(reports,['document.refresh']);
+  api.readFile=async()=>{ctx.state.documentSession++;return deny();};await ctx.refreshCurrentFileFromDisk();
+  assert.equal(notices.length,2);
+  api.readFile=async()=>{ctx.state.documentConflict={};return {...doc,content:'different',revision:'second'};};
+  await ctx.refreshCurrentFileFromDisk();
+  assert.equal(ctx.state.currentFile,doc);assert.deepEqual(reports,['document.refresh']);
+});
+
+test('queued focus refresh collapses to the latest session and never overwrites dirty edits', async () => {
+  for (const dirty of [false,true]) {
+    let release;
+    const reads=[];
+    const state={documentSession:1, currentFile:{path:'A',content:'old'}};
+    const ctx=vm.createContext({state, missingCurrentFilePath:'', externalRefreshInProgress:false,
+      refreshAccessNoticeSession:null, sameDocumentPath:(a,b)=>a===b,
+      window:{quilliteMarkdown:{readFile:path=>{
+        reads.push(path);
+        return path==='A' ? new Promise(resolve=>{release=resolve;}) : Promise.resolve({...state.currentFile});
+      }}}});
+    load('refreshCurrentFileFromDisk',ctx);
+    const first=ctx.refreshCurrentFileFromDisk();
+    for (const path of ['B','C','C']) {
+      if(state.currentFile.path!==path) {state.documentSession++;state.currentFile={path,content:'current'};}
+      await ctx.refreshCurrentFileFromDisk();
+    }
+    state.dirty=dirty;
+    release({path:'A',content:'stale'});
+    await first;
+    assert.deepEqual(reads,dirty?['A']:['A','C']);
+    assert.equal(state.currentFile.content,'current');
+  }
+});
+
+test('refresh uses read codes even when the filename looks like another error', async () => {
+  const path='C:/notes/permission denied - file does not exist.md', notices=[], reports=[];
+  const ctx=vm.createContext({state:{documentSession:1,currentFile:{path}},window:{quilliteMarkdown:{}},
+    externalRefreshInProgress:false,refreshAccessNoticeSession:null,missingCurrentFilePath:'',
+    t:k=>k,sameDocumentPath:(a,b)=>a===b,showToast:k=>notices.push(k),reportSilentError:e=>reports.push(e.message),
+    refreshLibraryFileStatuses:async()=>{},console:{warn(){}}});
+  for(const name of ['diagnosticErrorMessage','refreshCurrentFileFromDisk']) load(name,ctx);
+  for (const [error,notice,missing] of [
+    ['DOCUMENT_READ_DENIED: open '+path+': 拒绝访问。','refreshAccessHint',false],
+    ['read '+path+': I/O failure',null,false],
+    ['DOCUMENT_READ_MISSING: open '+path+': 系统找不到指定的文件。','currentDocumentMissing',true],
+  ]) {
+    notices.length=0;
+    ctx.window.quilliteMarkdown.readFile=async()=>{throw new Error(error);};
+    await ctx.refreshCurrentFileFromDisk();
+    assert.deepEqual(notices,notice ? [notice] : []);
+    assert.equal(ctx.missingCurrentFilePath,missing ? path : '');
+  }
+  assert.equal(reports.length,1);
+  assert.equal(isMissingDocumentError('DOCUMENT_READ_DENIED: '+path),false);
+});
+
+test('a completed edit/save invalidates both data and errors from an older refresh', async () => {
+  for(const reply of ['old content','DOCUMENT_READ_MISSING:', 'DOCUMENT_READ_DENIED:']) {
+    let complete;
+    const old={path:'same.md',revision:'old',content:'before'};
+    const ctx=vm.createContext({state:{documentSession:1,currentFile:old,editorRevision:1,savedContent:old.content},
+      window:{quilliteMarkdown:{readFile:()=>new Promise((resolve,reject)=>{complete=()=>reply==='old content'?resolve(old):reject(reply);})}},
+      sameDocumentPath:(a,b)=>a===b,externalRefreshInProgress:false,missingCurrentFilePath:'',refreshAccessNoticeSession:null});
+    load('refreshCurrentFileFromDisk',ctx);
+    const pending=ctx.refreshCurrentFileFromDisk();
+    const saved={...old,content:'after save',revision:'new'};
+    Object.assign(ctx.state,{editorRevision:2,currentFile:saved,savedContent:saved.content,dirty:false,saving:false});
+    complete();await pending;
+    assert.equal(ctx.state.currentFile,saved);assert.equal(ctx.state.savedContent,'after save');
+    assert.equal(ctx.missingCurrentFilePath,'');assert.equal(ctx.refreshAccessNoticeSession,null);
+  }
+});
+
 for (const method of ['exportWordDocument','exportHTMLDocument','exportPDFWithBookmarks']) {
   test(method + ' stops on unreadable local images with recovery guidance', async () => {
     const messages = [];

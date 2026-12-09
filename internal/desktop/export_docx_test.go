@@ -298,6 +298,25 @@ func TestBuildDOCXCreatesValidOfficePackage(t *testing.T) {
 	}
 }
 
+func TestBuildDOCXParagraphAlignment(t *testing.T) {
+	data, err := buildDOCX(`<p align="center"><strong>Title</strong> link</p><p align="right">Signature</p><p align="left">Left</p><p>Normal</p><p align="anything">Ignored</p>`, "Layout", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	document := readDOCXFiles(t, data)["word/document.xml"]
+	assertWellFormedXML(t, document)
+	paragraphs := strings.Split(string(document), "</w:p>")
+	for i, align := range []string{"center", "right", "left", "", ""} {
+		if i >= len(paragraphs) || strings.Contains(paragraphs[i], "<w:jc ") != (align != "") ||
+			(align != "" && !strings.Contains(paragraphs[i], `<w:jc w:val="`+align+`"/>`)) {
+			t.Fatalf("paragraph %d: expected alignment %q in %s", i, align, document)
+		}
+	}
+	if !strings.Contains(paragraphs[0], "<w:b/>") {
+		t.Fatal("aligned paragraph lost emphasis")
+	}
+}
+
 func TestBuildDOCXEscapesTextAndPreservesLineBreaks(t *testing.T) {
 	data, err := buildDOCX(`<p>A &amp; B &lt; C<br>下一行</p><div class="plain-text">line 1
 line 2</div>`, "Escape", t.TempDir())

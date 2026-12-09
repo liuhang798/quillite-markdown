@@ -46,6 +46,10 @@ export function CheckForUpdates(arg1) {
   return window['go']['main']['App']['CheckForUpdates'](arg1);
 }
 
+export function ChooseComparisonDocumentPath() {
+  return window['go']['main']['App']['ChooseComparisonDocumentPath']();
+}
+
 export function ChooseDocumentSavePath(arg1) {
   return window['go']['main']['App']['ChooseDocumentSavePath'](arg1);
 }

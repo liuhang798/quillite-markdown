@@ -17,7 +17,13 @@ try {
   await page.evaluate(()=>{
     window.toolWrites=[];
     Object.assign(window.quilliteMarkdown,{
-      openFile:async()=>({path:'/test.md',name:'test.md',content:'# One\n\n### Three\n\n![x](missing.png)',revision:'a'.repeat(64)}),
+      openFile:async()=>({path:'/test.md',name:'test.md',content:['# One','### Three','![x](missing.png)',
+        '<span data-quillite-align="center"></span>正文 <span data-md-color="red">红色</span> ==高亮==',
+        '<!-- quillite-table-widths: 200, 260 -->\n| a | b |\n| --- | --- |\n| 1 | 2 |',
+        '[TOC]', '$x^2$', '```echarts\n{}\n```', '```echarts\n{}\n```',
+        '行内示例：`<video></video>`','````md\n```mermaid\n流程\n```\n<span data-md-color="red"> ==x==\n````',
+        '<!-- <kbd>example</kbd> -->','<details><summary>说明</summary>正文</details>',
+        '引用脚注[^1]。','[^1]: 注释内容'].join('\n\n'),revision:'a'.repeat(64)}),
       openRecentFile:async path=>({path,name:'hit.md',content:'# Search hit\nneedle',revision:'a'.repeat(64)}),
       checkDocumentAssets:async refs=>['missing.png'],
       openFolder:async()=>({root:'/workspace',files:[]}),
@@ -37,10 +43,12 @@ try {
   await dialog.getByRole('button',{name:'检查当前文档',exact:true}).click();
   await dialog.getByRole('button',{name:/标题层级跳跃/}).waitFor();
   assert.match(await dialog.innerText(),/本地图片缺失/);
+  assert.deepEqual(await dialog.locator('.tools-compatibility li strong').allTextContents(),
+    ['段落对齐 × 1','文字颜色 × 1','表格列宽 × 1','文字高亮 × 1','公式 × 1','ECharts 图表 × 2','动态目录 × 1','HTML 格式 × 1','脚注 × 1']);
   await dialog.getByRole('button',{name:/标题层级跳跃/}).click();
   await dialog.waitFor({state:'hidden'});
   assert.equal(await dialog.isVisible(),false);
-  assert.match(await page.locator('.cm-content').innerText(),/Three/);
+  assert.match(await page.locator('#markdownEditor > .cm-editor > .cm-scroller > .cm-content').innerText(),/Three/);
   await open();
   await dialog.getByRole('button',{name:'全文搜索 / 替换',exact:true}).click();
   await dialog.getByRole('button',{name:'选择文件夹',exact:true}).click();
@@ -82,6 +90,7 @@ try {
   await dialog.getByRole('button',{name:'检查当前文档',exact:true}).click();
   await dialog.getByRole('button',{name:/标题层级跳跃/}).waitFor();
   assert.ok(!(await dialog.innerText()).includes('锚点未找到'));
+  assert.deepEqual(await dialog.locator('.tools-compatibility li strong').allTextContents(),['HTML 格式 × 1']);
   assert.equal(await page.locator('#editorPreviewContent #quoted-more-1').count(),1);
   assert.equal(await page.locator('#editorPreviewContent #html-2').count(),1);
   await dialog.getByRole('button',{name:'模板中心',exact:true}).click();

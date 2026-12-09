@@ -7,6 +7,7 @@ import { imageDefinitionsField, imageDefinitionsFor } from './editor-reference-c
 import { imageDataDecorations, sourceImageFolding, sourceImagePhrases } from './source-image-folding.js';
 import { createImageLoadSession } from './image-load-session.js';
 import {afterComposition, transactionComposing} from './editor-composition.js';
+import { viewerFeature } from './viewer-compatibility.js';
 export { sourceImageFolding, sourceImagePhrases };
 import { alignedImageSource, imageAlignment, editorImageItems, editorImageGroups, canJoinImageGroups, imageRowSource, separateImageChanges, alignImageChanges, imageDimensions, imageDimensionStyle, resizeImageChanges } from './image-layout.js';
 
@@ -42,7 +43,9 @@ function rememberImageFrame(frame, view, record) {
   measured.set(record.layoutKey, { width, height });
   if (measured.size > 128) measured.delete(measured.keys().next().value);
 }
+const imageSizeHint = viewerFeature('image','en').hint, rowHint = viewerFeature('row','en').hint;
 export const imagePreviewPhrases = {
+  [imageSizeHint]: viewerFeature('image','zh-CN').hint, [rowHint]: viewerFeature('row','zh-CN').hint,
   'Embedded image': '内嵌图片', 'Local image': '本地图片', 'Online image': '在线图片', 'Image group': '图片组',
   'View image': '查看大图', 'Adjust size':'调整尺寸', '% of cell width':'%（单元格宽度）',
   '$ images': '$ 张图片', 'Show source': '查看源码', 'Hide source': '收起源码',
@@ -264,6 +267,7 @@ class ImageWidget extends WidgetType {
       const heightInput = document.createElement('input'); heightInput.type = 'number'; heightInput.min = '1'; heightInput.max = '4096'; heightInput.inputMode = 'numeric'; heightInput.dataset.imageSize = 'height'; heightLabel.append(heightInput);
       const px = document.createElement('span'); px.className = 'cm-image-size-unit'; px.textContent = 'px'; heightLabel.append(px);
       for (const action of ['apply-size', 'reset-size']) { const button = document.createElement('button'); button.type = 'button'; button.dataset.imageSizeAction = action; sizeTools.append(button); }
+      const note = document.createElement('small'); note.className = 'viewer-hint'; note.textContent = this.labels[imageSizeHint]; sizeTools.append(note);
       // Single-image actions share one wrapping overlay. Independent left/right
       // overlays can cover each other in a narrow split editor and trigger the
       // wrong action. Groups expose one selected image's panel in that overlay.
@@ -319,7 +323,7 @@ class ImageWidget extends WidgetType {
       button.hidden = (group.open && action !== 'source') || (action === 'split' && !group.row);
       if (action === 'source') button.setAttribute('aria-expanded', String(group.open));
       button.disabled = action === 'join' && !this.joinable;
-      if (action === 'join') button.title = this.labels['Only adjacent image-only blocks can join; up to six images per row'];
+      if (action === 'join') button.title = this.labels['Only adjacent image-only blocks can join; up to six images per row'] + ' · ' + this.labels[rowHint];
       button.onmousedown = event => event.preventDefault();
       button.onclick = () => {
         const current = this.current(view); if (!current) return;

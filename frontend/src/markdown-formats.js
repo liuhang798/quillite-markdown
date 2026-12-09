@@ -1,4 +1,7 @@
 import { markdownParser } from './markdown-parser.js';
+import { parser as htmlParser } from '@lezer/html';
+import { escapedAt } from './math-delimiters.js';
+import { mathInlineSyntax } from './math-syntax.js';
 import { frontmatterRange } from './frontmatter.js';
 import { scanMarkdownFormulas } from './formula-editing.js';
 
@@ -120,6 +123,78 @@ export function renderFootnoteSection(notes, parseContent, label) {
   return `<section class="footnotes" aria-label="${label}"><hr><ol>${items}</ol></section>`;
 }
 
+function codeTags(raw,block,visit) {
+  if(!/<\/?code(?=[\s/>])/i.test(raw))return;
+  if(!block){
+    const m=/^<(\/?)code(?=[\s/>])/i.exec(raw);
+    if(m)visit(0,raw.length,!!m[1]);
+    return;
+  }
+  htmlParser.parse(raw).iterate({enter(h){
+    if(!/^(?:OpenTag|CloseTag|MismatchedCloseTag|SelfClosingTag)$/.test(h.name))return;
+    const name=h.node.getChild('TagName');
+    if(name&&raw.slice(name.from,name.to).toLowerCase()==='code')visit(h.from,h.to,h.name.endsWith('CloseTag'));
+    return false;
+  }});
+}
+
+// Only inspect HTML tokens, never tag-shaped text inside code fences, comments
+// or attribute values. Standalone opening/closing tags can be different blocks.
+export function literalHtmlCodeRanges(source, tree, excluded = () => false) {
+  if(!/<code[\s/>]/i.test(source))return [];
+  const ranges=[];let start=0, depth=0;
+  function tag(from,to,closing){
+    if(excluded(from,to))return;
+    if(!closing){if(!depth)start=from;depth++;}
+    else if(depth && !--depth)ranges.push({from:start,to});
+  }
+  tree.iterate({enter(n){
+    if(n.name!=='HTMLTag' && n.name!=='HTMLBlock')return;
+    const raw=source.slice(n.from,n.to);
+    codeTags(raw,n.name==='HTMLBlock',(a,b,closing)=>tag(n.from+a,n.from+b,closing));
+    return false;
+  }});
+  if(depth)ranges.push({from:start,to:source.length});
+  return ranges;
+}
+
+// A blank line resets Marked's inline lexer, but does not close an actual
+// HTML code element. Restore only our own highlight tokens there. Keep raw
+// source, line mapping and the normal HTML sanitizer unchanged.
+export function protectLiteralCodeHighlights(blocks) {
+  function group(tokens,initial=0) {
+    let depth=initial;
+    function visit(t){
+      if(!depth && (!t.raw || !/<code[\s/>]/i.test(t.raw)))return;
+      if(t.type==='html'){
+        codeTags(t.raw,t.block,(_a,_b,close)=>{depth=Math.max(0,depth+(close?-1:1));});
+      }else if(depth && t.type==='highlight'){
+        t.type='text';t.text=t.raw;t.escaped=false;delete t.tokens;
+      }else if(t.type==='table'){
+        for(const row of [t.header,...t.rows])for(const cell of row)group(cell.tokens,depth);
+      }else if(t.items){
+        for(const item of t.items)group(item.tokens,depth);
+      }else if(t.type==='blockquote')group(t.tokens,depth);
+      else if(t.tokens)for(const child of t.tokens)visit(child);
+    }
+    for(const t of tokens)visit(t);
+  }
+  group(blocks);return blocks;
+}
+
+// Caller supplies one prose block and its syntax exclusions. A soft break
+// is not the end of a paragraph; neither delimiter may be inside an atom.
+export function* legacyHighlightPairs(raw, eligible) {
+  let opening=-1;
+  for(const match of raw.matchAll(/==/g)){
+    const at=match.index;
+    if(escapedAt(raw,at)||!eligible(at))continue;
+    if(opening>=0&&at>opening+2&&/\S/.test(raw[at-1])){
+      yield {from:opening,to:at+2};opening=-1;
+    }else if(opening<0&&/\S/.test(raw[at+2]||''))opening=at;
+  }
+}
+
 export const highlightExtension = {
   name: 'highlight',
   level: 'inline',
@@ -127,14 +202,40 @@ export const highlightExtension = {
     return source.indexOf('==');
   },
   tokenizer(source) {
-    const match = /^==(?=\S)([\s\S]*?\S)==/.exec(source);
-    if (!match) return undefined;
-    return {
-      type: 'highlight',
-      raw: match[0],
-      text: match[1],
-      tokens: this.lexer.inlineTokens(match[1])
-    };
+    if(this.lexer.state.inRawBlock || !/^==(?=\S)/.test(source) || source.indexOf('==',2)<0)return;
+    // Source is one inline Markdown context. Consume code spans, real HTML
+    // tags and math as atoms: '==' inside any of them is not a closing mark.
+    const tokens=this.lexer.tokenizer, next=/==|\x60+|\\\(|\$|<|!?\[/g;
+    next.lastIndex=2;
+    let code=0,m;
+    while((m=next.exec(source))){
+      const at=m.index, symbol=m[0];
+      if(!code&&escapedAt(source,at))continue;
+      if(symbol==='<'){
+        const rest=source.slice(at),tag=tokens.rules.inline.tag.exec(rest)||tokens.rules.inline.autolink.exec(rest);
+        if(tag){
+          if(/^<code(?=[\s/>])/i.test(tag[0]))code++;
+          else if(/^<\/code\s*>$/i.test(tag[0])&&code)code--;
+          next.lastIndex=at+tag[0].length;
+        }
+      }else if(!code&&symbol.endsWith('[')){
+        // Skip a complete link/image, including reference IDs and titles.
+        // Do not tokenize its label twice or change the lexer's link state.
+        const rest=source.slice(at),rules=tokens.rules.inline;
+        const link=rules.link.exec(rest)||rules.reflink.exec(rest);
+        if(link)next.lastIndex=at+link[0].length;
+      }else if(!code){
+        if(symbol==='=='&&at>2&&/\S/.test(source[at-1])){
+          const text=source.slice(2,at);
+          return {type:'highlight',raw:source.slice(0,at+2),text,tokens:this.lexer.inlineTokens(text)};
+        }
+        if(symbol!=='=='){
+          const rest=source.slice(at);
+          const atom=symbol[0]==='\x60'?tokens.codespan(rest):mathInlineSyntax.tokenizer(rest);
+          if(atom)next.lastIndex=at+atom.raw.length;
+        }
+      }
+    }
   },
   renderer(token) {
     return `<mark class="markdown-highlight">${this.parser.parseInline(token.tokens)}</mark>`;

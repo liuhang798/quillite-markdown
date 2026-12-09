@@ -6,6 +6,10 @@ These are focused regression entry points, not a claim of exhaustive coverage of
 
 ## 基础检查 / Core checks
 
+生产错误回归：在 frontend 内运行 `node tests/browser-production-errors.mjs`。使用普通合成文档和模拟解析异常，覆盖读取预处理、完整原文回退、编辑目录、继续打开下一篇，以及剪贴板图片读取过程中切换文档不写旧附件。`tests/error-recovery.test.mjs` 验证读取权限丢失、恢复与冲突保护；`tests/expected-ai-quota.test.mjs` 区分 AI 限流和应保留的服务故障。
+
+该浏览器用例还会延迟一次后台读取，实际编辑并点击保存，再返回旧快照，验证正文和撤回历史保留；模拟整篇目录解析失败后继续编辑并恢复目录。运行 `go test ./internal/desktop -run TestDocumentReadBridgeErrorUsesNativeCause` 验证文件名含错误关键字时仍按原生错误分类。
+
 Issue #23：`go test ./internal/desktop -run TestIndexedTextPackRoundTrip -count=1 -v` 验证首次打开、加图保存、重开与恢复，核对附件、正文及第三方元数据。设置环境变量 `QUILLITE_LARGE_BUNDLE_TEST=1` 切换至约 170 MiB 的 226 图样例，检查各阶段累计分配（测试临时目录需约 1 GiB 空间）。前端运行 `node tests/browser-bundle-images.mjs`，分别设置 `BUNDLE_BROWSER=chromium` 和 `webkit`，检查 DPR=2 下的包内主图、读取中授权、跨屏重复图片和导出。
 
 同一条反馈的图片授权与离线保存回归：在上述两种浏览器中检查单击加载、重新打开已授权文档、同名文档隔离、「管理图片权限」的全局选项和撤销单张替换。运行 `go test ./internal/desktop -run TestOffline -count=1 -v`，使用模拟图片服务核对单张暂存后保存、三种来源的部分成功另存、重复引用、原包元数据、拒绝覆盖及中途取消。失败图片不能破坏正文，也不能把输出报告为完全离线。
@@ -30,6 +34,12 @@ node scripts/test-release-safety.mjs
 Build the frontend before Go tests so embedded assets exist. `GO_EXECUTABLE` can select the Go binary used by the release safety gate.
 
 ## 浏览器回归 / Browser regressions
+
+对照阅读（[#26](https://github.com/liuhang798/quillite-markdown/issues/26)）：在 `frontend` 运行 `node tests/browser-comparison-reader.mjs`。阅读页「更多」应在宽窄窗口都可用；只展开菜单、取消选择、选中当前文档，均不得读取第二份正文或创建对照内容。选择不同文件后才读取一次；切换主文档后返回的旧选择作废。右栏继续只读。独立双窗口编辑仍是单独需求，不在本次实现内。
+
+对照阅读的长文档用例直接滚动右栏：先验证末尾代码块尚未高亮，滚动后再验证关键字实际高亮。Windows 的 Playwright WebKit 对 Shadow DOM 内代码元素调用自动滚动时曾返回成功，但右栏仍停在顶部。Chromium 和 WebKit 均应运行完整用例；本机 WebKit 不能代替 macOS 真机验收。
+
+正文排版与段落对齐：在 `frontend` 运行 `node tests/browser-body-typography.mjs`，实测即时编辑、预览、导出正文、跨段撤销和清除，以及明暗主题下的设置预览、取消、保存和恢复默认。`tests/paragraph-layout.test.mjs` 覆盖结构边界；Go 回归 `TestExportParagraphAlignmentIsPresentationIndependent` 和 `TestBuildDOCXParagraphAlignment` 检查 HTML、PDF 打印输入与 Word 段落属性。
 
 测试使用隔离浏览器上下文与合成文档，不应连接真实用户文件或已登录的日常浏览器。需要 Playwright 模块与 Chromium；默认从模块路径查找 Playwright，可用 `PLAYWRIGHT_MODULE` 指定绝对路径，并用 `BROWSER_EXECUTABLE` 指定浏览器。
 

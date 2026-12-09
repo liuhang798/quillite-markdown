@@ -2,7 +2,27 @@
 
 All notable changes to Quillite Markdown are documented here.
 
-## Unreleased / 未发布
+## [3.4.0] - 2026-12-09
+
+### 简体中文
+
+- 正文排版新增首行缩进和段落间距（仅本机显示）；工具栏「段落对齐」可对一个或多个正文段落左对齐、居中、右对齐或清除。对齐随文档保存，支持撤销；无法确认公式边界时不改原文。
+- 文档高亮使用 `<mark>`，支持跨段落和列表，兼容原有 `==高亮==`。修复跨行标签外露，以及高亮误改公式、代码、引用链接、脚注或粗斜体的问题。含脚注的文档在主阅读区和对照栏都能原样显示代码示例中的 `==`。
+- 即时渲染表格支持右键插入行或列，插入后直接定位新单元格；保留已有列宽及单元格内以反斜杠结尾的路径。
+- 阅读页「更多 → 对照阅读…」可选择第二份文档，选定后才加载只读右栏。取消选择不会改变当前文档。扩展格式增加兼容性说明，「文档检查」可列出其他查看器可能忽略的格式。
+- TextPack／TextBundle 保存时立即显示进度；等待上一份文档、写入失败或保存期间又有输入时，会区分状态，不把未写入的内容显示为「已保存」。
+- 重启时恢复上次正常退出时的普通或最大化窗口。修复迟到的后台刷新覆盖新输入或撤销记录、切换文档后导出混入其他正文，以及文件被占用时误报缺失。
+- Markdown 或目录解析超出限制时仍可查看完整原文并继续编辑。支持将简单剪贴板 SVG 转为 PNG；粘贴期间切换文档不会向旧文档写附件。AI 服务暂不可用时会提示稍后重试，不自动重发分块请求。
+
+### English
+
+- Set first-line indentation and paragraph spacing as local reading preferences. Use **Paragraph alignment** to align or clear one or more prose paragraphs in the document. Undo is supported; uncertain formula boundaries leave the source unchanged.
+- Highlight across paragraphs and list items with `<mark>`, while keeping legacy `==highlights==`. Multiline highlights render correctly and preserve math, code, reference links, footnotes and emphasis. Both reading panes retain literal `==` in code examples in documents with footnotes.
+- Right-click a live table cell to insert a row or column and focus the new cell. Existing column widths and paths ending in a backslash are preserved.
+- Choose **More → Read alongside…** to open a second document on demand. Cancelling leaves both panes unchanged. Formatting tools and Document Check now flag features other Markdown viewers may not display.
+- TextPack and TextBundle saves show progress immediately. Waiting for a previous document, failed writes and edits made during a save are distinguished from fully saved content.
+- Restore the previous normal or maximized window on startup. Delayed refreshes no longer overwrite edits or undo history; switching documents no longer mixes export content, and locked files are not misreported as missing.
+- Open the complete source and continue editing when Markdown or outline parsing reaches a limit. Paste simple SVGs as PNG without writing stale attachments after a document switch. A temporarily unavailable AI service now prompts a manual retry without resending chunks.
 
 ## [3.3.0] - 2026-11-27
 

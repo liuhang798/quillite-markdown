@@ -48,7 +48,7 @@ test('documents removed outside the app become unavailable without software-erro
   assert.match(renderer, /import \{[^}]*isMissingDocumentError[^}]*\} from '\.\/library-state\.js'/);
   assert.match(renderer, /async function loadFile\(filePath, \{ fragment = '' \} = \{\}\)[\s\S]*if \(isMissingDocumentError\(error\)\) \{[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.open'\)/);
   assert.match(renderer, /async function editRecentDocument\(filePath\)[\s\S]*if \(isMissingDocumentError\(error\)\) \{[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.open-recent'\)/);
-  assert.match(renderer, /missingCurrentFilePath = requestedPath;[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*if \(requestedSession === state.documentSession && firstMissingNotice\) showToast\(t\('currentDocumentMissing'\), 'warning'\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.refresh'\)/);
+  assert.match(renderer, /missingCurrentFilePath = requestedPath;[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*if \(stillCurrent\(\) && firstMissingNotice\) showToast\(t\('currentDocumentMissing'\), 'warning'\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.refresh'\)/);
 });
 
 test('macOS recent documents recover protected-folder access through a user-authorized open panel', () => {
@@ -207,9 +207,9 @@ test('reader search includes Markdown inline code and fenced code text', () => {
 
 test('returning to the app reloads an externally changed document without overwriting local edits', () => {
   assert.match(renderer, /async function refreshCurrentFileFromDisk\(\)/);
-  assert.match(renderer, /if \(!state\.currentFile\?\.path \|\| state\.documentConflict \|\| state\.dirty \|\| state\.saving \|\| externalRefreshInProgress\) return/);
+  assert.match(renderer, /if \(!state\.currentFile\?\.path \|\| state\.documentConflict \|\| state\.dirty \|\| state\.saving\) return/);
   assert.match(renderer, /const refreshed = await window\.quilliteMarkdown\.readFile\(requestedPath\)/);
-  assert.match(renderer, /if \(requestedSession !== state.documentSession \|\| !state\.currentFile \|\| !sameDocumentPath\(state\.currentFile\.path, requestedPath\) \|\| state\.dirty \|\| state\.saving\) return/);
+  assert.match(renderer, /readFile\(requestedPath\);\s*readingFile = false;\s*if \(!stillCurrent\(\)\) return/);
   assert.match(renderer, /window\.addEventListener\('focus', \(\) => \{[\s\S]*scheduleMacWindowModeSync\(\);[\s\S]*refreshCurrentFileFromDisk\(\);[\s\S]*\}\)/);
 });
 
@@ -417,7 +417,8 @@ test('images support links, asset imports, drag and paste, and display scaling',
   assert.match(renderer, /window\.quilliteMarkdown\.chooseImageFiles\(path\)/);
   assert.match(renderer, /async function importAndInsertImage\(sourcePath, description = '', view = codeEditor\)/);
   assert.match(renderer, /window\.quilliteMarkdown\.importImage\(target\.resourcePath \|\| target\.path, sourcePath\)/);
-  assert.match(renderer, /window\.quilliteMarkdown\.savePastedImage\(path, await fileAsDataURL\(file\)\)/);
+  assert.match(renderer, /imageFile = await rasterizeClipboardSvg\(file\)/);
+  assert.match(renderer, /await fileAsDataURL\(imageFile\);[\s\S]*?if \(!imageInsertionCurrent\(target, true\)\)[\s\S]*?window\.quilliteMarkdown\.savePastedImage\(path, data\)/);
   assert.match(renderer, /imageInsertionTargetCurrent\(target, codeEditor, state\.documentSession, state\.currentFile\?\.path, state\.editing\)/);
   assert.match(renderer, /codeEditor\.contentDOM\.addEventListener\('paste', handleEditorPaste, true\)/);
   assert.match(renderer, /if \(state\.editing && IMAGE_FILE_PATTERN\.test\(filePath\)\)/);
@@ -524,7 +525,8 @@ test('reader header exposes one responsive Export document action', () => {
   assert.doesNotMatch(documentActionsMenu, /data-document-action="export-(?:word|html|pdf)"/);
   assert.match(styles, /\.document-meta \{[^}]*container-type: inline-size;/);
   assert.match(styles, /\.text-button\.close-preview-button \{ color: var\(--accent-strong\); \}/);
-  assert.match(styles, /@container \(max-width: 720px\) \{[\s\S]*\.document-actions > \.document-action-collapsible \{ display: none; \}[\s\S]*\.document-actions-more \{ display: block; \}/);
+  assert.match(styles, /@container \(max-width: 720px\) \{\s*\.document-actions > \.document-action-collapsible \{ display: none; \}/);
+  assert.match(documentActionsMenu, /role="menuitem" data-document-action="compare"/);
   assert.match(renderer, /function runDocumentHeaderAction\(action\)[\s\S]*action === 'save-as'[\s\S]*saveLibraryDocumentAs\(state\.currentFile\.path\)[\s\S]*action === 'export-center'\) openExportCenter\(\)[\s\S]*action === 'print'/);
   assert.match(renderer, /els\.documentActions\.addEventListener\('click', event =>[\s\S]*documentActionsMenu\.classList\.toggle\('hidden', !opening\)[\s\S]*runDocumentHeaderAction\(actionButton\.dataset\.documentAction\)/);
   assert.match(html, /id="documentSummaryPanel"[^>]*aria-live="polite"[\s\S]*id="closeDocumentSummary"[\s\S]*id="documentSummaryProgress"[\s\S]*id="documentSummaryProgressBar"[\s\S]*id="documentSummaryContent"/);
@@ -885,8 +887,8 @@ test('export center groups formats and only exposes settings required by the sel
   assert.match(renderer, /await waitForPreviewImages\(stage\);\s*assertExportImagesReady\(stage\);\s*await embedExportImagesForRaster\(stage, options\.imageScale\)/);
   assert.doesNotMatch(renderer, /imagePlaceholder:/);
   assert.match(renderer, /function createExportImagePageRanges\(stage, maximumContentHeight\)[\s\S]*minimumUsefulBreak[\s\S]*ranges\.push\(\{ start, end \}\)/);
-  assert.match(renderer, /if \(splitIntoPages\) \{[\s\S]*saveExportImagePages\(state\.currentFile\.path, state\.currentFile\.name, format, slices\)[\s\S]*return paths\?\.length \? \{ paths, autoPaginatedLongImage \} : null/);
-  assert.match(renderer, /saveExportImageSlices\(state\.currentFile\.path, state\.currentFile\.name, format, slices\)/);
+  assert.match(renderer, /checkSource\(\);\s*if \(splitIntoPages\) \{[\s\S]*saveExportImagePages\(path, name, format, slices\)[\s\S]*return paths\?\.length \? \{ paths, autoPaginatedLongImage \} : null/);
+  assert.match(renderer, /saveExportImageSlices\(path, name, format, slices\)/);
   assert.match(renderer, /output\?\.autoPaginatedLongImage[\s\S]*longImageAutoPaged[\s\S]*output\.paths\.length/);
   assert.match(renderer, /function setExportInProgress\(inProgress\)[\s\S]*confirmExportCenter\.disabled = state\.exportInProgress[\s\S]*setAttribute\('aria-busy', String\(state\.exportInProgress\)\)/);
   assert.match(renderer, /async function performExportCenter\(\) \{\s*if \(state\.exportInProgress\) return;\s*setExportInProgress\(true\);[\s\S]*finally \{\s*setExportInProgress\(false\)/);

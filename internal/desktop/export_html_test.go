@@ -17,6 +17,25 @@ func TestStandaloneImageTablesRetainReadableColumnsAndNestedReflow(t *testing.T)
 	}
 }
 
+func TestExportParagraphAlignmentIsPresentationIndependent(t *testing.T) {
+	const fragment = `<p align="center"><strong>Heading</strong></p><p align="right">Signature</p><p>Body</p>`
+	for _, format := range []string{"themed", "plain", "pdf"} {
+		var data []byte
+		var err error
+		switch format {
+		case "themed":
+			data, err = buildStandaloneHTML(fragment, "Layout", "en", "light", "#159A63")
+		case "plain":
+			data, err = buildPlainHTML(fragment, "Layout", "en", "", "")
+		case "pdf":
+			data, err = buildPDFHTML(fragment, "Layout", "en", "", "")
+		}
+		if err != nil || !strings.Contains(string(data), fragment) || strings.Contains(string(data), "--body-first-indent") {
+			t.Fatalf("%s: paragraph alignment lost or local preferences leaked: %v", format, err)
+		}
+	}
+}
+
 func TestStandaloneTableAlignmentRemainsVisible(t *testing.T) {
 	data, err := buildStandaloneHTML(`<table><tr><th align="center">Center</th><td align="right">Right</td></tr></table>`, "Table", "en", "light", "#159A63")
 	if err != nil {

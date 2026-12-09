@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/liuhang798/quillite-markdown/v2/docs/reference"
@@ -30,7 +31,7 @@ const (
 	appNameEN       = "Quillite Markdown"
 	legacyAppNameZH = "MD阅读助手"
 	legacyAppNameEN = "MD Reader Assistant"
-	appVersion      = "3.3.0"
+	appVersion      = "3.4.0"
 	maxRecent       = 100
 )
 
@@ -97,6 +98,7 @@ type Preferences struct {
 	FavoriteFileStatuses    []RecentFileStatus `json:"favoriteFileStatuses,omitempty"`
 	DraftFiles              []string           `json:"draftFiles,omitempty"`
 	LastFile                string             `json:"lastFile,omitempty"`
+	WindowMaximized         bool               `json:"windowMaximized,omitempty"`
 	LastSaveDirectory       string             `json:"lastSaveDirectory,omitempty"`
 	ExplorerRoot            string             `json:"explorerRoot,omitempty"`
 	Language                string             `json:"language"`
@@ -191,6 +193,9 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	dirty := a.dirty
 	a.mu.RUnlock()
 	if !dirty {
+		if !wailsruntime.WindowIsMinimised(ctx) && !wailsruntime.WindowIsFullscreen(ctx) {
+			a.rememberWindowMaximized(wailsruntime.WindowIsMaximised(ctx))
+		}
 		return false
 	}
 	// Windows' native Wails warning dialog only exposes an OK button and
@@ -547,13 +552,29 @@ func (a *App) markdownOpenDialogOptions() wailsruntime.OpenDialogOptions {
 }
 
 func (a *App) OpenFile() (*Document, error) {
-	filePath, err := wailsruntime.OpenFileDialog(a.ctx, a.markdownOpenDialogOptions())
+	filePath, err := a.chooseDocumentPath(a.markdownOpenDialogOptions())
 	if err != nil || filePath == "" {
 		return nil, err
 	}
+	return a.ReadFile(filePath)
+}
+
+// ChooseComparisonDocumentPath only chooses a reference. Opening the picker
+// must not read the body, switch the primary document, or change Recent.
+func (a *App) ChooseComparisonDocumentPath() (string, error) {
+	options := a.markdownOpenDialogOptions()
+	options.Title = a.textPackLabel("选择要对照阅读的文档", "Choose a document to read alongside")
+	return a.chooseDocumentPath(options)
+}
+
+func (a *App) chooseDocumentPath(options wailsruntime.OpenDialogOptions) (string, error) {
+	filePath, err := wailsruntime.OpenFileDialog(a.ctx, options)
+	if err != nil || filePath == "" {
+		return "", err
+	}
 	filePath = bundleOpenDocumentPath(filePath)
 	_ = a.rememberMacSecurityScopedPath(filePath, strings.EqualFold(filepath.Ext(filePath), ".textbundle"))
-	return a.ReadFile(filePath)
+	return filePath, nil
 }
 
 // OpenReferenceDocument opens one of the bundled, generated example files.
@@ -937,10 +958,14 @@ func (a *App) ChooseImageFiles(currentFile string) ([]string, error) {
 }
 
 func (a *App) imagePickerOptions() wailsruntime.OpenDialogOptions {
+	pattern := "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.svg;*.bmp"
+	if a.embedsImages() {
+		pattern = "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp"
+	}
 	return wailsruntime.OpenDialogOptions{
 		Title: a.text("selectImage"),
 		Filters: []wailsruntime.FileFilter{
-			{DisplayName: a.text("imageFile"), Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.svg;*.bmp"},
+			{DisplayName: a.text("imageFile"), Pattern: pattern},
 			{DisplayName: a.text("allFiles"), Pattern: "*.*"},
 		},
 	}
@@ -1244,7 +1269,28 @@ func (a *App) OpenFolder() (*FolderResult, error) {
 }
 
 func (a *App) ReadFile(filePath string) (*Document, error) {
-	return a.readDocument(filePath, true)
+	doc, err := a.readDocument(filePath, true)
+	return doc, documentReadBridgeError(filePath, err)
+}
+
+// Wails delivers errors to JS as strings. Classify the native cause, not
+// localized OS text (which also contains the user-controlled filename).
+func documentReadBridgeError(filePath string, err error) error {
+	var pathErr *os.PathError
+	if err == nil || !errors.As(err, &pathErr) {
+		return err
+	}
+	switch {
+	case errors.Is(pathErr.Err, os.ErrPermission):
+		return fmt.Errorf("DOCUMENT_READ_DENIED: %w", err)
+	case errors.Is(pathErr.Err, os.ErrNotExist), errors.Is(pathErr.Err, syscall.ENOTDIR):
+		source, absErr := filepath.Abs(filePath)
+		// A missing package member or internal workspace is not a missing document.
+		if absErr == nil && sameFilesystemPath(bundleOpenDocumentPath(source), pathErr.Path) {
+			return fmt.Errorf("DOCUMENT_READ_MISSING: %w", err)
+		}
+	}
+	return fmt.Errorf("DOCUMENT_READ_FAILED: %w", err)
 }
 
 // OpenRecentFile opens a user-selected library record. macOS protects files in
@@ -1258,12 +1304,12 @@ func (a *App) ReadFile(filePath string) (*Document, error) {
 func (a *App) OpenRecentFile(filePath string) (*Document, error) {
 	document, err := a.readDocument(filePath, true)
 	if err == nil || !isDocumentAccessDenied(goruntime.GOOS, err) {
-		return document, err
+		return document, documentReadBridgeError(filePath, err)
 	}
 
 	cleaned, cleanErr := filepath.Abs(filepath.Clean(filePath))
 	if cleanErr != nil {
-		return nil, err
+		return nil, documentReadBridgeError(filePath, err)
 	}
 	options := a.markdownOpenDialogOptions()
 	options.Title = a.text("reauthorizeDocument")
@@ -1282,7 +1328,7 @@ func (a *App) OpenRecentFile(filePath string) (*Document, error) {
 		return nil, errMacDocumentAccessNotGranted
 	}
 	_ = a.rememberMacSecurityScopedPath(selected, false)
-	return a.readDocument(selected, true)
+	return a.ReadFile(selected)
 }
 
 func isDocumentAccessDenied(platform string, err error) bool {

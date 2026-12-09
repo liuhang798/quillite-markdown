@@ -7,7 +7,7 @@ const renderer = readFileSync(new URL('../src/renderer.js', import.meta.url), 'u
 const css = readFileSync(new URL('../src/body-typography.css', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const defaults = { chineseFont: 'follow', englishFont: 'follow', formulaSize: 'standard', lineSpacing: 'standard' };
+const defaults = { chineseFont: 'follow', englishFont: 'follow', formulaSize: 'standard', lineSpacing: 'standard', firstLineIndent:'none', paragraphSpacing:'standard' };
 
 test('eleven distinct styles round-trip and migrate custom pairs without loss', () => {
   assert.equal(BODY_STYLES.length, 11);
@@ -15,12 +15,12 @@ test('eleven distinct styles round-trip and migrate custom pairs without loss', 
   for (const [id, chineseFont, englishFont] of BODY_STYLES) {
     for (const formulaSize of ['small', 'standard', 'large']) {
       const settings = typographyForStyle(id, formulaSize);
-      assert.deepEqual(settings, { chineseFont, englishFont, formulaSize, lineSpacing: 'standard' });
+      assert.deepEqual(settings, { ...defaults, chineseFont, englishFont, formulaSize });
       assert.equal(bodyStyleFor(settings), id);
       assert.match(html, new RegExp(`value="${id}"`));
     }
   }
-  const legacy = { chineseFont: 'kaiti', englishFont: 'arial', formulaSize: 'small', lineSpacing: 'loose' };
+  const legacy = { ...defaults, chineseFont: 'kaiti', englishFont: 'arial', formulaSize: 'small', lineSpacing: 'loose' };
   assert.equal(bodyStyleFor(legacy), 'legacy');
   assert.deepEqual(typographyForStyle('legacy', 'large', legacy), { ...legacy, formulaSize: 'large' });
   assert.deepEqual(typographyForStyle('__proto__', 'standard'), defaults);
@@ -66,7 +66,7 @@ test('body typography migrates missing, corrupt and arbitrary font input to safe
   }
   assert.deepEqual(readBodyTypography({ getItem: () => '{bad' }), defaults);
   assert.deepEqual(readBodyTypography({ getItem() { throw new Error('storage denied'); } }), defaults);
-  assert.deepEqual(normalizeBodyTypography({ chineseFont: ' SONGTI ', englishFont: ' GEORGIA ', formulaSize: ' LARGE ' }), { chineseFont: 'songti', englishFont: 'georgia', formulaSize: 'large', lineSpacing: 'standard' });
+  assert.deepEqual(normalizeBodyTypography({ chineseFont: ' SONGTI ', englishFont: ' GEORGIA ', formulaSize: ' LARGE ' }), { ...defaults, chineseFont: 'songti', englishFont: 'georgia', formulaSize: 'large' });
 });
 
 test('all Chinese/English combinations share one presentation-only stack and local fallback', () => {
@@ -97,7 +97,8 @@ test('applying typography updates CSS metrics only and preserves editor state', 
   applyBodyTypography({ chineseFont: 'kaiti', englishFont: 'arial', formulaSize: 'large' }, { setProperty: (key, value) => values.set(key, value) }, editor);
   assert.equal(measured, 1);
   assert.equal(values.get('--math-font-scale'), 1.35);
-  assert.equal(values.size, 3);
+  assert.equal(values.get('--body-first-indent'), '0em');
+  assert.equal(values.get('--body-paragraph-gap'), '1.25em');
   assert.equal(values.get('--body-line-height'), 1.86);
   assert.equal(values.get('--body-font-family'), '"Quillite Chinese kaiti", "Quillite English arial", var(--app-font-family)');
   assert.doesNotThrow(() => applyBodyTypography({}, { setProperty() {} }, null));

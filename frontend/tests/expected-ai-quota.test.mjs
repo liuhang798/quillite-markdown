@@ -36,6 +36,9 @@ test('only the exact known AI quota error is an expected AI account condition', 
     'AI_PROVIDER_ERROR: unknown service failure',
     'AI_QUOTA_EXCEEDED_UNKNOWN: different failure',
     'Unexpected error while handling AI_QUOTA_EXCEEDED',
+    'AI_RATE_LIMITED_UNKNOWN: different failure',
+    'unexpected HTTP 429 in plugin',
+    'AI service returned HTTP 503: Service temporarily unavailable',
     'quota calculation crashed',
   ]) assert.equal(context.isExpectedOperationalError(error, 'ai.summary'), false);
 });
@@ -45,10 +48,12 @@ const element = () => ({
   classList: {add() {}, remove() {}},
 });
 
-test('a quota rejection stays a visible failed summary, leaves the source unchanged and does not retry', async () => {
-  for (const [failure, expectedReports] of [
-    ['AI_QUOTA_EXCEEDED: provider credits or quota exhausted', 0],
-    ['AI_PROVIDER_ERROR: unknown service failure', 1],
+test('explicit provider limits remain visible without retries; other provider failures remain reportable', async () => {
+  for (const [failure, expectedReports, hint] of [
+    ['AI_QUOTA_EXCEEDED: provider credits or quota exhausted', 0, 'aiQuotaExceededHint'],
+    ['AI_RATE_LIMITED: HTTP 429; provider request or plan limit reached', 0, 'aiRateLimitedHint'],
+    ['AI service returned HTTP 503: Service temporarily unavailable', 1, 'aiServiceUnavailableHint'],
+    ['AI_PROVIDER_ERROR: unknown service failure', 1, 'aiProviderFailureHint'],
   ]) {
     const original = '# Unchanged original';
     const els = Object.fromEntries(['documentSummaryStatus', 'documentSummaryConsent', 'documentSummaryPrivacy',
@@ -72,7 +77,7 @@ test('a quota rejection stays a visible failed summary, leaves the source unchan
     assert.equal(requests, 1);
     assert.equal(context.state.currentFile.content, original);
     assert.match(els.documentSummaryStatus.textContent, /^aiSummaryFailed: /);
-    if (!expectedReports) assert.equal(els.documentSummaryStatus.textContent, 'aiSummaryFailed: aiQuotaExceededHint');
+    assert.equal(els.documentSummaryStatus.textContent, 'aiSummaryFailed: ' + hint);
     assert.equal(reports.length, expectedReports);
     assert.equal(els.documentSummaryButton.disabled, false);
     assert.equal(els.confirmDocumentSummary.disabled, false);

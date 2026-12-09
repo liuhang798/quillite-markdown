@@ -231,7 +231,7 @@ func (b *docxBuilder) renderBlock(node *html.Node, listLevel int) {
 		level, _ := strconv.Atoi(tag[1:])
 		b.writeParagraph("Heading"+strconv.Itoa(level), 0, b.inlineRuns(node, docxFormat{}))
 	case "p":
-		b.writeParagraph("Normal", listLevel, b.inlineRuns(node, docxFormat{}))
+		b.writeAlignedParagraph("Normal", listLevel, b.inlineRuns(node, docxFormat{}), htmlAttribute(node, "align"))
 	case "blockquote":
 		wroteParagraph := false
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
@@ -549,6 +549,10 @@ func (b *docxBuilder) inlineRuns(node *html.Node, format docxFormat) []docxRun {
 }
 
 func (b *docxBuilder) writeParagraph(style string, indentLevel int, runs []docxRun) {
+	b.writeAlignedParagraph(style, indentLevel, runs, "")
+}
+
+func (b *docxBuilder) writeAlignedParagraph(style string, indentLevel int, runs []docxRun, align string) {
 	runs = removeDuplicateMathSourceRuns(runs)
 	// A display:block aligned image has its own paragraph, not the alignment
 	// of adjacent prose. Preserve the surrounding runs in their original order.
@@ -558,12 +562,12 @@ func (b *docxBuilder) writeParagraph(style string, indentLevel int, runs []docxR
 			if run.Image == nil || run.Image.Alignment == "" {
 				continue
 			}
-			b.writeParagraph(style, indentLevel, runs[start:index])
+			b.writeAlignedParagraph(style, indentLevel, runs[start:index], align)
 			b.writeParagraph(style, indentLevel, runs[index:index+1])
 			start = index + 1
 		}
 		if start > 0 {
-			b.writeParagraph(style, indentLevel, runs[start:])
+			b.writeAlignedParagraph(style, indentLevel, runs[start:], align)
 			return
 		}
 	}
@@ -579,6 +583,8 @@ func (b *docxBuilder) writeParagraph(style string, indentLevel int, runs []docxR
 	}
 	if len(runs) == 1 && runs[0].Image != nil && runs[0].Image.Alignment != "" {
 		b.body.WriteString(`<w:jc w:val="` + runs[0].Image.Alignment + `"/>`)
+	} else if align == "left" || align == "center" || align == "right" {
+		b.body.WriteString(`<w:jc w:val="` + align + `"/>`)
 	}
 	b.body.WriteString(`</w:pPr>`)
 	for _, run := range runs {

@@ -1,4 +1,5 @@
 import { BUILTIN_TEMPLATES, TOOL_LIMITS, checkMarkdown, diagnosticSummary, parseCustomTemplates, renderDocumentTemplate } from './document-tools-core.js';
+import { viewerFeature } from './viewer-compatibility.js';
 
 // Native modal keeps the editor inert and traps focus. Render all document,
 // filename and diagnostic data as text, never as HTML.
@@ -67,19 +68,37 @@ export function createDocumentTools(host) {
   function checkView() {
     body.append(node('p', text('只检查当前文本，不自动修改。支持常见 Markdown 语法；本地图片无法访问也会列为待核对。最多检查 2 MiB / 128 张图片。', 'Checks current text without changing it. Common Markdown syntax; inaccessible local images need review. Limit: 2 MiB / 128 images.')));
     body.append(button(text('检查当前文档', 'Check document'), async () => {
+      list.replaceChildren(); report.replaceChildren();
       context = host.context(); if (!context.path) return message(text('请先打开文档。', 'Open a document first.'));
-      const result = checkMarkdown(context.content, host.checkAnchors), missing = await host.api.checkDocumentAssets(context.resourcePath || context.path, result.assets.map(a => a.ref));
-      if (!current()) return message(text('文档已切换，请重新检查。', 'Document changed; check again.'));
+      const checked = context, request = generation, plainText = /\.txt$/i.test(checked.path);
+      let features = [];
+      const result = checkMarkdown(checked.content, source => host.checkAnchors(source, plainText ? null : items => { features = items; }));
+      const missing = await host.api.checkDocumentAssets(checked.resourcePath || checked.path, result.assets.map(a => a.ref));
+      if (request !== generation) return;
+      if (!current() || host.context().content !== checked.content) return message(text('文档已改变，请重新检查。', 'Document changed; check again.'));
       for (const asset of result.assets) if (missing.includes(asset.ref)) result.issues.push({ code: 'image', line: asset.line, detail: asset.ref });
-      list.replaceChildren();
       const names = { fence: text('代码围栏未闭合', 'Unclosed code fence'), heading: text('标题层级跳跃', 'Skipped heading level'), table: text('表格列数不一致', 'Inconsistent table columns'), anchor: text('锚点未找到（按本应用标题 ID）', 'Anchor not found (application heading IDs)'), image: text('本地图片缺失或无权访问', 'Missing or inaccessible local image') };
       for (const issue of result.issues) list.append(button(`${issue.line} · ${names[issue.code]} ${issue.detail || ''}`, async () => {
         if (!current() || host.context().content !== context.content) return message(text('文本已改变，请重新检查。', 'Text changed; check again.'));
         await leaveForDocument(() => host.locate(context.path, issue.line));
       }));
       message(`${result.issues.length} ${text('项待核对', 'items to review')}${result.limited ? text('（已达检查上限）', ' (limit reached)') : ''}`);
+      if (!plainText) {
+        report.append(node('h3', text('跨查看器兼容性', 'Compatibility with other viewers')));
+        if (!features.length) {
+          report.append(node('p', text('未发现本项检查涵盖的扩展写法。', 'No extensions covered by this check were found.')));
+        } else {
+          const rows = node('ul');
+          for (const { id, count } of features) {
+            const feature = viewerFeature(id, checked.language), item = node('li');
+            item.append(node('strong', feature.label + ' × ' + count), node('small', feature.hint, 'viewer-hint'));
+            rows.append(item);
+          }
+          report.append(rows, node('p', text('这些是显示差异，不是文档错误。分享源文档时请附上引用的本地资源；要保留版式，可导出 PDF。', 'These are display differences, not document errors. Include referenced local assets when sharing the source, or export a PDF to preserve the layout.')));
+        }
+      }
     }, true));
-    const list = node('div', null, 'tools-list'); body.append(list);
+    const list = node('div', null, 'tools-list'), report = node('section', null, 'tools-compatibility'); body.append(list, report);
   }
   function searchView() {
     let root = context.root || '', plan = null;

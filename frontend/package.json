@@ -1,7 +1,7 @@
 {
   "name": "quillite-markdown-wails-frontend",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.4.0",
   "type": "module",
   "scripts": {
     "prepare:mermaid": "node scripts/prepare-mermaid.mjs",
@@ -22,6 +22,7 @@
     "@codemirror/view": "^6.38.1",
     "@lezer/common": "1.5.2",
     "@lezer/highlight": "^1.2.1",
+    "@lezer/html": "1.3.13",
     "@lezer/markdown": "1.7.2",
     "codemirror": "^6.0.2",
     "dictionary-en": "^4.0.0",

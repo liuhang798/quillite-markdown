@@ -260,6 +260,7 @@
             <div class="document-actions-more">
               <button id="documentActionsMoreButton" class="text-button document-actions-more-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="documentActionsMenu" data-i18n="moreDocumentActions">更多</button>
               <div id="documentActionsMenu" class="document-actions-menu hidden" role="menu" data-i18n-aria-label="moreDocumentActions" aria-label="更多文档操作">
+                <button type="button" role="menuitem" data-document-action="compare"><span data-i18n="compareChoose">对照阅读…</span><small data-i18n="compareReadOnly">只读对照</small></button>
                 <button type="button" role="menuitem" data-document-action="translate"><span data-i18n="rtTitle">对照翻译</span></button>
                 <button type="button" role="menuitem" data-document-action="save-as"><span data-i18n="saveAs">另存为</span><small data-i18n="markdownDocument">Markdown 文档</small></button>
                 <button type="button" role="menuitem" data-document-action="export-center"><span data-i18n="exportDocument">导出文档</span><small data-i18n="exportFormatsCount">12 种格式</small></button>
@@ -268,6 +269,7 @@
             </div>
           </div>
         </div>
+        <p id="readerPackageSaving" class="reader-save-feedback" role="status" hidden></p>
         <section id="documentSummaryPanel" class="document-summary-panel hidden" aria-live="polite" aria-labelledby="documentSummaryTitle">
           <header>
             <span class="document-summary-heading"><strong id="documentSummaryTitle" data-i18n="aiSummaryPanelTitle">AI 文档速览</strong><small id="documentSummaryMeta"></small></span>
@@ -329,7 +331,7 @@
             </div>
             <div class="editor-header-actions">
               <div class="editor-status">
-              <span id="editorSaveState">已保存</span>
+              <span role="status" aria-live="polite" aria-atomic="true"><span id="editorSaveState">已保存</span> <span id="editorPackageSaving" hidden></span></span>
               <button id="saveAsButton" class="text-button" data-i18n="saveAs">另存为</button>
               <button id="restoreLivePreviewButton" class="text-button" type="button" data-i18n="restoreLivePreview">恢复预览</button>
               <button id="exitEditButton" class="text-button exit-edit-button" data-i18n="exitEdit" title="退出编辑">退出编辑</button>
@@ -357,7 +359,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
             </button>
             <span class="format-divider" data-divider-before="heading"></span>
-            <span class="heading-style-control" data-format-overflow="heading" data-format-group="heading" data-overflow-priority="100">
+            <span class="toolbar-select-control heading-style-control" data-format-overflow="heading" data-format-group="heading" data-overflow-priority="100">
               <svg class="heading-style-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h12v3M9 4v16M6 20h6M17 10h4M17 15h4M17 20h4"/></svg>
               <svg class="heading-style-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
               <select id="headingSelect" data-i18n-title="textStyle" data-i18n-aria-label="textStyle" title="文字样式（正文／标题）" aria-label="文字样式（正文／标题）">
@@ -397,6 +399,16 @@
             <button type="button" class="extended-format-button" data-format="subscript" data-format-overflow="subscript" data-format-label="subscript" data-format-group="extended" data-overflow-priority="-9" data-format-command="subscript" data-i18n="subscript">下标</button>
             <button type="button" class="extended-format-button popular-format-button" data-format="formula-builder" data-format-overflow="formula-builder" data-format-label="formulaBuilder" data-format-group="extended" data-overflow-priority="-1" data-format-command="formula-builder" data-i18n-title="formulaBuilder" title="学科公式"><span data-i18n="formulaShort">公式</span></button>
             <button type="button" class="extended-format-button popular-format-button" data-format="diagram-builder" data-format-overflow="diagram-builder" data-format-label="diagramBuilder" data-format-group="extended" data-overflow-priority="-2" data-format-command="diagram-builder" data-i18n-title="diagramBuilder" title="图表生成器"><span data-i18n="diagramShort">图表</span></button>
+            <span class="toolbar-select-control paragraph-align-control" data-format-overflow="paragraph" data-format-group="extended" data-overflow-priority="105">
+              <span aria-hidden="true" data-i18n="paragraphAlign">段落对齐</span>
+              <svg class="heading-style-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+              <select id="paragraphAlignSelect" data-i18n-aria-label="paragraphAlign" aria-label="段落对齐" data-i18n-title="paragraphAlign" title="段落对齐">
+                <option value="left" data-i18n="paragraphLeft">左对齐</option>
+                <option value="center" data-i18n="paragraphCenter">居中</option>
+                <option value="right" data-i18n="paragraphRight">右对齐</option>
+                <option value="clear" data-i18n="paragraphClear">清除段落对齐</option>
+              </select>
+            </span>
             <button type="button" class="extended-format-button" data-format="hard-break" data-format-overflow="hard-break" data-format-label="hardBreak" data-format-group="extended" data-overflow-priority="-6" data-format-command="hard-break" data-i18n="hardBreak">强制换行</button>
             <button type="button" class="extended-format-button" data-format="footnote" data-format-overflow="footnote" data-format-label="footnote" data-format-group="extended" data-overflow-priority="-5" data-format-command="footnote" data-i18n="footnote">脚注</button>
             <button type="button" class="extended-format-button" data-format="reference-link" data-format-overflow="reference-link" data-format-label="referenceLink" data-format-group="extended" data-overflow-priority="-10" data-format-command="reference-link" data-i18n="referenceLink">引用式链接</button>
@@ -415,6 +427,7 @@
           <div id="markdownEditor" data-i18n-aria-label="markdownEditorAria" aria-label="Markdown 编辑器"></div>
           <div class="editor-footer">
             <span id="editorPosition">第 1 行，第 1 列</span>
+            <small id="editorFormatHint" class="viewer-hint" role="status"></small>
             <span data-i18n-html="editorShortcut"><kbd>Ctrl</kbd> + <kbd>S</kbd> 保存　 <kbd>Ctrl</kbd> + <kbd>E</kbd> 预览</span>
           </div>
         </section>
@@ -583,18 +596,19 @@
     <button data-action="ai-settings"><span class="menu-label" data-i18n="aiAssistant">AI 助手</span> <span data-i18n="aiSettingsHint">多模型</span></button>
     <button data-action="feedback"><span class="menu-label" data-i18n="feedback">意见反馈</span> <span data-i18n="feedbackShortHint">建议与异常</span></button>
     <button data-action="check-update"><span class="menu-label" data-i18n="checkForUpdates">检查更新</span></button>
-    <button data-action="about"><span class="menu-label" data-i18n="about">关于</span> <span>3.3.0</span></button>
+    <button data-action="about"><span class="menu-label" data-i18n="about">关于</span> <span>3.4.0</span></button>
   </div>
 
   <div id="codeLangMenu" class="popover code-lang-menu hidden no-drag" role="menu" aria-labelledby="codeLangMenuLabel">
     <div id="codeLangMenuLabel" class="popover-label" data-i18n="codeLang">选择编程语言</div>
   </div>
 
-  <div id="textColorMenu" class="popover text-color-menu hidden no-drag" role="menu" aria-labelledby="textColorMenuLabel">
+  <div id="textColorMenu" class="popover text-color-menu hidden no-drag" role="menu" aria-labelledby="textColorMenuLabel" aria-describedby="textColorViewerHint">
     <div id="textColorMenuLabel" class="popover-label" data-i18n="textColorMenu">选择文字颜色</div>
     <div class="text-color-options">
       <button type="button" class="active" role="menuitemradio" data-text-color="default" aria-checked="true" data-i18n-title="textColorDefault" data-i18n-aria-label="textColorDefault" title="默认颜色" aria-label="默认颜色"><span class="text-color-swatch text-color-swatch-default">A</span></button>
     </div>
+    <small id="textColorViewerHint" class="viewer-hint menu-viewer-hint" data-viewer-hint="color"></small>
   </div>
 
   <div id="moreFormatMenu" class="popover more-format-menu hidden no-drag" role="menu" aria-labelledby="moreFormatButton">
@@ -633,6 +647,7 @@
           <p id="networkVideoError" class="video-insert-error" role="alert" hidden></p>
         </section>
       </div>
+      <small class="viewer-hint" data-viewer-hint="video"></small>
       <div class="video-insert-actions">
         <button id="cancelVideoInsert" type="button" data-i18n="cancel">取消</button>
         <button id="confirmVideoInsert" type="submit" class="video-insert-confirm" data-i18n="videoInsertTitle" disabled>插入视频</button>
@@ -848,6 +863,12 @@
       <option value="relaxed" data-i18n="lineSpacingRelaxed">舒展（2 倍）</option>
       <option value="loose" data-i18n="lineSpacingLoose">宽松（2.25 倍）</option>
       </select></label>
+      <label for="bodyFirstLineIndent"><span data-i18n="firstLineIndent">正文首行缩进</span><select id="bodyFirstLineIndent">
+        <option value="none" data-i18n="indentNone">无</option><option value="two" data-i18n="indentTwo">2 字符</option>
+      </select></label>
+      <label for="bodyParagraphSpacing"><span data-i18n="paragraphSpacing">段落间距</span><select id="bodyParagraphSpacing">
+        <option value="compact" data-i18n="gapCompact">紧凑</option><option value="standard" data-i18n="gapStandard">标准</option><option value="loose" data-i18n="gapLoose">宽松</option>
+      </select></label>
     </div>
     <p class="typography-hint" data-i18n="typographyFallbackHint">使用本机字体，未安装时自动回退；公式保留 KaTeX 数学字体，仅调整大小。</p>
     <p id="typographySaveError" class="typography-error" role="alert"></p>
@@ -868,7 +889,7 @@
         <div>
           <span class="eyebrow" data-i18n="aboutProductLabel">MARKDOWN 阅读与编辑器</span>
           <h2 id="aboutTitle" data-i18n="appName">轻阅 Markdown</h2>
-          <span class="about-version" data-i18n="aboutVersion">版本 3.3.0</span>
+          <span class="about-version" data-i18n="aboutVersion">版本 3.4.0</span>
         </div>
       </div>
       <p class="about-description" data-i18n="aboutDescription">一款专注、美观、跨平台的 Markdown 阅读与编辑工具，支持实时预览、语法高亮、目录导航、最近阅读和文档收藏。</p>
@@ -1107,7 +1128,7 @@
           <button id="selectFeedbackImages" class="large-button secondary" type="button" data-i18n="selectImages">选择图片</button>
         </div>
         <div id="feedbackImageList" class="feedback-image-list"></div>
-        <div class="feedback-system-info"><span><small data-i18n="softwareVersion">软件版本</small><strong id="feedbackAppVersion">3.3.0</strong></span><span><small data-i18n="systemVersion">系统版本</small><strong id="feedbackSystemVersion">—</strong></span></div>
+        <div class="feedback-system-info"><span><small data-i18n="softwareVersion">软件版本</small><strong id="feedbackAppVersion">3.4.0</strong></span><span><small data-i18n="systemVersion">系统版本</small><strong id="feedbackSystemVersion">—</strong></span></div>
         <p class="feedback-privacy" data-i18n="feedbackPrivacy">提交后，以上反馈内容、联系方式、所选图片及版本信息将发送到轻阅官网服务器；服务器会记录请求 IP 并解析所在城市，不会上传当前文档。</p>
         <p id="feedbackMessageStatus" class="feedback-status" role="status"></p>
         <div class="feedback-actions"><button id="cancelFeedback" class="large-button secondary" type="button" data-i18n="cancel">取消</button><button id="submitFeedback" class="large-button primary" type="submit" data-i18n="submitFeedback">提交反馈</button></div>
@@ -1129,9 +1150,9 @@
         </div>
       </div>
       <div class="update-versions" aria-label="Version change">
-        <span><small data-i18n="currentVersion">当前版本</small><strong id="currentVersion">3.3.0</strong></span>
+        <span><small data-i18n="currentVersion">当前版本</small><strong id="currentVersion">3.4.0</strong></span>
         <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
-        <span class="latest"><small data-i18n="latestVersion">最新版本</small><strong id="latestVersion">3.3.0</strong></span>
+        <span class="latest"><small data-i18n="latestVersion">最新版本</small><strong id="latestVersion">3.4.0</strong></span>
       </div>
       <div class="release-notes-panel">
         <strong data-i18n="releaseNotes">更新说明</strong>
@@ -1349,6 +1370,7 @@
       <span class="eyebrow" data-i18n="markdownTool">MARKDOWN 工具</span>
       <h2 id="tableDialogTitle">可视化表格编辑</h2>
       <p data-i18n="tableDialogHint">直接填写单元格，拖动行列调整顺序或列宽，并设置每列对齐方式。</p>
+      <small class="viewer-hint" data-viewer-hint="width"></small>
       <div class="table-designer-toolbar">
         <div class="table-size-fields">
           <label><span data-i18n="rows">行数</span><input id="tableRows" type="number" min="2" max="20" value="3"></label>
@@ -1429,6 +1451,7 @@
         <label><span data-i18n="imageAlt">图片说明</span><input id="imageAltInput" type="text" data-i18n-placeholder="imageAltPlaceholder" placeholder="可选的图片说明"></label>
         <label class="image-width-field"><span data-i18n="imageWidth">显示宽度</span><div><input id="imageWidth" type="range" min="10" max="100" step="5" value="100"><output id="imageWidthValue" for="imageWidth">100%</output></div><small data-i18n="imageWidthHint">拖拽和粘贴图片也会使用此宽度</small></label>
       </div>
+      <small class="viewer-hint" data-viewer-hint="image"></small>
       <div class="table-dialog-actions image-dialog-actions">
         <button id="pickLocalImage" class="large-button secondary" type="button" data-i18n="chooseImage">选择图片…</button>
         <button id="openImageUploadSettings" class="large-button image-storage-settings-button" type="button" data-i18n="imageUploadSettingsAction">设置 5 种图片方式</button>
@@ -1573,7 +1596,7 @@
         </details>
       </div>
       <div id="localAssetsSummary" class="local-assets-summary"><strong data-i18n="localAssetsReadyTitle">本地模式已就绪</strong><span data-i18n="localAssetsReadyHint">图片会复制到文档旁的 assets，便于离线阅读和移动。</span></div>
-      <div id="embeddedImagesSummary" class="local-assets-summary hidden"><strong data-i18n="embeddedImagesMode">内嵌 Base64</strong><span data-i18n="embeddedImagesDetail">单张最多 25 MiB，文档最多 64 MiB；不会自动下载在线图片。</span></div>
+      <div id="embeddedImagesSummary" class="local-assets-summary hidden"><strong data-i18n="embeddedImagesMode">内嵌 Base64</strong><span data-i18n="embeddedImagesDetail">单张最多 25 MiB，文档最多 64 MiB；不会自动下载在线图片。</span><small class="viewer-hint" data-viewer-hint="embedded"></small></div>
       <p id="imageUploadSettingsStatus" class="picgo-test-status hidden" role="status" aria-live="polite" aria-atomic="true"></p>
       <div class="image-upload-settings-actions">
         <span></span>
@@ -1594,6 +1617,7 @@
           <span class="eyebrow" data-i18n="formulaWizardLabel">学科公式</span>
           <h2 id="formulaDialogTitle" data-i18n="formulaWizardTitle">选择并生成公式</h2>
           <p id="formulaDialogHint" data-i18n="formulaWizardHint">选择常用公式模板，填写参数后直接插入 Markdown。</p>
+          <small class="viewer-hint" data-viewer-hint="math"></small>
         </div>
         <button id="openFormulaGuide" class="formula-guide-link" type="button"><span data-i18n="mathGuide">查看公式教程 ↗</span></button>
       </header>
@@ -1675,6 +1699,7 @@
           <span class="eyebrow" data-i18n="diagramWizardLabel">MERMAID 图表</span>
           <h2 id="diagramDialogTitle" data-i18n="diagramWizardTitle">选择并生成图表</h2>
           <p data-i18n="diagramWizardHint">按用途选择常用图表，编辑源码并实时预览后插入 Markdown。</p>
+          <small id="diagramViewerHint" class="viewer-hint"></small>
         </div>
         <div class="diagram-header-actions">
           <button id="openDiagramGuide" class="formula-guide-link" type="button"><span data-i18n="diagramGuide">查看图表教程 ↗</span></button>

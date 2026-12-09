@@ -5,7 +5,25 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/wailsapp/wails/v2/pkg/options"
 )
+
+func TestRememberWindowModeAcrossLaunches(t *testing.T) {
+	a := testApp(t)
+	restart := func() *App { return &App{preferencesOverride: a.preferencesOverride} }
+	if got := a.initialWindowMode(); got != options.Normal {
+		t.Fatalf("first launch: %v", got)
+	}
+	a.rememberWindowMaximized(true)
+	if got := restart().initialWindowMode(); got != options.Maximised {
+		t.Fatalf("after maximized exit: %v", got)
+	}
+	restart().rememberWindowMaximized(false)
+	if got := restart().initialWindowMode(); got != options.Normal {
+		t.Fatalf("after normal exit: %v", got)
+	}
+}
 
 func TestHideStartupWindowUntilReady(t *testing.T) {
 	for _, platform := range []string{"windows", "linux", "darwin", "freebsd", ""} {

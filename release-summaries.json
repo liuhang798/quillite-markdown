@@ -14,5 +14,9 @@
   "3.3.0": {
     "summaryZh": "支持双文档对照、AI 翻译和跨段标注；文档包外链图片可按需加载、单张保存或批量另存，下载失败保留原链接。",
     "summaryEn": "Compare documents, translate and highlight across paragraphs; load linked images on demand, save one or export a new TextPack while keeping failed links."
+  },
+  "3.4.0": {
+    "summaryZh": "新增段落对齐、首行缩进和段落间距；支持跨段高亮和表格右键插行列，改进对照阅读入口与文档包保存提示。",
+    "summaryEn": "Set paragraph alignment, indent and spacing, highlight across paragraphs, and insert table rows or columns; open side-by-side reading and track bundle saves."
   }
 }

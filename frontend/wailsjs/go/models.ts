@@ -218,6 +218,8 @@ export namespace desktop {
 	    englishFont: string;
 	    formulaSize: string;
 	    lineSpacing: string;
+	    firstLineIndent: string;
+	    paragraphSpacing: string;
 
 	    static createFrom(source: any = {}) {
 	        return new BodyTypography(source);
@@ -229,6 +231,8 @@ export namespace desktop {
 	        this.englishFont = source["englishFont"];
 	        this.formulaSize = source["formulaSize"];
 	        this.lineSpacing = source["lineSpacing"];
+	        this.firstLineIndent = source["firstLineIndent"];
+	        this.paragraphSpacing = source["paragraphSpacing"];
 	    }
 	}
 	export class DiagnosticFlags {
@@ -884,6 +888,7 @@ export namespace desktop {
 	    favoriteFileStatuses?: RecentFileStatus[];
 	    draftFiles?: string[];
 	    lastFile?: string;
+	    windowMaximized?: boolean;
 	    lastSaveDirectory?: string;
 	    explorerRoot?: string;
 	    language: string;
@@ -922,6 +927,7 @@ export namespace desktop {
 	        this.favoriteFileStatuses = this.convertValues(source["favoriteFileStatuses"], RecentFileStatus);
 	        this.draftFiles = source["draftFiles"];
 	        this.lastFile = source["lastFile"];
+	        this.windowMaximized = source["windowMaximized"];
 	        this.lastSaveDirectory = source["lastSaveDirectory"];
 	        this.explorerRoot = source["explorerRoot"];
 	        this.language = source["language"];

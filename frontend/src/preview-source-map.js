@@ -109,7 +109,10 @@ export function createPreviewSourceMap(markdown, sourceLineMap = null, { inline 
       const options = markdownSourceOptions(markdown.defaults, text);
       const lexer = new markdown.Lexer(options);
       if (links) Object.assign(lexer.tokens.links, links);
-      const tokens = lexer.lex(text), starts = lineStarts(text);
+      const lexed = lexer.lex(text), starts = lineStarts(text);
+      // This path calls the lexer/parser directly to retain source locations,
+      // so run the app's synchronous token hook just as marked.parse() does.
+      const tokens = options.hooks?.processAllTokens(lexed) ?? lexed;
       locateChildren(tokens, {text, starts, lines: starts.map((_, i) => (sourceLineMap?.[i] ?? i) + 1)});
       const base = markdown.defaults.renderer || new markdown.Renderer();
       // marked.use renderer wrappers close over the original renderer object.

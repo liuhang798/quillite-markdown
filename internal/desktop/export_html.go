@@ -148,6 +148,7 @@ func buildStandaloneHTML(renderedHTML, title, language, colorMode, accentColor s
 .markdown-body :is(td,th) table.quillite-image-row>tbody>tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(72px,100%),1fr));gap:12px}
 .markdown-body :is(td,th) table.quillite-image-row>tbody>tr>td{display:block;min-width:0;width:auto!important;padding:0!important}
 .markdown-body :is(th,td)[align="center"]{text-align:center}.markdown-body :is(th,td)[align="right"]{text-align:right}
+.markdown-body p[align="left"]{text-align:left}.markdown-body p[align="center"]{text-align:center}.markdown-body p[align="right"]{text-align:right}
 </style>
 </head>
 <body><main class="markdown-body">` + body + `</main></body>

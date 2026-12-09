@@ -28,6 +28,37 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 )
 
+func TestDocumentReadBridgeErrorUsesNativeCause(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "permission denied - file does not exist.md")
+	doc, err := testApp(t).ReadFile(path)
+	if doc != nil || !errors.Is(err, os.ErrNotExist) || !strings.HasPrefix(err.Error(), "DOCUMENT_READ_MISSING:") {
+		t.Fatalf("ReadFile missing: doc=%v err=%v", doc, err)
+	}
+	for _, tc := range []struct {
+		cause error
+		code  string
+	}{{os.ErrPermission, "DOCUMENT_READ_DENIED:"}, {syscall.ENOTDIR, "DOCUMENT_READ_MISSING:"}} {
+		cause := &os.PathError{Op: "open", Path: path, Err: tc.cause}
+		wrapped := documentReadBridgeError(path, cause)
+		if !strings.HasPrefix(wrapped.Error(), tc.code) || !errors.Is(wrapped, tc.cause) {
+			t.Errorf("%v classified as %v", cause, wrapped)
+		}
+	}
+	child := &os.PathError{Op: "open", Path: filepath.Join(path, "text.md"), Err: os.ErrNotExist}
+	ioErr := &os.PathError{Op: "read", Path: path, Err: errors.New("I/O failure")}
+	for _, cause := range []error{child, ioErr} {
+		if got := documentReadBridgeError(path, cause); !errors.Is(got, cause) || !strings.HasPrefix(got.Error(), "DOCUMENT_READ_FAILED:") {
+			t.Errorf("unexpected classification: %v became %v", cause, got)
+		}
+	}
+	if got := documentReadBridgeError(path, nil); got != nil {
+		t.Fatalf("successful read: %v", got)
+	}
+	if _, err := testApp(t).OpenRecentFile(path); !errors.Is(err, os.ErrNotExist) || !strings.HasPrefix(err.Error(), "DOCUMENT_READ_MISSING:") {
+		t.Fatalf("manual open lost native missing code: %v", err)
+	}
+}
+
 func TestLocalImageFileURLDecodesExactlyOnce(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"100%.png", "literal%20space.png", "空 格.png"} {
@@ -2014,13 +2045,13 @@ func TestLanguagePersistenceAndArgumentDetection(t *testing.T) {
 
 func TestBodyTypographyPersistenceAndValidation(t *testing.T) {
 	app := testApp(t)
-	defaults := BodyTypography{"follow", "follow", "standard", "standard"}
+	defaults := BodyTypography{"follow", "follow", "standard", "standard", "none", "standard"}
 	prefs, err := app.GetPreferences()
 	if err != nil || prefs.BodyTypography != defaults {
 		t.Fatalf("legacy defaults: %#v, %v", prefs.BodyTypography, err)
 	}
-	input := BodyTypography{" SONGTI ", " GEORGIA ", " LARGE ", " LOOSE "}
-	expected := BodyTypography{"songti", "georgia", "large", "loose"}
+	input := BodyTypography{" SONGTI ", " GEORGIA ", " LARGE ", " LOOSE ", " TWO ", " COMPACT "}
+	expected := BodyTypography{"songti", "georgia", "large", "loose", "two", "compact"}
 	saved, err := app.SetBodyTypography(input)
 	if err != nil || saved != expected {
 		t.Fatalf("save: %#v, %v", saved, err)
@@ -2036,7 +2067,7 @@ func TestBodyTypographyPersistenceAndValidation(t *testing.T) {
 	if err != nil || prefs.BodyTypography != expected {
 		t.Fatalf("app font cannot replace body preferences: %#v, %v", prefs.BodyTypography, err)
 	}
-	invalid := BodyTypography{"url(https://example.com)", "C:\\other.ttf", "999", "999"}
+	invalid := BodyTypography{"url(https://example.com)", "C:\\other.ttf", "999", "999", "3", "other"}
 	saved, err = app.SetBodyTypography(invalid)
 	if err != nil || saved != defaults {
 		t.Fatalf("invalid presets: %#v, %v", saved, err)
@@ -2044,7 +2075,7 @@ func TestBodyTypographyPersistenceAndValidation(t *testing.T) {
 	for _, chinese := range []string{"follow", "sans", "songti", "kaiti", "rounded", "mono"} {
 		for _, english := range []string{"follow", "arial", "georgia", "times", "verdana", "mono"} {
 			for _, formula := range []string{"small", "standard", "large"} {
-				value := BodyTypography{chinese, english, formula, "standard"}
+				value := BodyTypography{chinese, english, formula, "standard", "none", "standard"}
 				if normaliseBodyTypography(value) != value {
 					t.Fatalf("valid combination rejected: %#v", value)
 				}

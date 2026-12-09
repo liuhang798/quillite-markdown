@@ -5,8 +5,30 @@ import (
 	goruntime "runtime"
 	"sync"
 
+	"github.com/wailsapp/wails/v2/pkg/options"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+// Set native creation options rather than maximising an already visible window.
+// The regular work-area fit and the user's first-launch defaults stay intact.
+func (a *App) initialWindowMode() options.WindowStartState {
+	prefs, err := a.readPreferences()
+	if err == nil && prefs.WindowMaximized {
+		return options.Maximised
+	}
+	return options.Normal
+}
+
+func (a *App) rememberWindowMaximized(maximized bool) {
+	a.preferencesMu.Lock()
+	defer a.preferencesMu.Unlock()
+	prefs, err := a.readPreferencesUnlocked()
+	if err != nil || prefs.WindowMaximized == maximized {
+		return
+	}
+	prefs.WindowMaximized = maximized
+	_ = a.writePreferencesUnlocked(prefs)
+}
 
 // Linux's native WebView otherwise becomes visible before the head bootstrap
 // can restore the saved appearance. Windows already waits for native sizing;
@@ -50,7 +72,12 @@ func (s *startupWindowState) nativeActions() startupWindowActions {
 		actions.show = wailsruntime.WindowShow
 	}
 	if actions.unminimise == nil {
-		actions.unminimise = wailsruntime.WindowUnminimise
+		actions.unminimise = func(ctx context.Context) {
+			// On Windows an unconditional Restore also unmaximises.
+			if wailsruntime.WindowIsMinimised(ctx) {
+				wailsruntime.WindowUnminimise(ctx)
+			}
+		}
 	}
 	return actions
 }

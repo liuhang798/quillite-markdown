@@ -19,7 +19,7 @@ try{
  const editor=page.locator('#markdownEditor > .cm-editor'),content=editor.locator('> .cm-scroller > .cm-content');
  const read=()=>editor.evaluate(async el=>{const{EditorView}=await import('/node_modules/@codemirror/view/dist/index.js');const v=EditorView.findFromDOM(el),r=v.state.selection.main;return{text:v.state.doc.toString(),anchor:r.anchor,head:r.head,empty:r.empty};});
  const reset=async mode=>{await page.locator('[data-editor-presentation="source"]').click();await content.fill(prefix);await content.press('Control+End');await page.locator(`[data-editor-presentation="${mode}"]`).click();};
- for(const mode of ['live','source'])for(const [command,open,close] of [['italic','*','*'],['bold','**','**'],['strikethrough','~~','~~'],['highlight','==','=='],['underline','<u>','</u>'],['inline-code','`','`']]){
+ for(const mode of ['live','source'])for(const [command,open,close] of [['italic','*','*'],['bold','**','**'],['strikethrough','~~','~~'],['highlight','<mark>','</mark>'],['underline','<u>','</u>'],['inline-code','`','`']]){
   await reset(mode);
   // Mode changes resize the toolbar in animation/ResizeObserver frames. Do not
   // assume a temporarily hidden control stays in the overflow menu.

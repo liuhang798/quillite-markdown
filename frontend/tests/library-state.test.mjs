@@ -63,6 +63,10 @@ test('missing document errors are recognized as an expected library state', () =
   assert.equal(isMissingDocumentError('The system cannot find the file specified.'), true);
   assert.equal(isMissingDocumentError('系统找不到指定的文件。'), true);
   assert.equal(isMissingDocumentError('permission denied'), false);
+  const misleading = 'open D:/file does not exist.md: ';
+  assert.equal(isMissingDocumentError(misleading + 'The process cannot access the file because it is being used by another process.'), false);
+  assert.equal(isMissingDocumentError(misleading + 'Access is denied.'), false);
+  assert.equal(isMissingDocumentError('DOCUMENT_READ_FAILED: open bundle/text.md: no such file or directory'), false);
   assert.equal(isMissingDocumentError('unexpected renderer failure'), false);
 });
 

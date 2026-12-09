@@ -22,6 +22,7 @@ func TestAIProviderLimitsAreTypedWithoutLeakingProviderDetails(t *testing.T) {
 		{429, `{"error":{"code":"insufficient_quota"}}`, errAIQuotaExceeded},
 		{429, `{"error":{"type":"billing_hard_limit_reached"}}`, errAIQuotaExceeded},
 		{402, `balance exhausted`, errAIQuotaExceeded},
+		{503, `{"error":{"message":"private-detail"}}`, errAIUnavailable},
 		{404, `{"error":{"code":"model_not_found","message":"private-detail"}}`, errAIModelUnavailable},
 		{400, `{"error":{"code":"model_deprecated"}}`, errAIModelUnavailable},
 		{429, `<html>busy</html>`, errAIRateLimited},
@@ -102,7 +103,7 @@ func TestModelUnavailableDoesNotResendDocument(t *testing.T) {
 }
 
 func TestAIChunkLimitsStopSummaryRewriteAndReviewWithoutRetry(t *testing.T) {
-	for _, kind := range []string{"summary", "rewrite", "review", "repair"} {
+	for _, kind := range []string{"summary", "rewrite", "review", "repair", "unavailable-summary"} {
 		t.Run(kind, func(t *testing.T) {
 			app, store := aiTestApp(t)
 			store.values[aiCredentialAccount] = "test-key"
@@ -112,6 +113,10 @@ func TestAIChunkLimitsStopSummaryRewriteAndReviewWithoutRetry(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				if kind == "repair" && call == 1 {
 					fmt.Fprint(w, `{"choices":[{"message":{"content":"invalid review"}}]}`)
+					return
+				}
+				if kind == "unavailable-summary" {
+					w.WriteHeader(503)
 					return
 				}
 				w.WriteHeader(429)
@@ -125,7 +130,7 @@ func TestAIChunkLimitsStopSummaryRewriteAndReviewWithoutRetry(t *testing.T) {
 				_, err = app.reviewAIChunks(context.Background(), settings, "test", AIDocumentReviewRequest{Text: text})
 			} else {
 				action := "polish"
-				if kind == "summary" {
+				if kind == "summary" || kind == "unavailable-summary" {
 					action = "summarize"
 				}
 				_, err = app.rewriteAIChunks(context.Background(), settings, "test", AIRewriteRequest{Text: text, Action: action}, "prompt")
@@ -134,7 +139,11 @@ func TestAIChunkLimitsStopSummaryRewriteAndReviewWithoutRetry(t *testing.T) {
 			if kind == "repair" {
 				want = 2
 			}
-			if !errors.Is(err, errAIRateLimited) || calls.Load() != want {
+			wantErr := errAIRateLimited
+			if kind == "unavailable-summary" {
+				wantErr = errAIUnavailable
+			}
+			if !errors.Is(err, wantErr) || calls.Load() != want {
 				t.Fatalf("requests=%d want=%d error=%v", calls.Load(), want, err)
 			}
 		})

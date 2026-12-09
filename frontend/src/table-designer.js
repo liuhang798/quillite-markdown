@@ -199,11 +199,12 @@ export function findMarkdownTableAt(source, offset) {
   return findMarkdownTables(source).find(table => position >= table.from && position <= table.to) || null;
 }
 
-export function stripTableWidthMetadata(source) {
+export function stripTableWidthMetadata(source, onWidthTable) {
   const text = String(source || '');
   if (!/quillite-table-widths:/i.test(text)) return text;
   const characters = text.split(''); // Source ranges use UTF-16, including after emoji.
   findMarkdownTables(text).filter(table => table.hasWidthMetadata).forEach(table => {
+    onWidthTable?.();
     const lineEnd = text.indexOf('\n', table.from);
     const end = lineEnd < 0 ? text.length : lineEnd;
     for (let index = table.from; index < end; index += 1) {

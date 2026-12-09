@@ -44,15 +44,19 @@ func (a *App) embeddedImage(ref, directory string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	meta, encoded, _ := strings.Cut(dataURL, ",")
+	_, encoded, _ := strings.Cut(dataURL, ",")
 	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return "", err
 	}
-	if err = validateEmbeddedRaster(data, strings.TrimSuffix(strings.TrimPrefix(meta, "data:"), ";base64")); err != nil {
+	// ReadImageData labels regular files by extension. A local JPEG renamed
+	// .png is still a JPEG: emit the verified byte type, not the filename.
+	// Clipboard and already embedded data URLs still validate their declared MIME.
+	actual := http.DetectContentType(data)
+	if err = validateEmbeddedRaster(data, actual); err != nil {
 		return "", err
 	}
-	return dataURL, nil
+	return "data:" + actual + ";base64," + encoded, nil
 }
 
 func (a *App) ReadPortableImage(ref, directory string) (string, error) {

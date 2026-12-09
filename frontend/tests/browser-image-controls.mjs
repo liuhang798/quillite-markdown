@@ -60,7 +60,10 @@ try {
     await image.getByLabel('高度',{exact:true}).fill('40');
     await pointerClick(image.getByRole('button',{name:'应用尺寸',exact:true}));
     assert.match(await read(),/width="80"/);assert.match(await read(),/height="40"/);
-    await app.getByRole('article').locator('img[width="80"][height="40"]').waitFor({state:'visible'});
+    const restore = app.locator('#restoreLivePreviewButton'), wasEditorOnly = await restore.isVisible();
+    if (wasEditorOnly) await restore.click();
+    await app.locator('#editorPreviewContent img[width="80"][height="40"]').waitFor({state:'visible'});
+    if (wasEditorOnly) await app.locator('#hideLivePreviewButton').click();
     if(process.env.AUDIT_OUTPUT) await page.screenshot({path:`${process.env.AUDIT_OUTPUT}/size-${width}.png`});
     const resized=await read();await image.hover();await pointerClick(button);
     assert.equal(await button.getAttribute('aria-expanded'),'true');await button.press('Enter');assert.ok(await read()===resized,'Small-image source round trip');

@@ -64,6 +64,7 @@ var (
 	errAIEmptyReply       = errors.New("AI_EMPTY_REPLY: the AI service returned an empty message")
 	errAIModelUnavailable = errors.New("AI_MODEL_UNAVAILABLE: model unavailable or not accessible to this account")
 	errAIRateLimited      = errors.New("AI_RATE_LIMITED: HTTP 429; provider request or plan limit reached")
+	errAIUnavailable      = errors.New("AI service returned HTTP 503: Service temporarily unavailable")
 	errAIQuotaExceeded    = errors.New("AI_QUOTA_EXCEEDED: provider credits or quota exhausted")
 )
 
@@ -1550,6 +1551,10 @@ func postAIJSONWithClient(client *http.Client, ctx context.Context, endpoint, ap
 }
 
 func aiHTTPStatusError(response *http.Response) error {
+	if response.StatusCode == http.StatusServiceUnavailable {
+		// Never attach the upstream response body or send the document again.
+		return errAIUnavailable
+	}
 	data, _ := io.ReadAll(io.LimitReader(response.Body, 16<<10))
 	var message struct {
 		Error   any    `json:"error"`

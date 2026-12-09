@@ -4,6 +4,7 @@ import { decorateTableImage } from './static-table-image.js';
 import { marked } from 'marked';
 import { picGoPrepareProgressModel, picGoPrepareBytes } from './picgo-prepare-progress.js';
 import { installTextStyleMenu } from './text-style-menu.js';
+import { inlineFormatHints, previewCompatibility, viewerFeature } from './viewer-compatibility.js';
 import { markdownLinkAttribute } from './markdown-link-attributes.js';
 import { frontmatterRenderSource } from './frontmatter.js';
 import { retainRecentSelection, toggleRecentSelection, rangeRecentSelection, removeRecentSelection } from './recent-selection.js';
@@ -17,10 +18,13 @@ import { fitEditorSplit, normalizeEditorPreviewWidth } from './editor-split-layo
 import { createToastPlacement } from './toast-placement.js';
 import { UPDATE_REMINDER_DAY, updateReminderUntil, updateReminderSuppressed, updateReminderText, updateReleaseSummary, updateReleaseNotes, updateReleaseHistory, updateReleaseCount } from './update-reminder.js';
 import { inlineFormatEdit, formatSelectionEdits, textColorEdit } from './inline-format-toggle.js';
+import { documentHighlightEdit } from './document-highlight.js';
 import { selectionHistory, withSelectionHistory } from './selection-history.js';
 import { findMarkdownLinkAt, linkEdit, footnoteEdit, validLinkDestination } from './link-editing.js';
 import { footnoteContextIsCurrent, footnoteBodyEdit } from './footnote-editing.js';
 import { renderPreparedFootnotes } from './footnote-rendering.js';
+import { isParserStackLimit, showSourceFallback, hasSourceFallback, imageRejectionHint } from './render-recovery.js';
+import { rasterizeClipboardSvg } from './clipboard-svg.js';
 import { insertHtmlBlock, insertCommentBlock } from './html-block-editing.js';
 import { selectedLineFormat, selectedBlockFormat, selectedInlineFormats, selectedFormatColor, paintColorEdit, PAINTER_WRAPPERS } from './editor-formatting.js';
 import { createRuntimeDiagnostics } from './runtime-diagnostics.js';
@@ -28,6 +32,7 @@ import { pdfEngineFailure } from './pdf-export-recovery.js';
 import DOMPurify from 'dompurify';
 import 'katex/dist/katex.min.css';
 import './body-typography.css';
+import { alignedParagraphRenderer, paragraphAlignmentEdits } from './paragraph-layout.js';
 import './editor-live-preview.css';
 import { applyBodyTypography, normalizeBodyTypography, readBodyTypography, bodyStyleFor, typographyForStyle } from './body-typography.js';
 import hljs from 'highlight.js/lib/common';
@@ -54,7 +59,7 @@ import { deleteAIModelCache, readAIModelCache, writeAIModelCache } from './ai-mo
 import { ACCENT_THEMES, normalizeAccentTheme, normalizeColorMode, readAppearanceStorage, resolveMacColorMode, temporaryMacColorModeAfterToggle } from './appearance.js';
 import { previewWheelZoomDirection } from './font-wheel-zoom.js';
 import { clampFontScale, readFontScaleStorage, recommendedFontScale } from './font-scaling.js';
-import { escapeMarkdownText, highlightExtension, prepareFootnotes } from './markdown-formats.js';
+import { escapeMarkdownText, highlightExtension, prepareFootnotes, protectLiteralCodeHighlights } from './markdown-formats.js';
 import { buildFormulaExpression, buildFormulaMarkdown, FORMULA_DISCIPLINES, FORMULA_GROUP_LABELS, formulaInlineHasNewline, formulaPreviewExpression, formulaTemplateById, searchFormulaTemplates, formulaValues, parseFormulaMarkdown, resolveFormulaOutput } from './formula-templates.js';
 import { applyFormulaInlineLayout, formulaInlineLayout } from './formula-templates.js';
 import { findFormulaAt, scanMarkdownFormulas, formulaEditIsCurrent, formulaReplacement, formulaInsertion, matchPreviewFormulas, tableFormulaConstraint, tableFormulaExpression, tableFormulaVisualSource } from './formula-editing.js';
@@ -131,6 +136,7 @@ let resolveEditableOwner;
 let resolveEditorPasteTarget;
 let pasteEditableTableGrid;
 let canPasteEditableTableGrid;
+let tableContextAt, editorTableContext;
 let replaceLiveSelections;
 let liveAIReplacement;
 let editorPresentation;
@@ -177,6 +183,7 @@ let editorInitializationPromise;
 let editorModeSwitching = false;
 let suppressEditorChanges = false;
 let externalRefreshInProgress = false;
+let refreshAccessNoticeSession = null;
 let missingCurrentFilePath = '';
 const PIN_DRAG_THRESHOLD = 6;
 const PIN_AUTO_SCROLL_EDGE = 44;
@@ -413,6 +420,7 @@ const state = {
   feedbackImages: [],
   feedbackSystemInfo: null,
   saving: false,
+  packageSaveSession: null,
   saveAsRequired: false,
   documentConflict: null,
   saveWarningShown: false,
@@ -454,9 +462,9 @@ function diagnosticErrorMessage(error) {
 
 function isExpectedOperationalError(error, source) {
   const message = diagnosticErrorMessage(error).toLowerCase();
-  // The provider's explicit quota rejection remains a visible failed request,
-  // but it is an account condition, not an application exception to upload.
-  if (source.startsWith('ai.') && /^ai_quota_exceeded(?:\s*:|$)/.test(message)) return true;
+  // Explicit provider limits stay visible to the user. Keep unknown provider
+  // failures (including 503s) in diagnostics; don't match arbitrary "429" text.
+  if (source.startsWith('ai.') && /^(?:ai_quota_exceeded|ai_rate_limited)(?:\s*:|$)/.test(message)) return true;
   if (source === 'document.save' && (
     message.includes('permission denied') || message.includes('access is denied')
     || message.includes('document_safe_save_access') || message.includes('document_metadata_requires_copy')
@@ -536,6 +544,7 @@ window.addEventListener('unhandledrejection', event => reportSilentError(event.r
 
 const translations = {
   'zh-CN': {
+    exportSourceChanged: '文档已切换或更新，本次导出已取消。请重新导出。',
     imageInsertionChanged: '原插入位置已修改，未插入图片，请重新选择位置后插入。',
     imageSettingsWorking: '处理中…',
     recoveryReview: '恢复草稿', recoveryLater: '稍后处理', recoveryAvailable: '发现旧草稿，已保留独立备份。可点击顶部“恢复草稿”查看。',
@@ -610,7 +619,7 @@ bodyTypography: '正文与公式设置', bodyChineseFont: '中文正文字体', 
     exportCenter: '导出中心', exportFormatsCount: '12 种导出格式', exportEyebrow: '导出', exportCenterHint: '选择用途和格式，轻阅会自动采用合适的导出设置。', exportCategoryDocument: '文档', exportCategoryWeb: '网页', exportCategoryImage: '图片', exportAdvancedFormats: '更多专业格式', exportAdvancedHint: '需要 Pandoc', exportPreset: '导出预设', currentExportSettings: '当前设置', presetName: '预设名称', presetNamePlaceholder: '例如：公众号长图', savePreset: '保存预设', deletePreset: '删除', exportFormat: '导出格式', exportFormatWord: 'Word 文档', exportFormatStyledHTML: '带样式网页', exportFormatPlainHTML: '无样式网页', exportFormatPDF: '系统打印', exportFormatPNG: '高清图片', exportFormatJPEG: '压缩图片', exportFormatEPUB: '电子书', exportFormatRTF: '富文本', exportFormatODT: '开放文档', exportFormatLatex: '排版源码', exportFormatCustom: '自定义格式', exportHeaderFooter: '页眉与页脚', exportVariablesHint: '支持 {title}、{date}、{page}', exportHeader: '页眉', exportFooter: '页脚', exportHeaderPlaceholder: '例如：{title}', exportFooterPlaceholder: '例如：第 {page} 页', exportHeaderFooterHint: 'PDF 会重复显示在每页；其他格式显示在文档开头和结尾。', imageExportOptions: '图片选项', imageResolution: '清晰度', pandocNotDetected: '尚未检测到 Pandoc', pandocDetected: '已检测到 {version}', pandocPathPlaceholder: '自动检测或选择 pandoc', pandocSetupHint: '此格式需要 Pandoc。轻阅会先自动检测；没有安装时再选择安装或指定文件。', detectPandoc: '重新检测', selectPandoc: '选择文件', installPandoc: '安装 Pandoc ↗', pandocWriter: '输出 writer', fileExtension: '文件扩展名', pandocArguments: '自定义 Pandoc 命令参数', pandocSecurityHint: '参数直接传给 Pandoc，不经过系统 shell；输出路径始终由保存窗口决定。', exportNow: '立即导出', exporting: '正在生成，请稍候…', exportingImageSlices: '正在生成图片：{current}/{total}', exportSucceeded: '文档已导出', exportFailed: '导出失败', pandocRequired: '此格式需要先安装或选择 Pandoc', presetSaved: '导出预设已保存', presetDeleted: '导出预设已删除', presetNameRequired: '请输入预设名称', imageExportTooTall: '文档过长，无法生成图片，请缩短文档后重试', imageExportBlank: '图片渲染异常，未保存空白图片；请重试', exportDescriptionDocx: '保留标题、表格、代码、公式与图片，可继续编辑。', exportDescriptionHtml: '独立网页，保留当前主题、代码高亮与文档样式。', exportDescriptionHtmlPlain: '仅输出语义化 HTML，不附带主题或排版 CSS。', exportDescriptionPdf: '通过系统打印生成 PDF。', exportDescriptionPng: '自动以 2× 清晰度生成便于阅读的连续 PNG 图片。', exportDescriptionJpeg: '自动以 2× 清晰度生成体积更小的连续 JPEG 图片。', exportDescriptionEpub: '通过 Pandoc 生成适合电子阅读器的 EPUB 电子书。', exportDescriptionRtf: '通过 Pandoc 生成可由多数文字处理软件打开的 RTF。', exportDescriptionOdt: '通过 Pandoc 生成 LibreOffice 等支持的开放文档。', exportDescriptionLatex: '通过 Pandoc 生成可继续排版的 LaTeX 源文件。', exportDescriptionMediawiki: '通过 Pandoc 转换为 MediaWiki 标记文本。', exportDescriptionCustom: '指定 Pandoc writer 和扩展名，导出自定义格式。',
     imageOutputMode: '输出方式', imageOutputPages: 'A4 高清分页（推荐）', imageOutputLong: '单张长图（仅适合短文档）', imageOutputHint: '按 A4 高度逐页独立渲染，文字不会被整张缩小；选择单张长图时，超过 3 页的长文档也会自动改为 A4 高清分页。', exportingImagePages: '正在生成 A4 高清图片：{current}/{total}', longImageAutoPaged: '文档过长，已自动改为 {count} 张 A4 高清图片，避免整张缩小后模糊',
     languageChanged: '界面语言已切换为简体中文', about: '关于', aboutProductLabel: 'MARKDOWN 阅读与编辑器',
-    aboutVersion: '版本 3.3.0', aboutDescription: '一款专注、美观、跨平台的 Markdown 阅读与编辑工具，支持实时预览、语法高亮、目录导航、最近阅读和文档收藏。',
+    aboutVersion: '版本 3.4.0', aboutDescription: '一款专注、美观、跨平台的 Markdown 阅读与编辑工具，支持实时预览、语法高亮、目录导航、最近阅读和文档收藏。',
     authorEmail: '作者邮箱', officialWebsite: '官方网站', openSourceAddress: '开源地址', aboutLicense: '基于 MIT 许可证开源', done: '完成',
     usageAnalytics: '参与产品改进计划', usageAnalyticsDescription: '此开关仅控制异常回传。勾选后，软件发生异常时会静默提交已清理的错误日志。无论是否勾选，每天最多提交一次匿名活跃记录；不会上传文档内容、文件名、文件路径或联系方式。', usageAnalyticsEnabled: '已参与产品改进计划', usageAnalyticsDisabled: '已关闭异常自动回传', usageAnalyticsSaveFailed: '无法保存产品改进计划设置',
     feedback: '意见反馈', feedbackShortHint: '建议与异常', feedbackLabel: '帮助我们改进', feedbackTitle: '意见反馈', feedbackIntro: '告诉我们你的建议或遇到的问题。邮箱和手机均为选填，仅用于需要进一步确认时联系你。', feedbackType: '反馈类型', feedbackFeature: '功能建议', feedbackFeatureHint: '希望新增或优化的功能', feedbackBug: '功能异常', feedbackBugHint: '功能无法使用或结果不正确', feedbackDescription: '反馈说明', feedbackDescriptionPlaceholder: '请描述期望效果、操作步骤或异常现象', feedbackEmail: '联系邮箱（选填）', feedbackPhone: '手机号码（选填）', feedbackPhonePlaceholder: '用于必要时联系', feedbackImages: '上传图片（选填）', feedbackImagesHint: '最多 5 张，支持 PNG、JPG、WebP；每张不超过 5 MB', selectImages: '选择图片', removeImage: '移除图片', softwareVersion: '软件版本', systemVersion: '系统版本', feedbackPrivacy: '提交后，以上反馈内容、联系方式、所选图片及版本信息将发送到轻阅官网服务器；服务器会记录请求 IP 并解析所在城市，不会上传当前文档。', submitFeedback: '提交反馈', feedbackSubmitting: '正在提交反馈…', feedbackSubmitted: '感谢反馈，我们会认真查看', feedbackSubmitFailed: '反馈提交失败', feedbackImageSelectFailed: '无法选择反馈图片', feedbackNeedDescription: '请至少填写 5 个字的反馈说明',
@@ -632,6 +641,7 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     resizeSidebar: '拖动调整文档库宽度', resizeToc: '拖动调整目录宽度', resizeEditor: '拖动调整预览宽度'
   },
   en: {
+    exportSourceChanged: 'The document changed. This export was cancelled; start it again to export the current document.',
     imageInsertionChanged: 'The original insertion location changed. Choose a location and insert the image again.',
     imageSettingsWorking: 'Working…',
     recoveryReview: 'Recover draft', recoveryLater: 'Later', recoveryAvailable: 'An older draft was preserved separately. Use Recover draft in the toolbar to review it.',
@@ -706,7 +716,7 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     exportCenter: 'Export center', exportFormatsCount: '12 export formats', exportEyebrow: 'EXPORT', exportCenterHint: 'Choose a purpose and format. Quillite applies suitable export settings automatically.', exportCategoryDocument: 'Documents', exportCategoryWeb: 'Web', exportCategoryImage: 'Images', exportAdvancedFormats: 'More professional formats', exportAdvancedHint: 'Requires Pandoc', exportPreset: 'Export preset', currentExportSettings: 'Current settings', presetName: 'Preset name', presetNamePlaceholder: 'For example: Social image', savePreset: 'Save preset', deletePreset: 'Delete', exportFormat: 'Export format', exportFormatWord: 'Word document', exportFormatStyledHTML: 'Styled webpage', exportFormatPlainHTML: 'Unstyled webpage', exportFormatPDF: 'System print', exportFormatPNG: 'High-resolution images', exportFormatJPEG: 'Compressed images', exportFormatEPUB: 'E-book', exportFormatRTF: 'Rich text', exportFormatODT: 'Open document', exportFormatLatex: 'Typesetting source', exportFormatCustom: 'Custom format', exportHeaderFooter: 'Header and footer', exportVariablesHint: 'Supports {title}, {date}, and {page}', exportHeader: 'Header', exportFooter: 'Footer', exportHeaderPlaceholder: 'For example: {title}', exportFooterPlaceholder: 'For example: Page {page}', exportHeaderFooterHint: 'PDF repeats these on every page; other formats place them at the beginning and end.', imageExportOptions: 'Image options', imageResolution: 'Resolution', pandocNotDetected: 'Pandoc has not been detected', pandocDetected: 'Detected {version}', pandocPathPlaceholder: 'Detect or select pandoc', pandocSetupHint: 'This format requires Pandoc. Quillite detects it automatically; install it or choose the executable only when needed.', detectPandoc: 'Detect again', selectPandoc: 'Choose file', installPandoc: 'Install Pandoc ↗', pandocWriter: 'Output writer', fileExtension: 'File extension', pandocArguments: 'Custom Pandoc arguments', pandocSecurityHint: 'Arguments are passed directly to Pandoc without a system shell; the save dialog always controls the output path.', exportNow: 'Export now', exporting: 'Generating, please wait…', exportingImageSlices: 'Rendering images: {current}/{total}', exportSucceeded: 'Document exported', exportFailed: 'Export failed', pandocRequired: 'Install or select Pandoc before exporting this format', presetSaved: 'Export preset saved', presetDeleted: 'Export preset deleted', presetNameRequired: 'Enter a preset name', imageExportTooTall: 'This document is too long to export as images. Shorten it and try again.', imageExportBlank: 'Image rendering failed, so the blank file was not saved. Please try again.', exportDescriptionDocx: 'Preserves headings, tables, code, formulas, and images in an editable document.', exportDescriptionHtml: 'A standalone webpage that preserves the current theme, code highlighting, and document styling.', exportDescriptionHtmlPlain: 'Semantic HTML only, without theme or typography CSS.', exportDescriptionPdf: 'Uses system printing to create a PDF.', exportDescriptionPng: 'Automatically creates readable PNG pages at 2× resolution.', exportDescriptionJpeg: 'Automatically creates smaller JPEG pages at 2× resolution.', exportDescriptionEpub: 'Uses Pandoc to create an EPUB for e-book readers.', exportDescriptionRtf: 'Uses Pandoc to create an RTF supported by most word processors.', exportDescriptionOdt: 'Uses Pandoc to create an open document for LibreOffice and similar apps.', exportDescriptionLatex: 'Uses Pandoc to create editable LaTeX typesetting source.', exportDescriptionMediawiki: 'Uses Pandoc to convert the document to MediaWiki markup.', exportDescriptionCustom: 'Choose a Pandoc writer and extension for a custom format.',
     imageOutputMode: 'Output mode', imageOutputPages: 'A4 HD pages (recommended)', imageOutputLong: 'Single long image (short documents only)', imageOutputHint: 'Each A4-height page is rendered independently so text is never shrunk with the entire document. Long images over three pages automatically switch to A4 HD pages.', exportingImagePages: 'Rendering A4 HD image: {current}/{total}', longImageAutoPaged: 'This document is long, so it was exported as {count} A4 HD images to prevent fit-to-screen blur',
     languageChanged: 'Interface language changed to English', about: 'About', aboutProductLabel: 'MARKDOWN READER & EDITOR',
-    aboutVersion: 'Version 3.3.0', aboutDescription: 'A focused, beautiful, cross-platform Markdown reader and editor with live preview, syntax highlighting, navigation, recent reading, and document favorites.',
+    aboutVersion: 'Version 3.4.0', aboutDescription: 'A focused, beautiful, cross-platform Markdown reader and editor with live preview, syntax highlighting, navigation, recent reading, and document favorites.',
     authorEmail: 'Author email', officialWebsite: 'Official website', openSourceAddress: 'Open-source repository', aboutLicense: 'Open source under the MIT License', done: 'Done',
     usageAnalytics: 'Join the product improvement program', usageAnalyticsDescription: 'This switch controls error reporting only. When enabled, sanitized error logs are submitted silently after failures. One anonymous daily-active event is submitted at most once per day regardless of this setting; document content, file names, paths, and contact details are never uploaded.', usageAnalyticsEnabled: 'Product improvement program enabled', usageAnalyticsDisabled: 'Automatic error reporting disabled', usageAnalyticsSaveFailed: 'Unable to save the product improvement setting',
     feedback: 'Feedback', feedbackShortHint: 'Ideas & issues', feedbackLabel: 'HELP US IMPROVE', feedbackTitle: 'Send Feedback', feedbackIntro: 'Tell us what you would like improved or what went wrong. Email and phone are optional and used only if we need to follow up.', feedbackType: 'Feedback type', feedbackFeature: 'Feature suggestion', feedbackFeatureHint: 'A new feature or an improvement', feedbackBug: 'Functional issue', feedbackBugHint: 'Something does not work as expected', feedbackDescription: 'Description', feedbackDescriptionPlaceholder: 'Describe the expected result, steps, or issue', feedbackEmail: 'Email (optional)', feedbackPhone: 'Phone (optional)', feedbackPhonePlaceholder: 'Only for necessary follow-up', feedbackImages: 'Images (optional)', feedbackImagesHint: 'Up to 5 PNG, JPG, or WebP images; 5 MB each', selectImages: 'Choose images', removeImage: 'Remove image', softwareVersion: 'App version', systemVersion: 'System version', feedbackPrivacy: 'Submitting sends this feedback, optional contact details, selected images, and version information to the Quillite website server. The server records the request IP and resolves its city. Your current document is never uploaded.', submitFeedback: 'Submit feedback', feedbackSubmitting: 'Submitting feedback…', feedbackSubmitted: 'Thank you. We will review your feedback.', feedbackSubmitFailed: 'Unable to submit feedback', feedbackImageSelectFailed: 'Unable to choose feedback images', feedbackNeedDescription: 'Enter at least 5 characters',
@@ -1092,6 +1102,16 @@ Object.assign(translations.en, {
 Object.assign(translations['zh-CN'], { renameRecordsWarning: '文件已重命名，但部分文档记录或历史版本未迁移；原备份仍保留。', embeddedImagesDetail: '支持 PNG、JPEG、WebP、GIF、BMP，单张最多 25 MiB，文档最多 64 MiB。只内嵌本地或剪贴板图片，不自动下载在线图片；部分阅读器不支持此方式。', imageStorageLabel: '本地 / 内嵌 / 图床' });
 Object.assign(translations.en, { renameRecordsWarning: 'The file was renamed, but some library records or versions could not migrate. Original backups remain intact.', embeddedImagesDetail: 'PNG, JPEG, WebP, GIF and BMP; up to 25 MiB per image and 64 MiB per document. Only local/clipboard images are embedded; online images are not downloaded automatically. Some readers do not support this format.', imageStorageLabel: 'Local / Inline / Host' });
 Object.assign(translations['zh-CN'], { saveRecordsWarning: '新文件已保存，但文档库记录未完全更新；原草稿和备份仍保留。' });
+Object.assign(translations['zh-CN'], {
+  bundleSaving: '正在保存文档包…', bundleUnsavedEdits: '仍有新修改待保存',
+  bundleSavingPrevious: '等待上一份文档保存…', bundleSavingPreviousHint: '上一份文档正在保存，完成后即可保存当前文档。',
+  bundleSaveInterrupted: '本次未写入，请再次保存', bundleSaveInterruptedHint: '准备保存时内容发生变化，本次未写入原包。编辑已保留，请再次保存。'
+});
+Object.assign(translations.en, {
+  bundleSaving: 'Saving package…', bundleUnsavedEdits: 'New changes still need saving',
+  bundleSavingPrevious: 'Waiting for the previous save…', bundleSavingPreviousHint: 'The previous document is being saved. You can save this one when it finishes.',
+  bundleSaveInterrupted: 'Not written — save again', bundleSaveInterruptedHint: 'The text changed while preparing to save. The package was not written. Your edits are retained; please save again.'
+});
 Object.assign(translations.en, { saveRecordsWarning: 'The new file was saved, but library records could not fully update. The original draft and backups remain intact.' });
 Object.assign(translations['zh-CN'], { renameKeepFormat: '这里只修改文件名，不能切换 Markdown／纯文本类型；请保留原文件扩展名。' });
 Object.assign(translations.en, { renameKeepFormat: 'Renaming cannot switch between Markdown and plain text. Keep the original file extension.' });
@@ -1267,12 +1287,14 @@ Object.assign(translations.en, {
 
 Object.assign(translations['zh-CN'], {
   compareOpen:'在右侧对照阅读', compareCurrent:'当前文档', compareReadOnly:'只读对照', compareClose:'关闭对照',
+  compareChoose:'对照阅读…', compareChooseDifferent:'这是当前文档，请选择另一份文档。',
   compareResize:'调整对照栏宽度', compareLoading:'正在打开对照文档…', compareOpenFailed:'未能打开对照文档，请检查文件是否存在以及读取权限。',
   compareAnchorMissing:'对照文档中未找到这个章节。', compareLocalLink:'请在文件列表中选择要对照的另一份文档。',
   compareOffline:'只读对照不会加载这个包的网络资源。需要联网时，请在主栏打开文档并确认。'
 });
 Object.assign(translations.en, {
   compareOpen:'Read alongside on the right', compareCurrent:'Current document', compareReadOnly:'Read-only reference', compareClose:'Close comparison',
+  compareChoose:'Read alongside…', compareChooseDifferent:'This is the current document. Choose a different one.',
   compareResize:'Adjust reference pane width', compareLoading:'Opening reference…', compareOpenFailed:'Could not open the reference. Check the file and its read permissions.',
   compareAnchorMissing:'Section not found in the reference.', compareLocalLink:'Choose another reference from the file list.',
   compareOffline:'Online resources are disabled for this reference package. Open it in the main pane to allow them.'
@@ -1285,6 +1307,8 @@ function t(key, values = {}) {
   return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), template);
 }
 
+// Capture app-owned notes at startup, never attributes inside an open document.
+const viewerNotes = document.querySelectorAll('small[data-viewer-hint]');
 function applyStaticTranslations() {
   document.documentElement.lang = state.language === 'en' ? 'en' : 'zh-CN';
   document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
@@ -1299,6 +1323,13 @@ function applyStaticTranslations() {
     renderTableDesigner();
   }
   applyPlatformShortcuts();
+  for (const note of viewerNotes) {
+    note.textContent = viewerFeature(note.dataset.viewerHint, state.language).hint;
+  }
+  for (const button of document.querySelectorAll('#editorFormatBar button[data-format]')) {
+    const key = inlineFormatHints[button.dataset.format];
+    if (key) button.title = (button.dataset.i18nTitle ? t(button.dataset.i18nTitle) : button.textContent.trim()) + ' · ' + viewerFeature(key, state.language).hint;
+  }
   syncInterfaceLanguageOptions();
   syncFontFamilyOptions();
   syncDocumentWidthOptions();
@@ -1352,12 +1383,15 @@ function setLanguage(language, silent = false, persist = true) {
     renderFileList();
   }
   setDirty(state.dirty);
+  if (state.packageSaveSession != null) syncPackageSaveFeedback();
   syncDocumentIdentity();
   if (!silent) showToast(t('languageChanged'), 'success');
   return persistence;
 }
 
 const els = {
+  editorPackageSaving: $('#editorPackageSaving'), editorSaveAsButton: $('#saveAsButton'),
+  readerPackageSaving: $('#readerPackageSaving'), readerSaveAsButtons: document.querySelectorAll('#documentActions [data-document-action="save-as"]'),
   aiModelMigration: $('#aiModelMigration'), aiModelMigrationText: $('#aiModelMigrationText'), applyAIModelMigration: $('#applyAIModelMigration'),
   welcome: $('#welcome'), documentView: $('#documentView'), content: $('#markdownContent'),
   fileList: $('#fileList'), libraryName: $('#libraryName'), tocPanel: $('#tocPanel'), toc: $('#toc'), tocSearchInput: $('#tocSearchInput'), clearTocSearch: $('#clearTocSearch'), tocEmpty: $('#tocEmpty'), compactTocButton: $('#compactTocButton'), compactTocBackdrop: $('#compactTocBackdrop'), closeCompactToc: $('#closeCompactToc'),
@@ -1390,8 +1424,10 @@ marked.use({
   gfm: true,
   breaks: true,
   tokenizer: { lheading: largeHeadingTokenizer },
+  hooks: { processAllTokens: protectLiteralCodeHighlights },
   extensions: [cjkStrongToken, highlightExtension, ...mathExtensions, ...localVideoMarkdownExtensions, documentSvgBlock],
   renderer: {
+    paragraph: alignedParagraphRenderer,
     link({ href, title, tokens }) {
       const text = this.parser.parseInline(tokens);
       const safeTitle = title ? ` title="${markdownLinkAttribute(title)}"` : '';
@@ -1496,6 +1532,7 @@ function loadEditorDependencies() {
     resolveEditorPasteTarget = livePreviewModule.resolveEditorPasteTarget;
     pasteEditableTableGrid = livePreviewModule.pasteEditableTableGrid;
     canPasteEditableTableGrid = livePreviewModule.canPasteEditableTableGrid;
+    tableContextAt = livePreviewModule.tableContextAt;
     replaceLiveSelections = livePreviewModule.replaceLiveSelections;
     liveAIReplacement = livePreviewModule.liveAIReplacement;
     Object.assign(codeMirrorTranslations['zh-CN'], livePreviewModule.livePreviewPhrases);
@@ -1940,13 +1977,18 @@ function applyCopiedFormat() {
       return edit ? { ...edit.changes, ...edit.selection } : null;
     }));
   }
-  if (copiedFormat.inline.length) {
+  if (copiedFormat.inline.includes('highlight')) {
+    const highlight = documentHighlightEdit(working, '', {addOnly:true});
+    if (highlight) append(highlight);
+  }
+  const otherFormats = copiedFormat.inline.filter(name => name !== 'highlight');
+  if (otherFormats.length) {
     const plan = buildLivePlan(working.doc.toString());
     append(formatSelectionEdits(working, (source, from, to) => {
       if (from === to) return null;
       const existing = selectedInlineFormats(plan, from, to), text = source.slice(from, to);
       let insert = text;
-      for (const name of copiedFormat.inline) {
+      for (const name of otherFormats) {
         const pair = PAINTER_WRAPPERS[name];
         if (pair && !existing.includes(name)) insert = `${pair[0]}${insert}${pair[1]}`;
       }
@@ -2074,14 +2116,51 @@ function saveLinkDialog() {
   return true;
 }
 
+let formatHintTimeout;
 function runFormatCommand(command) {
   if (!state.editing) toggleEditor(true);
   if (!codeEditor || !state.currentFile) return false;
+  const hint = $('#editorFormatHint');
+  clearTimeout(formatHintTimeout);
+  const feature = viewerFeature(inlineFormatHints[command], state.language);
+  hint.textContent = feature && !codeEditor.state.readOnly ? feature.hint : '';
+  if (hint.textContent) formatHintTimeout = setTimeout(() => { hint.textContent = ''; }, 7000);
+  if (command.startsWith('paragraph:')) {
+    if (!state.editing || codeEditor.state.readOnly || isPlainTextFile(state.currentFile.path) || editorHasComposition(codeEditor)) return false;
+    const changes = paragraphAlignmentEdits(codeEditor.state.doc.toString(), codeEditor.state.selection.ranges, command.slice(10), {onUncertain(){
+      clearTimeout(formatHintTimeout);
+      hint.textContent = state.language === 'en'
+        ? 'Alignment not applied: formula boundaries could not be verified. Your text is unchanged.'
+        : '未应用段落对齐：无法确认公式边界，原文未修改。';
+      formatHintTimeout = setTimeout(() => { hint.textContent = ''; }, 7000);
+    }});
+    if (changes.length) {
+      const changeSet = codeEditor.state.changes(changes);
+      codeEditor.dispatch({changes:changeSet, selection:codeEditor.state.selection.map(changeSet, 1),
+        annotations:isolateHistory.of('full'), userEvent:'input.format'});
+    }
+    codeEditor.focus();
+    return Boolean(changes.length);
+  }
   if (command === 'bold') return wrapSelection('**', '**', t('boldTitle').split(' ')[0]);
   if (command === 'italic') return wrapSelection('*', '*', t('italicTitle').split(' ')[0]);
   if (command === 'bold-italic') return wrapSelection('***', '***', t('boldItalic'));
   if (command === 'strikethrough') return wrapSelection('~~', '~~', t('strikethroughTitle').split(' ')[0]);
-  if (command === 'highlight') return wrapSelection('==', '==', t('highlightTitle').split(' ')[0]);
+  if (command === 'highlight') {
+    if (!codeEditor || codeEditor.state.readOnly || !state.editing) return false;
+    const plan = documentHighlightEdit(codeEditor.state, t('highlightTitle').split(' ')[0], {onUncertain(){
+      clearTimeout(formatHintTimeout);
+      hint.textContent = state.language === 'en'
+        ? 'Highlight not applied: formula boundaries could not be verified. Your text is unchanged.'
+        : '未应用高亮：无法确认公式边界，原文未修改。';
+      formatHintTimeout = setTimeout(() => { hint.textContent = ''; }, 7000);
+    }});
+    if (!plan) return false;
+    const {formatEnds, ...edit} = plan;
+    codeEditor.dispatch({...edit, effects:liveFormatSelection.of(formatEnds), annotations:isolateHistory.of('full'), scrollIntoView:true});
+    codeEditor.focus();
+    return true;
+  }
   if (command === 'text-color') { openTextColorMenu(); return true; }
   if (command === 'underline') return wrapSelection('<u>', '</u>', t('underline'));
   if (command === 'superscript') return wrapSelection('<sup>', '</sup>', t('superscript'));
@@ -2333,14 +2412,21 @@ function rebuildOverflowFormatOptions(collapsed) {
   if (!group || !options) return;
   options.replaceChildren();
   for (const element of collapsed) {
-    if (element.dataset.formatOverflow === 'heading') {
-      for (const heading of element.querySelector('select').options) {
+    const command = element.dataset.formatOverflow;
+    if (command === 'heading' || command === 'paragraph') {
+      for (const option of element.querySelector('select').options) {
         const button = document.createElement('button');
         button.type = 'button';
         button.role = 'menuitem';
-        button.dataset.formatCommand = `heading:${heading.value}`;
-        button.textContent = t(heading.dataset.i18n);
+        button.dataset.formatCommand = command + ':' + option.value;
+        button.textContent = t(option.dataset.i18n);
         options.append(button);
+      }
+      if (command === 'paragraph') {
+        const note = document.createElement('small');
+        note.className = 'viewer-hint menu-viewer-hint';
+        note.textContent = viewerFeature('paragraph', state.language).hint;
+        options.append(note);
       }
       continue;
     }
@@ -2349,6 +2435,8 @@ function rebuildOverflowFormatOptions(collapsed) {
     button.role = 'menuitem';
     button.dataset.formatCommand = element.dataset.formatOverflow;
     button.textContent = t(element.dataset.formatLabel).replace(/\s+\([^)]*\)$/, '');
+    const feature = viewerFeature(inlineFormatHints[button.dataset.formatCommand], state.language);
+    if (feature) button.title = feature.hint;
     options.append(button);
   }
   group.hidden = options.children.length === 0;
@@ -2382,7 +2470,7 @@ function openMoreFormatMenu() {
   menu.style.maxHeight = `${Math.max(140, window.innerHeight - rect.bottom - margin - 6)}px`;
   menu.classList.remove('hidden');
   button.setAttribute('aria-expanded', 'true');
-  requestAnimationFrame(() => menu.querySelector('[role="menuitem"]')?.focus());
+  requestAnimationFrame(() => [...menu.querySelectorAll('[role="menuitem"]')].find(item => !item.closest('[hidden]'))?.focus());
 }
 
 function closeAIToolbarMenu(restoreFocus = false) {
@@ -2428,10 +2516,12 @@ function layoutFormatToolbar() {
   const bar = $('#editorFormatBar');
   if (!bar || bar.clientWidth === 0) return;
   const available = [...bar.querySelectorAll('[data-format-overflow]')].filter(element => {
-    element.hidden = element.dataset.formatOverflow === 'local-video' && !canInsertLocalVideo();
+    element.hidden = (element.dataset.formatOverflow === 'local-video' && !canInsertLocalVideo()) ||
+      (element.dataset.formatOverflow === 'paragraph' &&
+        (!state.currentFile || isPlainTextFile(state.currentFile.path) || !!codeEditor?.state.readOnly));
     return !element.hidden;
   });
-  // Measure the full toolbar before reserving space for its overflow trigger.
+  // Measure all available commands before reserving room for an overflow trigger.
   els.moreFormatButton.hidden = true;
   syncFormatDividers();
 
@@ -2449,7 +2539,7 @@ function layoutFormatToolbar() {
   }
   const collapsed = available.filter(element => element.hidden);
   rebuildOverflowFormatOptions(collapsed);
-  if (!collapsed.length) closeMoreFormatMenu();
+  if (els.moreFormatButton.hidden) closeMoreFormatMenu();
 }
 
 function scheduleFormatToolbarLayout() {
@@ -3946,6 +4036,7 @@ function renderDiagramBuilder() {
     ? diagramDisplayName(diagramWizardState.valuesByTemplate.get(template.id) ?? diagramWizardState.editRange.source, template.engine || 'mermaid', locale)
     : template.name[locale];
   $('#diagramTemplateDescription').textContent = template.description[locale];
+  $('#diagramViewerHint').textContent = viewerFeature(template.engine === 'echarts' ? 'echarts' : 'mermaid', state.language).hint;
   els.diagramBuilderPanel.querySelector('.formula-builder-heading > code').textContent = template.engine === 'echarts' ? 'ECharts' : 'Mermaid';
   els.diagramSource.value = diagramWizardState.valuesByTemplate.get(template.id) ?? diagramTemplateSource(template, locale);
   renderDiagramTemplateList();
@@ -5405,9 +5496,7 @@ async function insertLocalImage() {
     }));
   } catch (error) {
     if (!imageInsertionCurrent(target)) return;
-    reportSilentError(error, 'image.select');
-    console.error(error);
-    showToast(String(error).includes('IMAGE_EMBED_TYPE') ? t('imageEmbedType') : t('imageSelectFailed'), 'error');
+    showImageInsertionError(error, 'image.select', 'imageSelectFailed');
   } finally {
     releaseImageInsertion(target);
   }
@@ -5431,6 +5520,14 @@ function imageDescriptionFromName(name) {
   return String(name || '').replace(/\.[^.]+$/, '').trim() || t('imageAlt');
 }
 
+function showImageInsertionError(error, context, fallback) {
+  const hint = imageRejectionHint(error);
+  if (hint) { showToast(t(hint), 'warning'); return; }
+  reportSilentError(error, context);
+  console.error(error);
+  showToast(String(error).includes('IMAGE_EMBED_TYPE') ? t('imageEmbedType') : t(fallback), 'error');
+}
+
 async function importAndInsertImage(sourcePath, description = '', view = codeEditor) {
   if (!state.editing || !state.currentFile?.path || !sourcePath) return false;
   const target = captureImageInsertion(view);
@@ -5445,9 +5542,7 @@ async function importAndInsertImage(sourcePath, description = '', view = codeEdi
     return true;
   } catch (error) {
     if (!imageInsertionCurrent(target)) return false;
-    reportSilentError(error, 'image.import');
-    console.error(error);
-    showToast(String(error).includes('IMAGE_EMBED_TYPE') ? t('imageEmbedType') : t('imageSelectFailed'), 'error');
+    showImageInsertionError(error, 'image.import', 'imageSelectFailed');
     return false;
   } finally {
     releaseImageInsertion(target);
@@ -5546,15 +5641,25 @@ async function handleEditorPaste(event) {
     await insertImageBatch(files, target, async file => {
       const sourcePath = window.quilliteMarkdown.pathForFile(file);
       if (!sourcePath && file.size > 25 * 1024 * 1024) throw new Error('IMAGE_FILE_SIZE');
-      const imagePath = sourcePath ? await window.quilliteMarkdown.importImage(path, sourcePath)
-        : await window.quilliteMarkdown.savePastedImage(path, await fileAsDataURL(file));
+      let imageFile = file;
+      if (!sourcePath && file.type.toLowerCase() === 'image/svg+xml') {
+        imageFile = await rasterizeClipboardSvg(file);
+        if (!imageInsertionCurrent(target, true)) return {path: ''};
+      }
+      let imagePath;
+      if (sourcePath) imagePath = await window.quilliteMarkdown.importImage(path, sourcePath);
+      else {
+        const data = await fileAsDataURL(imageFile);
+        // Reading/conversion can outlive the editor or its document. Check
+        // before the bridge writes an asset, not just before inserting markup.
+        if (!imageInsertionCurrent(target, true)) return {path: ''};
+        imagePath = await window.quilliteMarkdown.savePastedImage(path, data);
+      }
       return {path:imagePath, description:imageDescriptionFromName(file.name)};
     });
   } catch (error) {
     if (!imageInsertionCurrent(target)) return;
-    reportSilentError(error, 'image.paste');
-    console.error(error);
-    showToast(String(error).includes('IMAGE_EMBED_TYPE') ? t('imageEmbedType') : t('imagePasteFailed'), 'error');
+    showImageInsertionError(error, 'image.paste', 'imagePasteFailed');
   } finally {
     releaseImageInsertion(target);
   }
@@ -5900,6 +6005,7 @@ function closeRecentContextMenu() {
 
 function closeEditorClipboardMenu() {
   els.editorClipboardMenu.classList.add('hidden');
+  editorTableContext = null;
   editorClipboardSelection = null;
 }
 
@@ -5969,25 +6075,40 @@ function openEditorClipboardMenu(event) {
   if (!codeEditor || !state.editing) return;
   if (event.target.closest?.('.cm-spelling-error') && openSpellcheckContextMenu(event)) return;
   const selection = codeEditor.state.selection.main;
-  if (selection.empty) return;
+  editorTableContext = tableContextAt?.(event.target);
+  if (selection.empty && !editorTableContext) { closeEditorClipboardMenu(); return; }
   event.preventDefault();
   event.stopPropagation();
   els.moreMenu.classList.add('hidden');
   closeAccentMenu();
   closeRecentContextMenu();
   closeSpellcheckContextMenu();
-  editorClipboardSelection = {
+  editorClipboardSelection = selection.empty ? null : {
     from: selection.from,
     to: selection.to,
     markdown: codeEditor.state.doc.sliceString(selection.from, selection.to)
   };
-  els.editorClipboardMenu.classList.remove('hidden');
+  const menu = els.editorClipboardMenu;
+  menu.setAttribute('aria-label', editorTableContext ? (state.language === 'en' ? 'Table cell actions' : '表格单元格操作') : t('clipboardOptions'));
+  menu.querySelectorAll('[data-table-action]').forEach(button => button.remove());
+  for (const child of menu.children) child.classList.toggle('hidden', selection.empty);
+  if (editorTableContext) {
+    for (const [action, zh, en] of [['above','在上方插入行','Insert row above'],['below','在下方插入行','Insert row below'],
+      ['left','在左侧插入列','Insert column left'],['right','在右侧插入列','Insert column right']]) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.role = 'menuitem'; button.dataset.tableAction = action;
+      button.textContent = state.language === 'en' ? en : zh;
+      button.disabled = action === 'above' && editorTableContext.row === 0;
+      menu.append(button);
+    }
+  }
+  menu.classList.remove('hidden');
   const menuRect = els.editorClipboardMenu.getBoundingClientRect();
   const left = Math.max(8, Math.min(event.clientX, window.innerWidth - menuRect.width - 8));
   const top = Math.max(8, Math.min(event.clientY, window.innerHeight - menuRect.height - 8));
   els.editorClipboardMenu.style.left = `${left}px`;
   els.editorClipboardMenu.style.top = `${top}px`;
-  requestAnimationFrame(() => els.editorClipboardMenu.querySelector('button')?.focus());
+  requestAnimationFrame(() => { if (!menu.classList.contains('hidden')) menu.querySelector('button:not(.hidden):enabled')?.focus(); });
 }
 
 async function copyEditorSelection(mode) {
@@ -6243,7 +6364,9 @@ function syncBodyTypography(settings) {
 function typographyFormSettings() {
   return normalizeBodyTypography({
     ...typographyForStyle($('#bodyStyle').value, $('#bodyFormulaSize').value, state.bodyTypography),
-    lineSpacing: $('#bodyLineSpacing').value
+    lineSpacing: $('#bodyLineSpacing').value,
+    firstLineIndent: $('#bodyFirstLineIndent').value,
+    paragraphSpacing: $('#bodyParagraphSpacing').value
   });
 }
 
@@ -6259,6 +6382,8 @@ function fillTypographyForm(settings) {
   $('#bodyStyle').value = style;
   $('#bodyFormulaSize').value = value.formulaSize;
   $('#bodyLineSpacing').value = value.lineSpacing;
+  $('#bodyFirstLineIndent').value = value.firstLineIndent;
+  $('#bodyParagraphSpacing').value = value.paragraphSpacing;
   updateTypographySample();
 }
 
@@ -7378,15 +7503,36 @@ function inertInlineTocLabel(source) {
   return template.content;
 }
 
-let outlineDocument = null, outlineHeadings = [], outlineRefreshTimer;
+let outlineDocument = null, outlineHeadings = [], outlineRefreshTimer, outlineParserLimited = false;
 function currentEditorHeadings() {
   if (!codeEditor) return [];
   if (outlineDocument !== codeEditor.state.doc) {
-    outlineDocument = codeEditor.state.doc;
-    outlineHeadings = editorOutline(outlineDocument.toString()).map((heading, index) => {
-      const label = inertInlineTocLabel(heading.text);
-      return { ...heading, id: slugify(label.textContent, index), textContent: label.textContent, tagName: `H${heading.level}`, tocTitle: createTocTitle(label) };
+    const doc = codeEditor.state.doc;
+    let headings;
+    try {
+      headings = editorOutline(doc.toString());
+    } catch (error) {
+      if (!isParserStackLimit(error)) throw error;
+      // Cache failure for this immutable document, not the entire editor session.
+      // Scroll/selection updates must not retry the same failing parse.
+      outlineParserLimited = true;
+      outlineDocument = doc;
+      outlineHeadings = [];
+      return outlineHeadings;
+    }
+    outlineParserLimited = false;
+    outlineHeadings = headings.map((heading, index) => {
+      try {
+        const label = inertInlineTocLabel(heading.text);
+        return { ...heading, id: slugify(label.textContent, index), textContent: label.textContent, tagName: `H${heading.level}`, tocTitle: createTocTitle(label) };
+      } catch (error) {
+        if (!isParserStackLimit(error)) throw error;
+        // tocTitleHTML escapes text parts. Never mount the raw heading as HTML.
+        const text = heading.text;
+        return { ...heading, id: slugify(text, index), textContent: text, tagName: `H${heading.level}`, tocTitle: {parts: [{text}], text, hasMath: false} };
+      }
     });
+    outlineDocument = doc;
   }
   return outlineHeadings;
 }
@@ -7460,6 +7606,8 @@ function renderToc() {
   resetTocTracking(headings);
   els.toc.classList.toggle('is-flat', state.tocMode === 'flat');
   els.tocEmpty.classList.toggle('hidden', tree.length > 0);
+  els.tocEmpty.dataset.i18n = state.editing && outlineParserLimited ? 'tocParserLimit' : 'tocNoMatches';
+  els.tocEmpty.textContent = t(els.tocEmpty.dataset.i18n);
   els.clearTocSearch.classList.toggle('hidden', !query);
   document.querySelectorAll('[data-toc-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tocMode === state.tocMode)));
   const tocAvailable = state.editing || headings.length >= 2;
@@ -7866,10 +8014,19 @@ function applyMarkdownTableLayouts(container, layouts) {
 
 function* prepareMarkdownPresentation(container, doc, content, reference = false) {
   if (isPlainTextFile(doc.path)) return null;
-  const tableLayouts = findMarkdownTables(content);
-  yield;
   const deferred = (container === els.content || reference) && content.length >= READER_DEFER_THRESHOLD;
   const cacheKey = JSON.stringify([doc.path, state.language, mermaidPreviewThemeKey(), deferred]);
+  try {
+    return yield* buildMarkdownPresentation(container, doc, content, deferred, cacheKey);
+  } catch (error) {
+    if (!isParserStackLimit(error)) throw error;
+    return { sourceFallback: true, cacheKey };
+  }
+}
+
+function* buildMarkdownPresentation(container, doc, content, deferred, cacheKey) {
+  const tableLayouts = findMarkdownTables(content);
+  yield;
   const cachedHTML = container === els.content ? readerHTMLCache.get(cacheKey, content) : null;
   const prepared = cachedHTML === null ? prepareFootnotes(replaceDynamicTocMarkers(stripTableWidthMetadata(tableRenderSource(frontmatterRenderSource(content))))) : null;
   yield;
@@ -7893,11 +8050,27 @@ function* prepareMarkdownPresentation(container, doc, content, reference = false
 }
 
 Object.assign(translations['zh-CN'],{
+ parserLimitHint:'此文档的部分 Markdown 超出解析器限制，已显示完整原文。原文件未修改，可在源码模式中编辑。',
+ tocParserLimit:'当前内容超出目录解析限制。正文仍可编辑，修改内容后可重新生成目录。',
+ refreshAccessHint:'暂时没有权限读取磁盘上的文档，已保留当前内容。请检查文件权限；恢复后切回本窗口即可刷新。',
+ clipboardSvgHint:'剪贴板里是 SVG 矢量图。请复制为 PNG，或将 SVG 保存为文件后用「本地附件」插入。',
+ embeddedRasterHint:'此图片不能直接内嵌。请转换为 PNG；SVG 也可切换到「本地附件」后以文件插入。',
+ aiServiceUnavailableHint:'AI 服务暂时不可用（HTTP 503）。可稍后手动重试。',
+ firstLineIndent:'正文首行缩进',indentNone:'无',indentTwo:'2 字符',paragraphSpacing:'段落间距',gapCompact:'紧凑',gapStandard:'标准',gapLoose:'宽松',
+ paragraphAlign:'段落对齐',paragraphLeft:'左对齐',paragraphCenter:'居中',paragraphRight:'右对齐',paragraphClear:'清除段落对齐',
  pictureManage:'管理图片权限…',
  pictureConsentHint:'图片仍是外链，加载会连接图片来源网站。',pictureAllowOnce:'本次加载图片',pictureRemember:'始终允许此文档',pictureOtherResources:'允许图表和其他网络资源…',pictureRememberFailed:'未能保存授权设置。',pictureGlobal:'自动加载所有文档包的网络图片',pictureGlobalHint:'仅限图片，打开文档时可能连接图片来源网站。不下载到文档包。',pictureClear:'清除记住的文档授权',pictureCleared:'已清除记住的文档授权。',
  offlinePictureExport:'另存为离线 TextPack…',offlinePictureSingle:'将此网络图片保存到文档包',offlinePictureHint:'发现 {count} 个不同的外链图片地址。只下载公开 HTTPS 图片；无法下载的保留原链接。另存新包，不修改当前文档。',offlineSingleHint:'下载此图片，并在编辑器中替换同一地址的 {count} 处引用。更改可撤销，按文档原有方式保存。',offlineBegin:'选择另存位置',offlineSingleBegin:'下载并替换',offlineProgress:'已处理 {done} / {total}',offlineDone:'已另存：{saved} 张已下载，{failed} 张仍为外链。',offlineSingleDone:'图片已存入工作区，正文引用已替换。',offlineChanged:'文档已变化，未替换正文。',offlineFetchFailed:'未能保存图片。请检查图片是否为可公开访问的 HTTPS 位图、文件大小和保存位置。',offlineCancelling:'正在取消…'
 });
 Object.assign(translations.en,{
+ parserLimitHint:'Part of this Markdown exceeds the parser limit. The full source is shown. The original file is unchanged and can be edited in source mode.',
+ tocParserLimit:'The current content exceeds the outline parser limit. You can still edit the document; its outline can be rebuilt after an edit.',
+ refreshAccessHint:'Cannot read the file from disk with the current permissions. The open document is unchanged. Check file permissions and return to this window to refresh.',
+ clipboardSvgHint:'The clipboard contains an SVG. Copy it as PNG, or save the SVG as a file and insert it using local attachments.',
+ embeddedRasterHint:'This image cannot be embedded. Convert it to PNG, or insert an SVG file using local attachments.',
+ aiServiceUnavailableHint:'The AI service is temporarily unavailable (HTTP 503). Try again later.',
+ firstLineIndent:'First-line indent',indentNone:'None',indentTwo:'2 characters',paragraphSpacing:'Paragraph spacing',gapCompact:'Compact',gapStandard:'Standard',gapLoose:'Loose',
+ paragraphAlign:'Paragraph alignment',paragraphLeft:'Align left',paragraphCenter:'Center',paragraphRight:'Align right',paragraphClear:'Clear paragraph alignment',
  pictureManage:'Manage picture permissions…',
  pictureConsentHint:'Loading linked images contacts their hosting sites.',pictureAllowOnce:'Load images once',pictureRemember:'Always allow for this document',pictureOtherResources:'Allow charts and other network resources…',pictureRememberFailed:'Could not save the permission.',pictureGlobal:'Automatically load online images in all packages',pictureGlobalHint:'Images only. Opening a document may contact image hosts. Does not save images into the package.',pictureClear:'Clear remembered document permissions',pictureCleared:'Remembered document permissions cleared.',
  offlinePictureExport:'Save offline TextPack copy…',offlinePictureSingle:'Save this linked image to the package',offlinePictureHint:'Found {count} distinct linked images. Only public HTTPS images are downloaded; failed links are retained. Creates a new package without changing this document.',offlineSingleHint:'Download this image and replace its {count} matching references in the editor. This is undoable and uses normal document saving.',offlineBegin:'Choose destination',offlineSingleBegin:'Download and replace',offlineProgress:'Processed {done} / {total}',offlineDone:'Copy saved: {saved} downloaded, {failed} still linked.',offlineSingleDone:'Image staged and document references replaced.',offlineChanged:'The document changed; its text was not replaced.',offlineFetchFailed:'Could not save the image. Check the public HTTPS image, size, and destination.',offlineCancelling:'Cancelling…'
@@ -8035,7 +8208,9 @@ function allowImportedResourcesForRendering() {
   return true;
 }
 
+const previewRenderGeneration = new WeakMap();
 function renderMarkdownTo(container, doc, content, presentation = null, splitLayout = null, reference = null, reuseImages = null) {
+  previewRenderGeneration.set(container, {session: state.documentSession, edit: state.editorRevision});
   imageConsentPlans.delete(container);
   cancelReaderWork(container);
   cancelPreviewImages(container);
@@ -8059,6 +8234,11 @@ function renderMarkdownTo(container, doc, content, presentation = null, splitLay
     const steps = prepareMarkdownPresentation(container, doc, content, !!reference);
     let step; do { step = steps.next(); } while (!step.done);
     presentation = step.value;
+  }
+  if (presentation.sourceFallback) {
+    releaseRenderedResources(container);
+    showSourceFallback(container, content, t('parserLimitHint'));
+    return Promise.resolve();
   }
   const {tableLayouts, deferred, prepared, sourceMap, renderedMath, html} = presentation;
   // The reusable snapshots above are plain SVG strings. Release the live
@@ -8206,7 +8386,7 @@ function renderLightweightTable(container, source, definitions) {
   for (const [label, value] of definitions || []) {
     lexer.tokens.links[label] = { href: value.ref, title: value.title?.slice(1, -1) || undefined };
   }
-  const html = DOMPurify.sanitize(marked.parser(lexer.lex(source), marked.defaults), {
+  const html = DOMPurify.sanitize(marked.parser(protectLiteralCodeHighlights(lexer.lex(source)), marked.defaults), {
     ADD_ATTR: ['data-md-color'],
     FORBID_TAGS: ['style', 'link', 'audio', 'video', 'source', 'track', 'form', 'input', 'button', 'textarea', 'select', 'image', 'use', 'feimage'],
     FORBID_ATTR: ['srcset', 'background', 'poster', 'xlink:href', 'filter', 'mask', 'clip-path', 'cursor']
@@ -8338,9 +8518,29 @@ function syncDocumentAccessControls() {
   const readOnly = Boolean(state.currentFile?.readOnly);
   els.documentView.classList.toggle('reference-document', readOnly);
   els.editButton.disabled = !state.currentFile || readOnly;
-  els.saveButton.disabled = !state.currentFile || readOnly;
   els.editButton.title = readOnly ? t('referenceReadOnlyTitle') : t('toggleEditorTitle');
-  els.saveButton.title = readOnly ? t('referenceReadOnlyTitle') : t('saveTitle');
+  syncPackageSaveFeedback();
+}
+
+function syncPackageSaveFeedback() {
+  const locked = state.packageSaveSession != null;
+  const visible = locked && Boolean(state.currentFile);
+  const ownSave = visible && state.packageSaveSession === state.documentSession;
+  const label = visible ? t(ownSave ? 'bundleSaving' : 'bundleSavingPrevious') : '';
+  const hint = visible ? t(ownSave ? 'bundleSaving' : 'bundleSavingPreviousHint') : '';
+  for (const status of [els.editorPackageSaving, els.readerPackageSaving]) {
+    if (status.textContent !== label) status.textContent = label;
+    status.title = hint;
+    status.hidden = !visible;
+  }
+  // While another session owns the writer, keep this document's dirty label.
+  els.editorSaveState.hidden = ownSave;
+  for (const button of [els.editorSaveAsButton, ...els.readerSaveAsButtons]) {
+    button.disabled = locked;
+    button.title = hint;
+  }
+  els.saveButton.disabled = locked || !state.currentFile || Boolean(state.currentFile.readOnly);
+  els.saveButton.title = hint || t(state.currentFile?.readOnly ? 'referenceReadOnlyTitle' : 'saveTitle');
 }
 
 async function readDocumentForOpen(request, read, options = {}) {
@@ -8489,6 +8689,7 @@ function closePreview() {
   els.welcome.classList.remove('hidden');
   els.editButton.disabled = true;
   els.saveButton.disabled = true;
+  if (state.packageSaveSession != null) syncPackageSaveFeedback();
   els.editButton.classList.remove('active');
   els.editButtonLabel.textContent = t('edit');
   els.backToTop.classList.remove('visible');
@@ -8623,20 +8824,36 @@ async function saveLibraryDocumentAs(filePath, { editAfterSave = false } = {}) {
 }
 
 async function refreshCurrentFileFromDisk() {
-  if (!state.currentFile?.path || state.documentConflict || state.dirty || state.saving || externalRefreshInProgress) return;
+  if (!state.currentFile?.path || state.documentConflict || state.dirty || state.saving) return;
+  if (externalRefreshInProgress) {
+    externalRefreshInProgress.pending = {session: state.documentSession, path: state.currentFile.path};
+    return;
+  }
   const requestedPath = state.currentFile.path;
   const requestedSession = state.documentSession;
-  externalRefreshInProgress = true;
+  const requestedDocument = state.currentFile;
+  const diskRevision = requestedDocument.revision;
+  const editorRevision = state.editorRevision;
+  // A completed save clears dirty/saving. A read started before that save
+  // must not replace the new receipt, editor buffer, or undo history.
+  const stillCurrent = () => state.documentSession === requestedSession && state.currentFile === requestedDocument
+    && sameDocumentPath(requestedDocument.path, requestedPath) && requestedDocument.revision === diskRevision
+    && state.editorRevision === editorRevision && !state.dirty && !state.saving && !state.documentConflict;
+  let readingFile = false;
+  const flight = externalRefreshInProgress = {pending: null};
   try {
     if (sameDocumentPath(missingCurrentFilePath, requestedPath)) {
       await refreshLibraryFileStatuses();
-      if (requestedSession !== state.documentSession) return;
+      if (!stillCurrent()) return;
       const recentEntry = state.recentFiles.find(file => sameDocumentPath(file.path, requestedPath));
       if (recentEntry?.exists === false) return;
       missingCurrentFilePath = '';
     }
+    readingFile = true;
     const refreshed = await window.quilliteMarkdown.readFile(requestedPath);
-    if (requestedSession !== state.documentSession || !state.currentFile || !sameDocumentPath(state.currentFile.path, requestedPath) || state.dirty || state.saving) return;
+    readingFile = false;
+    if (!stillCurrent()) return;
+    refreshAccessNoticeSession = null;
     if (!refreshed?.path || (refreshed.content === state.currentFile.content && (!refreshed.bundleKind || refreshed.revision === state.currentFile.revision))) return;
     missingCurrentFilePath = '';
 
@@ -8660,18 +8877,30 @@ async function refreshCurrentFileFromDisk() {
     }
     setDirty(false);
   } catch (error) {
-    if (requestedSession !== state.documentSession) return;
-    if (isMissingDocumentError(error)) {
+    if (requestedSession !== state.documentSession || (readingFile && !stillCurrent())) return;
+    // Only native read codes classify this bridge call. Filenames and
+    // downstream rendering errors are never evidence of missing permissions.
+    const readCode = readingFile ? diagnosticErrorMessage(error).split(':', 1)[0] : '';
+    if (readCode === 'DOCUMENT_READ_DENIED') {
+      if (refreshAccessNoticeSession !== requestedSession) showToast(t('refreshAccessHint'), 'warning');
+      refreshAccessNoticeSession = requestedSession;
+      return;
+    }
+    if (readCode === 'DOCUMENT_READ_MISSING') {
       const firstMissingNotice = !sameDocumentPath(missingCurrentFilePath, requestedPath);
       missingCurrentFilePath = requestedPath;
       await refreshLibraryFileStatuses();
-      if (requestedSession === state.documentSession && firstMissingNotice) showToast(t('currentDocumentMissing'), 'warning');
+      if (stillCurrent() && firstMissingNotice) showToast(t('currentDocumentMissing'), 'warning');
       return;
     }
     reportSilentError(error, 'document.refresh');
     console.warn('Unable to refresh the current document from disk:', error);
   } finally {
     externalRefreshInProgress = false;
+    const pending = flight.pending;
+    if (pending && pending.session === state.documentSession && sameDocumentPath(pending.path, state.currentFile?.path)) {
+      await refreshCurrentFileFromDisk();
+    }
   }
 }
 
@@ -9248,8 +9477,16 @@ async function saveDocument(saveAs = false, options = {}) {
   const requestedSession = state.documentSession;
   const isCurrentSession = () => requestedSession === state.documentSession && Boolean(state.currentFile);
   let fallbackToSaveAs = false;
+  const packageWrite = !saveAs && Boolean(state.currentFile.bundleKind);
+  let packageConfirmed = false;
   state.saving = true;
   try {
+    if (packageWrite) {
+      // Show feedback before the recovery flush, not only once ZIP writing starts.
+      clearTimeout(saveDocument.statusTimer);
+      state.packageSaveSession = requestedSession;
+      syncDocumentAccessControls();
+    }
     if (saveAs) {
       const format = await chooseSaveDocumentFormat(state.currentFile);
       if (!format || !isCurrentSession() || (state.editing ? editorContent() : state.currentFile.content) !== editingContent) return;
@@ -9261,9 +9498,15 @@ async function saveDocument(saveAs = false, options = {}) {
         bundleKind: state.currentFile.bundleKind, bundleSessionId: originalBundleSessionId };
       const flushed = await flushBundleRecoverySnapshot(snapshot, requestedSession);
       if (!isCurrentSession()) return;
-      if (!flushed || (state.editing ? editorContent() : state.currentFile.content) !== editingContent
-          || state.currentFile.bundleSessionId !== originalBundleSessionId) {
+      const textChanged = (state.editing ? editorContent() : state.currentFile.content) !== editingContent;
+      if (!flushed || textChanged || state.currentFile.bundleSessionId !== originalBundleSessionId) {
         scheduleRecoverySnapshot();
+        if (packageWrite && !options.auto && textChanged && state.dirty && !state.documentConflict
+            && state.currentFile.bundleSessionId === originalBundleSessionId) {
+          els.editorSaveState.textContent = t('bundleSaveInterrupted');
+          els.editorSaveState.title = t('bundleSaveInterruptedHint');
+          showToast(t('bundleSaveInterruptedHint'), 'warning');
+        }
         return;
       }
     }
@@ -9330,13 +9573,14 @@ async function saveDocument(saveAs = false, options = {}) {
       showToast(t('bundleSessionPersistWarning'), 'warning', 10000);
       return saved;
     }
+    packageConfirmed = packageWrite;
     if (options.auto && !state.dirty) {
       els.editorSaveState.textContent = t('autoSaved');
       clearTimeout(saveDocument.statusTimer);
       saveDocument.statusTimer = setTimeout(() => { if (isCurrentSession() && !state.dirty) els.editorSaveState.textContent = t('saved'); }, 1800);
     } else if (saveAs && saved.exportWarnings?.length) {
       showTextBundleResult(saved.path, textBundleWarnings({warnings: saved.exportWarnings}), 'saveAsDone');
-    } else if (!options.silent) {
+    } else if (!options.silent && (!packageWrite || !state.dirty || saved.warning)) {
       showToast(t(saved.warning ? 'saveRecordsWarning' : (saveAs ? 'saveAsDone' : 'saveDone')), saved.warning ? 'warning' : 'success');
     }
     return saved;
@@ -9420,6 +9664,15 @@ async function saveDocument(saveAs = false, options = {}) {
     console.error(error);
   } finally {
     state.saving = false;
+    if (packageWrite) {
+      state.packageSaveSession = null;
+      // Reveal the underlying outcome (including conflict/partial write). Never
+      // replace a warning or apply an old receipt to a newly opened document.
+      if (packageConfirmed && isCurrentSession() && state.dirty && !state.documentConflict && !state.saveAsRequired) {
+        els.editorSaveState.textContent = t('bundleUnsavedEdits');
+      }
+      syncDocumentAccessControls();
+    }
     syncDocumentIdentity();
   }
   if (fallbackToSaveAs && isCurrentSession()) return await saveDocument(true, options);
@@ -9504,6 +9757,7 @@ async function embedExportImagesForRaster(container, scale = 1) {
 }
 
 async function cleanRenderedHTMLForExport(container) {
+  if (hasSourceFallback(container)) throw new Error(t('parserLimitHint'));
   finishReaderWork(container, highlightReaderSource);
   await renderMermaidDiagrams(container, {
     diagramLabel: t('mermaidDiagram'),
@@ -9514,6 +9768,7 @@ async function cleanRenderedHTMLForExport(container) {
     errorTitle: t('dataChartRenderError'),
     errorHint: t('dataChartRenderHint')
   });
+  if (hasSourceFallback(container)) throw new Error(t('parserLimitHint'));
   const clone = container.cloneNode(true);
   flattenDocumentVideos(clone, t);
   // The split preview may have been rebuilt while the export waited. Never
@@ -9591,18 +9846,51 @@ function addExportEdges(renderedHTML, header, footer) {
   return wrapper.innerHTML;
 }
 
+function captureExportSource() {
+  const doc = state.currentFile, path = doc?.path, revision = doc?.revision, content = doc?.content;
+  const session = state.documentSession, edit = state.editorRevision, editing = state.editing;
+  return () => {
+    if (!doc || state.currentFile !== doc || state.documentSession !== session || doc.path !== path ||
+        doc.revision !== revision || (!editing && doc.content !== content) || state.editorRevision !== edit || state.editing !== editing) {
+      throw Object.assign(new Error(t('exportSourceChanged')), {code: 'EXPORT_SOURCE_CHANGED'});
+    }
+  };
+}
+
 async function renderedHTMLForExport(header = '', footer = '') {
+  const checkSource = captureExportSource();
   const container = exportPreviewContainer();
   // Export is an explicit request, not live rendering. Never export a stale or
   // emptied split preview while editor-only mode is active.
-  if (state.editing && (state.editorLayout === 'editor-only' || comparison.active())) {
-    await renderMarkdownTo(container, state.currentFile, editorContent());
-  }
+  const displayed = previewRenderGeneration.get(container);
+  // Leave an up-to-date split preview (and any playing video) alone. A pending
+  // edit or a hidden preview must still export the latest buffer.
+  const needsRender = state.editing && (state.editorLayout === 'editor-only' || comparison.active() ||
+    !displayed || displayed.session !== state.documentSession || displayed.edit !== state.editorRevision || !container.firstChild);
+  if (needsRender) cancelScheduledEditorPreview();
+  const prepared = needsRender ? renderMarkdownTo(container, state.currentFile, editorContent()) : null;
+  const generation = previewRenderGeneration.get(container);
+  const check = () => {
+    checkSource();
+    if (container !== exportPreviewContainer() || generation !== previewRenderGeneration.get(container)) {
+      throw Object.assign(new Error(t('exportSourceChanged')), {code: 'EXPORT_SOURCE_CHANGED'});
+    }
+  };
   // A bounded queue may still contain images without src. Finish those reads
   // before the existing decode wait rather than exporting incomplete markup.
-  await waitForPreviewImageReads(container);
-  await waitForPreviewImages(container);
-  return addExportEdges(await cleanRenderedHTMLForExport(container), header, footer);
+  try {
+    if (prepared) { await prepared; check(); }
+    await waitForPreviewImageReads(container);
+    check();
+    await waitForPreviewImages(container);
+    check();
+    const html = await cleanRenderedHTMLForExport(container);
+    check();
+    return addExportEdges(html, header, footer);
+  } catch (error) {
+    check();
+    throw error;
+  }
 }
 
 async function exportWordDocument(options = {}) {
@@ -9623,6 +9911,7 @@ async function exportWordDocument(options = {}) {
       showToast(t('exportFileInUse'), 'warning');
       return false;
     }
+    if (error?.code === 'EXPORT_SOURCE_CHANGED') { showToast(error.message, 'warning'); return false; }
     if (isExportTooLargeError(error)) {
       showToast(t('exportDocumentTooLarge'), 'warning');
       return false;
@@ -9659,6 +9948,7 @@ async function exportHTMLDocument(options = {}) {
       showToast(t('exportFileInUse'), 'warning');
       return false;
     }
+    if (error?.code === 'EXPORT_SOURCE_CHANGED') { showToast(error.message, 'warning'); return false; }
     if (isExportTooLargeError(error)) {
       showToast(t('exportDocumentTooLarge'), 'warning');
       return false;
@@ -9705,6 +9995,7 @@ async function exportPDFWithBookmarks(options = {}, { allowSystemFallback = true
     if (output) showToast(t('pdfExported'), 'success');
     return output;
   } catch (error) {
+    if (error?.code === 'EXPORT_SOURCE_CHANGED') { showToast(error.message, 'warning'); return false; }
     if (session !== state.documentSession) return false;
     const engineFailure = pdfEngineFailure(error);
     if (engineFailure && allowSystemFallback) {
@@ -9923,7 +10214,10 @@ function createPrintPageStyle(options = {}) {
 }
 
 async function exportDocumentImage(format, options) {
+  const checkSource = captureExportSource();
+  const {path, name} = state.currentFile;
   const { toCanvas } = await import('html-to-image');
+  checkSource();
   const requestedLongImage = options.imageLayout === 'long';
   const host = document.createElement('div');
   host.className = 'export-image-host';
@@ -9984,6 +10278,7 @@ async function exportDocumentImage(format, options) {
     pageTopMask.style.height = `${pageMargin}px`;
     pageBottomMask.style.height = `${pageMargin}px`;
     for (let index = 0; index < ranges.length; index += 1) {
+      checkSource();
       const range = ranges[index];
       const currentHeight = range.end - range.start + (splitIntoPages ? pageMargin * 2 : 0);
       els.exportCenterStatus.textContent = t(splitIntoPages ? 'exportingImagePages' : 'exportingImageSlices', { current: index + 1, total: ranges.length });
@@ -10007,11 +10302,12 @@ async function exportDocumentImage(format, options) {
       slices.push(canvas.toDataURL('image/png'));
     }
     if (hasExpectedContent && !hasVisibleContent) throw new Error('EXPORT_IMAGE_BLANK');
+    checkSource();
     if (splitIntoPages) {
-      const paths = await window.quilliteMarkdown.saveExportImagePages(state.currentFile.path, state.currentFile.name, format, slices);
+      const paths = await window.quilliteMarkdown.saveExportImagePages(path, name, format, slices);
       return paths?.length ? { paths, autoPaginatedLongImage } : null;
     }
-    return window.quilliteMarkdown.saveExportImageSlices(state.currentFile.path, state.currentFile.name, format, slices);
+    return window.quilliteMarkdown.saveExportImageSlices(path, name, format, slices);
   } finally {
     host.remove();
   }
@@ -10277,6 +10573,7 @@ async function performExportCenter() {
     else if (output && !['docx', 'html', 'html-plain', 'pdf', 'textpack', 'markdown-assets'].includes(options.format)) showToast(t('exportSucceeded'), 'success');
     completed = true;
   } catch (error) {
+    if (error?.code === 'EXPORT_SOURCE_CHANGED') { showToast(error.message, 'warning'); return; }
     if (portableIsCurrent && !portableIsCurrent()) return;
     if (['textpack', 'markdown-assets'].includes(options?.format)) showToast(textBundleError(error), 'warning', 8000);
     else if (String(error?.message || error).includes('EXPORT_IMAGE_TOO_TALL')) showToast(t('imageExportTooTall'), 'warning');
@@ -10332,6 +10629,7 @@ async function printCurrentDocument(options = {}) {
     if (state.editing) await toggleEditor(false);
     if (!current()) return false;
     renderedRoot = els.content.firstChild;
+    if (hasSourceFallback(els.content)) { showToast(t('parserLimitHint'), 'warning'); return false; }
     captured = true;
     finishReaderWork(els.content, highlightReaderSource);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -10373,6 +10671,11 @@ function closeDocumentActionsMenu() {
 
 function runDocumentHeaderAction(action) {
   closeDocumentActionsMenu();
+  if (action === 'compare') {
+    els.documentActionsMoreButton.focus({preventScroll:true});
+    void comparison.choose(window.quilliteMarkdown.chooseComparisonDocumentPath);
+    return;
+  }
   if (action === 'translate') void readingTranslation.open();
   if (action === 'save-as' && state.currentFile?.path) saveLibraryDocumentAs(state.currentFile.path);
   if (action === 'export-center') openExportCenter();
@@ -10906,6 +11209,7 @@ function closeAbout() {
 
 function aiErrorMessage(error) {
   const message = diagnosticErrorMessage(error).replace(/^Error:\s*/i, '').trim();
+  if (/^AI service returned HTTP 503\b/i.test(message)) return t('aiServiceUnavailableHint');
   if (message.startsWith('AI_MODEL_UNAVAILABLE:')) return t('aiModelUnavailableHint');
   if (message.startsWith('AI_NO_COMPATIBLE_MODELS:')) return t('aiModelEmpty');
   if (/AI_QUOTA_EXCEEDED|insufficient_quota|billing_hard_limit/i.test(message)) return t('aiQuotaExceededHint');
@@ -12608,9 +12912,9 @@ async function openFeedback() {
   try {
     state.feedbackSystemInfo = await window.quilliteMarkdown.getFeedbackSystemInfo();
   } catch {
-    state.feedbackSystemInfo = { appVersion: '3.3.0', os: 'windows', systemVersion: '—' };
+    state.feedbackSystemInfo = { appVersion: '3.4.0', os: 'windows', systemVersion: '—' };
   }
-  $('#feedbackAppVersion').textContent = state.feedbackSystemInfo?.appVersion || '3.3.0';
+  $('#feedbackAppVersion').textContent = state.feedbackSystemInfo?.appVersion || '3.4.0';
   $('#feedbackSystemVersion').textContent = state.feedbackSystemInfo?.systemVersion || '—';
   requestAnimationFrame(() => $('#feedbackMessage').focus());
 }
@@ -12703,7 +13007,7 @@ function renderUpdateDialogContent(info) {
   const unsafeWindowsUninstaller = info.manualInstallReason === 'windows-unsafe-uninstaller';
   const portableWindows = info.manualInstallReason === 'windows-portable';
   $('#updateTitle').textContent = unsafeWindowsUninstaller && !info.available ? t('installerRepairRequired') : t('updateAvailable');
-  $('#currentVersion').textContent = info.currentVersion || '3.3.0';
+  $('#currentVersion').textContent = info.currentVersion || '3.4.0';
   $('#latestVersion').textContent = info.latestVersion || '';
   $('#updateReleaseName').textContent = info.releaseName || `v${info.latestVersion || ''}`;
   const notesElement = $('#releaseNotes');
@@ -13278,7 +13582,7 @@ $('#closeTypography').addEventListener('click', closeTypographySettings);
 $('#cancelTypography').addEventListener('click', closeTypographySettings);
 $('#resetTypography').addEventListener('click', () => fillTypographyForm());
 $('#saveTypography').addEventListener('click', saveTypographySettings);
-['bodyStyle', 'bodyFormulaSize', 'bodyLineSpacing'].forEach(id => {
+['bodyStyle', 'bodyFormulaSize', 'bodyLineSpacing', 'bodyFirstLineIndent', 'bodyParagraphSpacing'].forEach(id => {
   $(`#${id}`).addEventListener('change', updateTypographySample);
 });
 $('#typographyDialog').addEventListener('cancel', event => {
@@ -14166,6 +14470,13 @@ $('#headingSelect').addEventListener('change', event => {
   event.target.value = '';
 });
 installTextStyleMenu($('#headingSelect'));
+const paragraphAlignSelect = $('#paragraphAlignSelect');
+paragraphAlignSelect.selectedIndex = -1;
+paragraphAlignSelect.addEventListener('change', () => {
+  runFormatCommand('paragraph:' + paragraphAlignSelect.value);
+  paragraphAlignSelect.selectedIndex = -1;
+});
+installTextStyleMenu(paragraphAlignSelect, 'paragraphAlignMenu', () => viewerFeature('paragraph', state.language).hint);
 els.aiToolbarButton.addEventListener('click', event => {
   event.stopPropagation();
   openAIToolbarMenu();
@@ -14386,14 +14697,16 @@ const documentTools = createDocumentTools({
   conflict: () => openDocumentConflict(),
   notifyFailure: () => showToast(t('previewError'), 'error'),
   hasBlockingDialog: () => Boolean(document.querySelector('.dialog-backdrop:not(.hidden), #localVideoChoice[open], #videoInsertDialog[open]')),
-  checkAnchors: content => {
+  checkAnchors: (content, inspect) => {
     // Use the same sanitised Markdown pipeline and DOM heading order as preview.
     // A detached template does not fetch image URLs or execute document HTML.
-    const prepared = prepareFootnotes(replaceDynamicTocMarkers(stripTableWidthMetadata(tableRenderSource(frontmatterRenderSource(content)))));
+    let widths = 0;
+    const prepared = prepareFootnotes(replaceDynamicTocMarkers(stripTableWidthMetadata(tableRenderSource(frontmatterRenderSource(content)), () => { widths++; })));
     const template = document.createElement('template');
     template.innerHTML = DOMPurify.sanitize(renderPreparedFootnotes(prepared, marked, t('footnotes')),
     { ADD_ATTR: ['target', 'rel', 'data-md-color'] });
     collectDocumentHeadings(template.content);
+    if (inspect) inspect(previewCompatibility(template.content, widths));
     return new Set([...template.content.querySelectorAll('[id]')].map(el => el.id));
   },
   locate: async (path, lineNumber) => {
@@ -14561,8 +14874,25 @@ els.recentContextMenu.addEventListener('click', async event => {
     else await removeRecentRecord(filePath);
   }
 });
+els.editorClipboardMenu.addEventListener('keydown', event => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  const items = [...els.editorClipboardMenu.querySelectorAll('button:not(.hidden):enabled')];
+  if (!items.length) return;
+  event.preventDefault(); event.stopPropagation();
+  const at = items.indexOf(document.activeElement);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+    : (at + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+  items[next].focus();
+});
 els.editorClipboardMenu.addEventListener('click', event => {
   event.stopPropagation();
+  const structure = event.target.closest('[data-table-action]');
+  if (structure) {
+    const context = editorTableContext;
+    closeEditorClipboardMenu();
+    if (!structure.disabled) context?.apply(structure.dataset.tableAction);
+    return;
+  }
   const aiButton = event.target.closest('[data-editor-ai]');
   if (aiButton) {
     const selection = editorClipboardSelection ? { ...editorClipboardSelection } : null;

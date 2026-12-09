@@ -43,7 +43,12 @@ try {
   await page.keyboard.press('Control+z');assert.equal(await read(),source);
   await last.click();await last.press('Enter');assert.equal(await picker.evaluate(el=>el===document.activeElement),true);
   await picker.press('ArrowUp');assert.equal(await picker.inputValue(),String(count-2));assert.equal(await read(),source);
-  for(let i=0;i<4;i++)await page.keyboard.press('Tab');
+  for(const action of ['view','left','center','right','size']){
+    const button=root.locator('[data-image-action="'+action+'"]:visible');
+    if(!await button.count() || await button.isDisabled())continue;
+    await page.keyboard.press('Tab');
+    assert.equal(await button.evaluate(el=>el===document.activeElement),true,'Tab order: '+action);
+  }
   assert.equal(await root.locator('[data-image-action="size"]:visible').evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Space');
   const panel=root.locator('.cm-image-item-tools:not([hidden])');

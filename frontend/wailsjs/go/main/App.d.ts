@@ -24,6 +24,8 @@ export function CheckDocumentAssets(arg1:string,arg2:Array<string>):Promise<Arra
 
 export function CheckForUpdates(arg1:boolean):Promise<desktop.UpdateInfo>;
 
+export function ChooseComparisonDocumentPath():Promise<string>;
+
 export function ChooseDocumentSavePath(arg1:string):Promise<string>;
 
 export function ChooseImageFiles(arg1:string):Promise<Array<string>>;
