@@ -57,11 +57,15 @@ If Markdown hits the parser's stack limit, the reader shows the complete source 
 
 If the entire outline reaches its parser limit, the outline is temporarily unavailable but you can still edit. Returning to the window does not let a delayed disk read replace newer edits or saves. Missing files and denied read access have separate notices.
 
-The next launch restores a normal or maximized window; the first launch keeps its default size. Opening another document keeps the current window layout. Switching documents while an export is preparing cancels it so the file name and content cannot come from different documents.
-
 Back to top moves to the right edge when the outline is collapsed and makes room for it again when expanded.
 
+The next launch restores a normal or maximized window; the first launch keeps its default size. Opening another document keeps the current window layout. Switching documents while an export is preparing cancels it so the file name and content cannot come from different documents.
+
+**Table images:** click a non-linked image in reading mode to zoom, use **Actual size** to inspect details and press Esc to return. In live editing, use the image controls to view or resize just that image. Keep its aspect ratio or undo a size change; viewing never modifies the file.
+
 **Read alongside:** open a document, then choose **More → Read alongside…** in the reader and pick a second file. You can also right-click a file in Recent, Favorites or Explorer and choose **Read alongside on the right**. The reference loads only after selection. Scroll independently and drag the divider (or focus it and use the arrow keys). The reference is read-only and excluded from saves, prints and exports. Close it with × to restore the previous outline and layout.
+
+**Reading translation:** right-click **Translate selection** to send just the selection to your configured AI service and read the Simplified Chinese translation alongside the original. For sections or the whole document, use **Translate side by side** and confirm before sending. Stop, resume or retry failed sections only. Copy the result or save a new `name.zh-CN.md` beside the original to keep relative attachments working; the source is never overwritten and attachments are not copied. A standalone chapter keeps the reference links, images and footnotes it uses. Formulas and footnote definitions remain in their original form and are not sent to the AI service.
 
 Place a standalone raw `<svg>…</svg>` in Markdown to show artwork in reading, split preview and live editing. Use `width` and `viewBox` for its intended width and aspect ratio. Use a fenced code block to show the source instead.
 
@@ -76,22 +80,6 @@ Dark mode is restored before first paint. Linux waits for page readiness before 
 - New releases appear in a banner without opening a dialog automatically. Dismiss the banner to pause automatic reminders for seven days; manual checks are still available. Open it to see missed-version notes and use **Update now** when supported, or open the official download link.
 
 ### Editing and saving
-
-Auto, English (US) and English (UK) are listed directly in the Spell check submenu. Click an item to select it; the current dictionary is checked, with no dropdown.
-
-More → Spell check groups misspelling marks, dictionary language and clearing the personal dictionary. Export and Print remain in the reading-page actions (the document actions menu in narrow windows), without duplicate entries in More. Ctrl / ⌘ + P remains available.
-
-Heading equations retain subscripts, superscripts and fractions in the reading outline, editing outline and inline `[TOC]`. Search accepts formula source text; existing section anchors and document content remain unchanged.
-
-V3.1.0 preserves `\(...\)`, `\[...\]`, `$...$`, and `$$...$$` formulas pasted from rich text and makes formulas with escaped table pipes consistent across reading and live editing.
-
-Mixed rich-text paste avoids nested math delimiters and can use verified alternate Markdown from the clipboard without rewriting existing files.
-
-Large tables stay rendered in live mode. Click a cell to edit inline; Edit table source opens the Markdown explicitly.
-
-Other occurrences of selected text use a subtle underline and are not part of the selection.
-
-Reading-outline tracking coalesces scroll events per frame, measures only a bounded selection of headings and updates only changed active sections. Browser regressions cover the optimization; native Ubuntu behavior still needs device-level verification.
 
 Leaving the editor restores the pre-edit reading position instead of jumping to the top. Newly opened documents still start at the top.
 
@@ -114,27 +102,39 @@ If you click a mode while an input method is composing, the editor waits for the
 
 Click the blank line below a rendered table to continue editing the document. Typing keeps the blank line required to separate the table from prose.
 
-Live editing reuses existing layout where possible. Moving to the next cell after editing plain text in a large table refreshes just that cell; complex formatting still uses a full table render.
-
 In live editing, an image loading above the active line does not push the caret out of view.
 
 The split preview keeps space for unchanged local images during text edits. When the image count or column width changes, it uses the new layout instead of reusing the old size.
 
 For regular Markdown, click Insert video beside the image icon (under More formats when space is limited). Choose or drop an MP4 or WebM in Local file, or paste a direct HTTPS video URL in Online link, then select Insert video. You can also drop a local video directly into the editor. Relative paths are preferred; files outside the document folder can be referenced for this session or explicitly copied to `assets`. Videos load only on click in reading, split preview, and live editing. Each standalone live-editor card can expose its source without switching the whole editor. Unrelated edits preserve playback state, position, and volume. Playback depends on the system's codecs; use the system player if a local clip cannot play inline. Insert platform pages as ordinary links. Simple Typora-style `<video src>` references are recognized, and exports do not collect videos.
 
+Live editing reuses existing layout where possible. Moving to the next cell after editing plain text in a large table refreshes just that cell; complex formatting still uses a full table render.
+
 Switching modes preserves content, selection and undo history. The app remembers the mode and layout; leaving and reentering editing retains manual choices. Clicking a mode button again reapplies its automatic preview behavior. Swap the split orientation or drag the divider to adjust pane widths.
 
-## Features
+## Key features
 
 **AI model selection:** Refresh models in AI settings to select newly listed compatible models without waiting for a release. Known retirements show a date; one-click switching requires a replacement listed for the current credentials. A failed refresh does not change your selection, and an explicit model-unavailable error does not automatically resend your text.
-
-**Table images:** click a non-linked image in reading mode to zoom, use **Actual size** to inspect details and press Esc to return. In live editing, use the image controls to view or resize just that image. Keep its aspect ratio or undo a size change; viewing never modifies the file.
-
-**Reading translation:** right-click **Translate selection** to send just the selection to your configured AI service and read the Simplified Chinese translation alongside the original. For sections or the whole document, use **Translate side by side** and confirm before sending. Stop, resume or retry failed sections only. Copy the result or save a new `name.zh-CN.md` beside the original to keep relative attachments working; the source is never overwritten. A standalone chapter keeps the reference links, images and footnotes it uses. Formulas and footnote definitions remain in their original form and are not sent to the AI service.
 
 Select text across paragraphs or list items, then right-click and choose one of eight colors. Only the selected words in each passage are highlighted. Click an individual highlight to recolor or remove it; highlighted headings have a matching dot in the sidebar outline. Highlights are stored locally by document path, never in the Markdown file, document package, printout or export. Uncertain matches after edits are offered for manual re-anchoring. Moving or renaming a file does not migrate its highlights.
 
 Rendered exports such as Word, PDF and styled HTML stop if a local image cannot be read. Check the path, location and read permissions, then export again without reopening the document. “Package document with images” still explicitly reports missing resources without promising complete offline use.
+
+Auto, English (US) and English (UK) are listed directly in the Spell check submenu. Click an item to select it; the current dictionary is checked, with no dropdown.
+
+More → Spell check groups misspelling marks, dictionary language and clearing the personal dictionary. Export and Print remain in the reading-page actions (the document actions menu in narrow windows), without duplicate entries in More. Ctrl / ⌘ + P remains available.
+
+Heading equations retain subscripts, superscripts and fractions in the reading outline, editing outline and inline `[TOC]`. Search accepts formula source text; existing section anchors and document content remain unchanged.
+
+V3.1.0 preserves `\(...\)`, `\[...\]`, `$...$`, and `$$...$$` formulas pasted from rich text and makes formulas with escaped table pipes consistent across reading and live editing.
+
+Mixed rich-text paste avoids nested math delimiters and can use verified alternate Markdown from the clipboard without rewriting existing files.
+
+Large tables stay rendered in live mode. Click a cell to edit inline; Edit table source opens the Markdown explicitly.
+
+Other occurrences of selected text use a subtle underline and are not part of the selection.
+
+Reading-outline tracking coalesces scroll events per frame, measures only a bounded selection of headings and updates only changed active sections. Browser regressions cover the optimization; native Ubuntu behavior still needs device-level verification.
 
 ### Live-rendered and source editing
 
@@ -224,16 +224,16 @@ The sidebar automatically remembers its last expanded or collapsed state and res
 - While the original package is being saved, the editor shows “Saving package…”. You can keep typing; if the write finishes with newer edits still in the editor, the status tells you they still need saving.
 - If you type during preparation and the manual save stops before writing, you are asked to save again. The status is also visible in reading mode and tells you when a previous document is still being saved.
 - Package previews load nearby images first and reuse reads. Local `srcset` candidates retain a valid `src` fallback on high-DPI screens; print/export materializes offscreen images. TextPack saves and crash recovery stream package data and preserve attachments, metadata and conflict checks.
-- Online pictures are blocked by default. Choose **Load images once** or **Always allow for this document**, or change the default and clear remembered documents in Settings. This permission does not allow network styles or charts. Normal packing never downloads external images. To keep a picture, right-click it in a package reader or split preview and confirm the undoable replacement. For bulk conversion, choose **Export → Pack document (with images) → Save offline TextPack copy…**. Only public HTTPS raster images are fetched; failed links are retained and reported, complex responsive images are not supported, and the original document is unchanged.
-- Offline saving decodes images before replacing links. Damaged images and images over the decode limits stay linked. Autosaving the same text does not interrupt a bulk export; changes to the source package by another program still stop it. Escape returns to the export panel from confirmation, or requests cancellation during a bulk download.
 - Document Check looks for images inside the package, including attachments added during the current edit. In the reader or split preview, grant access next to a blocked online image to refresh it in the instant editor as well. Select multiple local files or paste multiple images supplied by the clipboard (up to 32 per action); they are inserted in order with a single undo step.
 - The Windows installer registers the TextPack icon, double-click command and Open With candidate; replacing the editor executable alone does not update these system registrations, so run the new installer. Portable users can explicitly choose **More → Set as default MD app** to register candidates and open Windows Settings. Registration never runs automatically at startup or forcibly replaces a chosen default application.
 - **Save As** offers Markdown, TextBundle and TextPack, plus **Plain text** for a current TXT document. It defaults to the current format and extension before opening the system location dialog. Ordinary same-format Markdown backups do not force image collection; TXT copies preserve the exact text without parsing image syntax. Cross-folder Markdown copies still rebase supported image references. Editing continues in the new copy only after success; canceling leaves the current document unchanged. Package-to-package copies retain all resources and third-party metadata without overwriting an existing target. **Markdown (with images)** in the export panel creates an ordinary `.md + assets` copy without switching the current document; **Pack document (with images)** still creates a new `.textpack`. Neither export changes the source.
 - Package revisions cover text, images and metadata. External changes pause autosave and require comparison, an explicit merge or a complete copy. Unchanged ZIP entries and original `info.json` bytes are retained; directory saves safely replace only the text and create new images without deleting existing resources.
-- Recovery stores the original identity and base revision; complete baselines and new assets remain in the configuration directory’s `bundle-sessions`, with no automatic cleanup. Missing originals can be recovered into complete copies, never silently recreated or overwritten. Workspaces are capped at 64 / 2 GiB total, including a total-budget check before image insertion; each package at 256 MiB, text at 64 MiB and image at 25 MiB. Directory saves explicitly report partial attachment publication if text commit fails, retaining recovery material.
+- Recovery stores the original identity and base revision; complete baselines and new assets remain in the configuration directory’s `bundle-sessions`, with no automatic cleanup. Missing originals can be recovered into complete copies, never silently recreated or overwritten. Up to 64 workspaces can use a combined total of 2 GiB. The total is checked before inserting images, too. Limits are 256 MiB per package, 64 MiB of text and 25 MiB per image. Directory saves explicitly report partial attachment publication if text commit fails, retaining recovery material.
 - Online resources still require opt-in and are never downloaded automatically. Outline headings are parsed in inert containers, preventing heading images from bypassing consent when entering the editor. Local image reads stay inside the controlled workspace. Conversion preserves a single UTF-8 BOM without duplicating it on later saves. Portable Markdown, Markdown-with-images and package export/copy destinations cannot be inside the current original package or managed workspaces, and destination-directory symlinks/junctions are not followed; select the real directory directly. Direct package rename and Pandoc-based exports are not supported yet: close the document before renaming in the file manager, or export portable Markdown before using Pandoc. Ordinary rendered exports remain available.
 - Version history restores Markdown text while retaining the current package’s attachments and metadata; it is not full-package historical rollback. Crash-recovery baselines and new assets are preserved separately in the durable workspace.
-- Packaging and format conversion never download remote images. Missing, outside-package and unverified resources are reported; complete offline availability is not promised. Online images require explicit loading after opening a package. Ordinary Markdown, reference, HTML `img src` and footnote images are supported; complex responsive images such as `srcset` are not supported yet. Conversions create new targets only and reject unsafe paths, links and oversized archives.
+- Online pictures are blocked by default. Choose **Load images once** or **Always allow for this document**, or change the default and clear remembered documents in Settings. This permission does not allow network styles or charts. Normal packing never downloads external images.
+- Packaging and format conversion never download remote images. Missing, outside-package and unverified resources are reported; complete offline availability is not promised. Online images require explicit loading after opening a package. Ordinary Markdown, reference, HTML `img src` and footnote images are supported; complex responsive images such as `srcset` are not supported yet. Conversions create new targets only and reject unsafe paths, links and oversized archives. To keep a picture, right-click it in a package reader or split preview and confirm the undoable replacement. For bulk conversion, choose **Export → Pack document (with images) → Save offline TextPack copy…**. Only public HTTPS raster images are fetched; failed links are retained and reported, complex responsive images are not supported, and the original document is unchanged.
+- Offline saving decodes images before replacing links. Damaged images and images over the decode limits stay linked. Autosaving the same text does not interrupt a bulk export; changes to the source package by another program still stop it. Escape returns to the export panel from confirmation, or requests cancellation during a bulk download.
 - Until network resources are allowed in the package-document session, charts show source and potentially network-bearing styles are disabled; ordinary image layout styles remain. Opting in restores rendering. Printing and rendered exports request permission first. This session-only policy never rewrites the source document.
 - One export entry point provides Word, styled/unstyled HTML, PDF, high-resolution PNG/JPEG and portable Markdown.
 - PDF prefers installed Edge / Chrome / Chromium, with system printing as fallback. Optional local Pandoc adds EPUB, RTF, ODT, LaTeX and other formats.
