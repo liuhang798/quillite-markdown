@@ -1,17 +1,57 @@
 <div align="center">
 
-  <img src="build/appicon.png" width="96" alt="轻阅 Markdown 图标">
+  <img src="build/appicon.png" width="84" alt="轻阅 Markdown">
   <h1>轻阅 Markdown</h1>
-  <p><strong>阅读优先，编辑顺手的本地 Markdown 工具。</strong></p>
-  <p>即时渲染编辑 · 源码与分栏预览 · 图表与公式 · Windows、macOS、Linux</p>
-  <p><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
-  <p>
-    <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="构建状态"></a>
-    <a href="https://qm.ssssa.cn/#download"><img src="https://img.shields.io/badge/下载-V3.4.0-159A63" alt="下载 V3.4.0"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT 许可证"></a>
-  </p>
-  <p><a href="https://qm.ssssa.cn/">官方网站</a> · <a href="https://qm.ssssa.cn/#download">下载安装</a> · <a href="#快速上手">快速上手</a> · <a href="#本地开发">从源码构建</a></p>
+  <p><strong>打开本地 Markdown，读长文、做标注，也能直接改正文。</strong></p>
+  <p><strong>简体中文</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.ru.md">Русский</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">官网下载</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="screenshots/README.md">界面截图</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">反馈问题</a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
+
+轻阅是一款基于 Go 和 Wails 的桌面阅读器与编辑器。打开项目文件夹，按文件名或正文查找笔记；读到需要修改的地方，按 `Ctrl / ⌘ + E` 即可开始编辑。不用注册账号，也不用把文档导入云端。
+
+## 版本亮点 · v3.4.0
+
+首行缩进和段落间距只调整本机显示；段落对齐会随文档保存。高亮可以跨段落和列表，右键单击表格即可插入行列。阅读页的「更多」菜单新增对照阅读入口，保存大型 TextPack 时也能看到保存状态。
+
+## 下载
+
+**[Windows x64 · .exe](https://qm.ssssa.cn/#download)**  ·  **[macOS Intel / Apple Silicon · .dmg](https://qm.ssssa.cn/#download)**  ·  **[Linux x64 · .deb / .AppImage](https://qm.ssssa.cn/#download)**
+
+Windows 和 macOS 安装包未使用正式证书签名，首次打开时系统可能提示确认。请从官网下载安装包。
+
+## 快速上手
+
+1. 打开一个 `.md` 或 `.txt` 文件，用右侧目录搜索标题、跳到指定章节。选中文字添加私人标注，原文不会改变。
+2. 切到即时渲染，直接编辑段落和表格；要看 Markdown 标记，切到源码并打开分栏预览。按 `Ctrl / ⌘ + S` 保存。
+3. 在阅读页选「更多 → 对照阅读…」，打开第二份资料。两栏可独立滚动，右栏只读，不参与主文档的导出。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark/04-live-editor.png">
+  <img src="screenshots/04-live-editor.png" alt="即时渲染中的正文和表格（v3.0.0 示例）">
+</picture>
+
+## 常用功能
+
+- **文档与图片** — 直接打开和保存 TextPack、TextBundle，或导出 Markdown 和 `assets` 图片目录。打包不会自动下载网络图片。
+- **图表与公式** — 从 41 类图表和 95 个公式模板开始，支持 Mermaid、ECharts、LaTeX 和化学式。
+- **导出** — 导出 DOCX、HTML、PDF 或 PNG/JPEG 长图。EPUB、ODT 等扩展格式需要在本机安装 Pandoc。
+
+## 隐私与联网
+
+阅读、编辑和公式渲染在本地完成。AI 翻译会把选定内容发送给配置的服务，译文目标为简体中文。图床上传、在线资源和更新检查需要联网。匿名每日活跃统计独立于可选的异常日志。
+
+## 开发与参与
+
+[Go](https://go.dev/) · [Wails](https://wails.io/) · CodeMirror 6 · Vite · [MIT](LICENSE)
+
+[从源码构建与测试](docs/testing.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
+
+详细使用说明 · [简体中文](README.md#%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C) · [English](README.en.md#user-guide)
+
+## 使用手册
+
+### 阅读、对照与附件
 
 遇到 Markdown 解析器栈限制时，阅读页会显示完整原文，不改动文件。编辑目录中的某个标题若无法解析，会保留标题原文，其他标题照常显示。剪贴板中的简单 SVG 图形会以 PNG 插入；需要保留矢量格式时，请将 SVG 保存为文件，并使用「本地附件」插入。
 
@@ -29,19 +69,9 @@
 
 在 Markdown 中单独放置一段原始 `<svg>…</svg>`，阅读、分栏和即时渲染会显示图形。使用 `width` 和 `viewBox` 可指定原图宽度和比例；要展示代码本身，请放入围栏代码块。
 
-轻阅 Markdown 使用 Go + Wails 构建，不依赖 Electron，Windows 安装包约 13 MB。适合阅读长文档、编写 README、维护技术笔记和管理本地 Markdown 文件夹；也支持纯文本 `.txt`。文档保存在本地，不要求注册轻阅账号。
-
-V3.4.0 新增正文缩进、段落间距和段落对齐，支持跨段高亮、表格右键插行列，并改进对照阅读入口和文档包保存提示。详见[更新日志](CHANGELOG.md)。
-
 暗色模式在首屏绘制前恢复；Linux 等页面就绪后再显示窗口。Linux／Windows 的启动激活请求会等待首次显示完成，不会绕过就绪检查；macOS 启动时继续跟随系统外观，保留原生窗口行为。
 
-## 下载
-
-| 平台 | 安装包 | 官方下载 |
-|---|---|---|
-| Windows x64 | 分步安装程序 `.exe` | [下载 Windows 版本](https://qm.ssssa.cn/#download) |
-| macOS Intel / Apple Silicon | Universal `.dmg` | [下载 macOS 版本](https://qm.ssssa.cn/#download) |
-| Linux x64 | `.deb`、`.AppImage` | [下载 Linux 版本](https://qm.ssssa.cn/#download) |
+### 安装和更新
 
 - 官方网站为 **[qm.ssssa.cn](https://qm.ssssa.cn/)**；软件检查更新和下载安装包仅使用该站。GitHub 保留源码、版本记录与构建产物。
 - Windows 安装前会显示最终安装路径；普通自定义目录作为父目录，程序使用独立的产品子目录。升级沿用经过归属校验的安装位置；卸载保留用户文档。
@@ -49,7 +79,7 @@ V3.4.0 新增正文缩进、段落间距和段落对齐，支持跨段高亮、�
 - Windows、macOS 支持应用内下载、校验和更新；V3.0.0 用户可检查更新升级至 V3.4.0，无法安全应用时请从官网下载完整安装包。**同版本覆盖不会触发更高版本的升级提示**。
 - 发现新版本时顶部显示摘要，不自动弹窗。关闭横条后 7 天内不再自动提醒；手动检查不受影响。点击横条“更新”可查看跨版本记录；支持应用内更新时可“一键更新”，也可以打开官网下载链接。
 
-## 快速上手
+### 编辑和保存
 
 退出编辑会恢复进入编辑前的阅读位置，不再强制回到顶部；新打开的文档仍从顶部开始。
 

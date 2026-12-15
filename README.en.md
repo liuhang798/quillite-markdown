@@ -1,17 +1,57 @@
 <div align="center">
 
-  <img src="build/appicon.png" width="96" alt="Quillite Markdown icon">
+  <img src="build/appicon.png" width="84" alt="Quillite Markdown">
   <h1>Quillite Markdown</h1>
-  <p><strong>A local Markdown workspace for focused reading and comfortable editing.</strong></p>
-  <p>Live-rendered editing · Source and split preview · Charts and equations · Windows, macOS, Linux</p>
-  <p><a href="README.md">简体中文</a> · <strong>English</strong></p>
-  <p>
-    <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="Build status"></a>
-    <a href="https://qm.ssssa.cn/#download"><img src="https://img.shields.io/badge/download-V3.4.0-159A63" alt="Download V3.4.0"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT License"></a>
-  </p>
-  <p><a href="https://qm.ssssa.cn/">Official website</a> · <a href="https://qm.ssssa.cn/#download">Download</a> · <a href="#quick-start">Quick start</a> · <a href="#development">Build from source</a></p>
+  <p><strong>Read, annotate and edit local Markdown files in one window.</strong></p>
+  <p><a href="README.md">简体中文</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <strong>English</strong> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.ru.md">Русский</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="screenshots/README.md">Screenshots</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Report an issue</a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
+
+Quillite is a desktop reader and editor built with Go and Wails. Open a project folder, find notes by filename or content, then press `Ctrl / ⌘ + E` to edit what you’re reading. No account or cloud import required.
+
+## What’s new · v3.4.0
+
+First-line indents and paragraph spacing affect only your local view. Paragraph alignment is saved in the document. You can highlight across paragraphs and lists, right-click a table to insert rows or columns, and open a second document from the More menu. The status bar shows when a large TextPack is still saving.
+
+## Download
+
+**[Windows x64 · .exe](https://qm.ssssa.cn/#download)**  ·  **[macOS Intel / Apple Silicon · .dmg](https://qm.ssssa.cn/#download)**  ·  **[Linux x64 · .deb / .AppImage](https://qm.ssssa.cn/#download)**
+
+The Windows and macOS builds are unsigned. Your system may show a warning the first time you open the app. Download the installer from the official site.
+
+## Quick start
+
+1. Open a `.md` or `.txt` file. Search the outline on the right to jump to a section. Select text to add a private highlight without changing the file.
+2. Edit paragraphs and tables directly in live mode, or switch to source mode with a split preview to see the markup. Press `Ctrl / ⌘ + S` to save.
+3. In reading mode, choose More → Read alongside… and open a second file. Scroll each pane independently. The right pane is read-only and excluded from exports.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/en/dark/04-live-editor.png">
+  <img src="screenshots/en/04-live-editor.png" alt="Live editing of paragraphs and a table (v3.0.0 example)">
+</picture>
+
+## Features
+
+- **Documents and images** — Open and save TextPack and TextBundle files directly, or export Markdown with an `assets` folder. Packaging does not fetch remote images.
+- **Charts and equations** — Choose from 41 diagram and chart types and 95 formula templates, with support for Mermaid, ECharts, LaTeX and chemical notation.
+- **Export** — Save as DOCX, HTML, PDF or a full-length PNG/JPEG. EPUB, ODT and other extended formats require a local installation of Pandoc.
+
+## Privacy and network access
+
+Reading, editing and math rendering run locally. AI translation sends the selected content to your configured provider and translates it into Simplified Chinese. Image uploads, online resources and update checks use the network. Anonymous daily activity counts are independent of optional error reporting.
+
+## Development and contributions
+
+[Go](https://go.dev/) · [Wails](https://wails.io/) · CodeMirror 6 · Vite · [MIT](LICENSE)
+
+[Build and test](docs/testing.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+
+User guides · [简体中文](README.md#%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C) · [English](README.en.md#user-guide)
+
+## User guide
+
+### Reading, comparison and attachments
 
 If Markdown hits the parser's stack limit, the reader shows the complete source without changing the file. In the editor outline, a heading that hits this limit is shown as text; other headings keep their formatting. Simple clipboard SVG drawings paste as PNG. To keep a vector original, save the SVG as a file and insert it using local attachments.
 
@@ -25,19 +65,9 @@ Back to top moves to the right edge when the outline is collapsed and makes room
 
 Place a standalone raw `<svg>…</svg>` in Markdown to show artwork in reading, split preview and live editing. Use `width` and `viewBox` for its intended width and aspect ratio. Use a fenced code block to show the source instead.
 
-Quillite Markdown is built with Go + Wails, without Electron. The Windows installer is about 13 MB. Read long documents, write READMEs, maintain technical notes and browse local Markdown folders; plain-text `.txt` files are supported too. Documents stay in local files, and no Quillite account is required.
-
-V3.4.0 adds paragraph spacing, first-line indentation and alignment, cross-paragraph highlighting, and row or column insertion from the table menu. It also improves access to side-by-side reading and feedback when saving document bundles. See the [changelog](CHANGELOG.md).
-
 Dark mode is restored before first paint. Linux waits for page readiness before showing the window; Linux/Windows startup activation requests wait for the initial show to finish. macOS retains native window behavior and follows system appearance at launch.
 
-## Download
-
-| Platform | Package | Official download |
-|---|---|---|
-| Windows x64 | Step-by-step `.exe` installer | [Download for Windows](https://qm.ssssa.cn/#download) |
-| macOS Intel / Apple Silicon | Universal `.dmg` | [Download for macOS](https://qm.ssssa.cn/#download) |
-| Linux x64 | `.deb`, `.AppImage` | [Download for Linux](https://qm.ssssa.cn/#download) |
+### Installation and updates
 
 - **[qm.ssssa.cn](https://qm.ssssa.cn/)** is the official website and the app's only update/download channel. GitHub retains source code, release records and build assets.
 - Windows installation shows the final destination before confirmation. A custom ordinary folder is treated as a parent for a dedicated product directory. Upgrades reuse only a validated installation directory; uninstalling preserves user documents.
@@ -45,7 +75,7 @@ Dark mode is restored before first paint. Linux waits for page readiness before 
 - Windows and macOS support in-app downloading, verification and updates. V3.0.0 users can check for updates to V3.4.0; use the full official installer when an update cannot be applied safely. **Replacing a release under the same version does not trigger a newer-version notification**.
 - New releases appear in a banner without opening a dialog automatically. Dismiss the banner to pause automatic reminders for seven days; manual checks are still available. Open it to see missed-version notes and use **Update now** when supported, or open the official download link.
 
-## Quick start
+### Editing and saving
 
 Auto, English (US) and English (UK) are listed directly in the Spell check submenu. Click an item to select it; the current dictionary is checked, with no dropdown.
 
