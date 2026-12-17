@@ -10,7 +10,7 @@ import (
 
 func TestReadingNotesAreSeparateAndCreateOnly(t *testing.T) {
 	a := testApp(t)
-	dir := t.TempDir()
+	dir := textPackTestDirectory(t)
 	source := filepath.Join(dir, "original.textbundle")
 	other := filepath.Join(dir, "other.textbundle", "assets")
 	for _, folder := range []string{source, other} {
