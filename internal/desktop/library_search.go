@@ -15,11 +15,69 @@ import (
 )
 
 type LibrarySearchResult struct {
-	Paths   []string `json:"paths"`
-	Skipped int      `json:"skipped"`
+	Paths    []string              `json:"paths"`
+	Skipped  int                   `json:"skipped"`
+	Snippets map[string]string     `json:"snippets"`
+	Hits     []LibraryDocumentHits `json:"hits,omitempty"`
 }
 
-// Search never opens an editor session, updates Recent or returns document text.
+type LibraryDocumentHits struct {
+	Path string       `json:"path"`
+	Rows []LibraryHit `json:"rows"`
+}
+
+type LibraryHit struct {
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+// Use the same permissions, file limits and package reader as the path scan.
+// Request two occurrences for a visible row (second means "more"), and
+// a bounded page only when the user explicitly expands one document.
+func (a *App) LibraryExcerpts(mode, root, query string, paths []string, expand bool) (LibrarySearchResult, error) {
+	limit := 2
+	if len(paths) > 24 || (expand && len(paths) != 1) || query == "" {
+		return LibrarySearchResult{}, errors.New("LIBRARY_INVALID_QUERY")
+	}
+	if expand {
+		limit = 101
+	}
+	return a.scanLibrary(mode, root, query, paths, nil, limit)
+}
+
+func libraryHits(body []byte, match *regexp.Regexp, limit int) []LibraryHit {
+	line, last := 1, 0
+	var hits []LibraryHit
+	for _, pair := range match.FindAllIndex(body, limit) {
+		line += bytes.Count(body[last:pair[0]], []byte{'\n'})
+		hits = append(hits, LibraryHit{Line: line, Text: librarySnippet(body, pair[0])})
+		last = pair[0]
+	}
+	return hits
+}
+
+// Keep context short even for a single line of Base64. Do not cross newlines
+// or split a UTF-8 sequence. No document text is sent in progress events.
+func librarySnippet(body []byte, first int) string {
+	start, end := first, first
+	for n := 0; start > 0 && n < 10; n++ {
+		r, size := utf8.DecodeLastRune(body[:start])
+		if r == '\n' || r == '\r' {
+			break
+		}
+		start -= size
+	}
+	for n := 0; end < len(body) && n < 48; n++ {
+		r, size := utf8.DecodeRune(body[end:])
+		if r == '\n' || r == '\r' {
+			break
+		}
+		end += size
+	}
+	return strings.TrimSpace(string(body[start:end]))
+}
+
+// Search never opens an editor session or updates Recent.
 // candidates restricts the search; membership comes from native preferences or
 // the actual Explorer listing, not from paths supplied by the page.
 func (a *App) SearchLibraryFiles(mode, root, query string, candidates []string) (LibrarySearchResult, error) {
@@ -42,8 +100,15 @@ func (a *App) SearchLibraryFilesWithProgress(mode, root, query string, candidate
 }
 
 func (a *App) searchLibraryFiles(mode, root, query string, candidates []string, notify func([]string)) (LibrarySearchResult, error) {
-	result := LibrarySearchResult{Paths: []string{}}
-	version := a.librarySearchVersion.Add(1)
+	return a.scanLibrary(mode, root, query, candidates, notify, 0)
+}
+
+func (a *App) scanLibrary(mode, root, query string, candidates []string, notify func([]string), limit int) (LibrarySearchResult, error) {
+	result := LibrarySearchResult{Paths: []string{}, Snippets: make(map[string]string)}
+	version := a.librarySearchVersion.Load()
+	if limit == 0 {
+		version = a.librarySearchVersion.Add(1)
+	}
 	if query == "" || len(candidates) == 0 {
 		return result, nil // also cancels an in-flight scan when the input is cleared
 	}
@@ -107,8 +172,19 @@ func (a *App) searchLibraryFiles(mode, root, query string, candidates []string, 
 				return os.ErrPermission
 			}
 			body, err := librarySearchBody(accessible)
-			if err == nil && match.Match(body) {
+			if err != nil {
+				return err
+			}
+			if limit > 0 {
+				if hits := libraryHits(body, match, limit); len(hits) > 0 {
+					result.Paths = append(result.Paths, path)
+					result.Hits = append(result.Hits, LibraryDocumentHits{Path: path, Rows: hits})
+				}
+			} else if hit := match.FindIndex(body); hit != nil {
 				result.Paths = append(result.Paths, path)
+				if notify == nil {
+					result.Snippets[path] = librarySnippet(body, hit[0])
+				}
 			}
 			return err
 		}

@@ -25,7 +25,7 @@ import (
 )
 
 // Reviewed versions are pinned; preparing a component never selects "latest".
-const picGoNodeVersion = "22.23.3"
+const picGoNodeVersion = "22.24.0"
 const managedPicGoEntry = "quillite-picgo.cjs"
 
 var picGoPackage = picgo.PackageJSON
@@ -38,10 +38,10 @@ type picGoNodeArchive struct{ File, SHA256 string }
 
 func picGoNodeFor(platform, arch string) (picGoNodeArchive, error) {
 	archives := map[string]picGoNodeArchive{
-		"windows/amd64": {"node-v22.23.3-win-x64.zip", "2b0ff57b049cda1bbcea2240eec20467018713c1efe1f7360c2681859b90ed71"},
-		"darwin/arm64":  {"node-v22.23.3-darwin-arm64.tar.gz", "23b25245dcfb9af7262f8ff142e9e2e0af025368117329e7a7458a51e5922f53"},
-		"darwin/amd64":  {"node-v22.23.3-darwin-x64.tar.gz", "8a677b0219178efd6eb0e475457c4afb452b521a92f6e67845a73bd85727f2a8"},
-		"linux/amd64":   {"node-v22.23.3-linux-x64.tar.gz", "1084aa36196bba4c3a5e69a1ee388a6e4ff729dad09445fbcd434b28fe3c24af"},
+		"windows/amd64": {"node-v22.24.0-win-x64.zip", "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"},
+		"darwin/arm64":  {"node-v22.24.0-darwin-arm64.tar.gz", "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b"},
+		"darwin/amd64":  {"node-v22.24.0-darwin-x64.tar.gz", "c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741"},
+		"linux/amd64":   {"node-v22.24.0-linux-x64.tar.gz", "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463"},
 	}
 	if value, ok := archives[platform+"/"+arch]; ok {
 		return value, nil
@@ -320,6 +320,9 @@ func installOfficialPicGoWithProgress(ctx context.Context, component, work strin
 	}
 	entry := filepath.Join(runtimeDir, managedPicGoEntry)
 	if err := os.WriteFile(entry, []byte(managedPicGoBootstrap), 0600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(runtimeDir, "quillite-node-version"), []byte(picGoNodeVersion), 0600); err != nil {
 		return err
 	}
 	// Isolate the smoke check from the user's existing ~/.picgo configuration.

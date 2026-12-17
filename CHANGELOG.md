@@ -2,6 +2,34 @@
 
 All notable changes to Quillite Markdown are documented here.
 
+## [3.5.0] - 2026-12-17
+
+### 简体中文
+
+- 界面支持 11 种语言，新安装默认跟随系统，升级保留原有选择。95 个公式模板和 41 个图表模板可按本地名称搜索，切换语言不影响正文、AI 翻译目标或拼写词典。
+- 最近阅读可显示进度，自动续读最多 100 份未变更的文档，编辑器内重命名也能保留进度。用后退、前进按钮或 Alt + ← / → 返回之前的文档和阅读位置。
+- 阅读标注支持跨表头、单元格、代码、链接、HTML 正文和展开的折叠区。混选时跳过公式、图表和收起的内容。可按章节查看、筛选、添加私人备注、复制摘录或单独导出 Markdown 笔记。兼容旧标注，普通导出和打印均不含私人标注。
+- 编辑目录可固定在右侧、拖动调宽，窄窗口自动改用浮层。修复快速编辑后跳错同名章节及重载后目录未刷新的问题。
+- 侧栏搜索优先显示文件名命中，可展开正文片段并跳转。搜索包含当前文档尚未保存的编辑，可切换文件夹范围或关闭片段。
+- 即时渲染长表格固定表头，突出当前行列。右键可删除行列、复制或移动数据行，支持撤销。按需加载单元格编辑器，改善滚动、查找和跨单元格拖选。窄窗口下工具按类别收纳。
+- 修复多个数字范围（如 `0~200，300~400`）被误加删除线的问题。单个 `~` 原样显示，删除线使用 `~~文字~~`。
+- 重命名前提示当前文件夹内可能受影响的相对链接，不自动改写。文档安全工具可查看恢复空间，另存文档包恢复副本及附件。
+- Windows 刷新文档和更新程序遇到短暂占用时会重试。刷新失败保留当前内容；等待替换期间检测到目标变化时停止更新。区分版本检查和安装包下载超时，改善启动路径、反馈截图和网络错误提示。
+- 更新 HTML 清理、公式、图表、构建工具及 Go 网络依赖，强化发布校验。旧版 PicGo CLI 组件需重新准备、验证并保存，保留配置和本地图片。
+
+### English
+
+- Choose from 11 interface languages. New installs follow the system and upgrades retain your choice. Search 95 formula and 41 diagram templates by localized name. Interface changes leave documents, AI translation targets and spelling dictionaries alone.
+- Resume up to 100 unchanged documents, even after renaming them in the editor. Recent files show reading progress. Use Back, Forward or Alt + ← / → to revisit documents and reading positions.
+- Highlight text across table headers, cells, code, links, HTML and expanded sections. Mixed selections skip formulas, diagrams and collapsed content. Filter by section, add private notes, copy excerpts or export a separate Markdown notebook. Existing marks are preserved and ordinary exports and prints stay private-note free.
+- Pin and resize the editor outline. Narrow windows switch to a drawer. Outline jumps now track duplicate headings during rapid edits and the outline refreshes when a file reloads.
+- Sidebar search ranks file names first. Expand and jump to matching passages, include unsaved edits, change the folder scope or hide snippets.
+- Live tables keep headers visible and highlight the active row and column. Delete rows or columns, duplicate or move data rows, and undo these actions. On-demand cell editors improve scrolling, search and drag selection. Narrow toolbars group commands.
+- Multiple ranges like `0~200, 300~400` no longer trigger strikethrough. Single tildes are literal. Use `~~text~~` for strikethrough.
+- Preview relative links that a rename might affect without rewriting them. Inspect recovery storage and save a recovered document bundle with its attachments.
+- Windows retries briefly when files are locked during refresh or update. Failed refreshes preserve the open content. Updates stop if the target changes while waiting. Clearer messages distinguish version checks from download timeouts and explain startup, screenshot and network errors.
+- Updated HTML sanitization, math, diagram, build and Go networking dependencies and strengthened release checks. Prepare, verify and save older PicGo CLI components again; settings and local images are retained.
+
 ## [3.4.0] - 2026-12-09
 
 ### 简体中文

@@ -58,3 +58,14 @@ export function documentWordCount(content) {
   }
   return words;
 }
+
+// Markdown source characters (Unicode code points, excluding whitespace). Count
+// by subtracting exceptional runs from UTF-16 length rather than spreading a
+// whole document or iterating ordinary long ASCII/base64 strings in JS.
+export function documentSourceCharacterCount(content) {
+  let count = content.length;
+  for (const match of content.matchAll(/(\s+)|[\uD800-\uDBFF][\uDC00-\uDFFF]/g)) {
+    count -= match[1]?.length ?? 1;
+  }
+  return count;
+}

@@ -198,6 +198,18 @@ export function ImportTextBundle(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportTextBundle'](arg1, arg2, arg3);
 }
 
+export function InspectBundleStorage() {
+  return window['go']['main']['App']['InspectBundleStorage']();
+}
+
+export function InspectRenameReferences(arg1) {
+  return window['go']['main']['App']['InspectRenameReferences'](arg1);
+}
+
+export function LibraryExcerpts(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['LibraryExcerpts'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function ListAIModels(arg1) {
   return window['go']['main']['App']['ListAIModels'](arg1);
 }
@@ -396,6 +408,10 @@ export function SavePastedImage(arg1, arg2) {
 
 export function SavePicGoCLIDraft(arg1) {
   return window['go']['main']['App']['SavePicGoCLIDraft'](arg1);
+}
+
+export function SaveReadingNotes(arg1, arg2) {
+  return window['go']['main']['App']['SaveReadingNotes'](arg1, arg2);
 }
 
 export function SaveReadingTranslation(arg1, arg2) {

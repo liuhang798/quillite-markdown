@@ -202,12 +202,18 @@ function mermaidEngine() {
   enginePromise = new Promise((resolve, reject) => {
     const existing = document.querySelector('script[data-quillite-mermaid]');
     const script = existing || document.createElement('script');
+    // A failed tag will never fire load/error again. Leaving it in place
+    // stalls the shared render queue, including later ordinary HTML exports.
+    const fail = message => {
+      script.remove();
+      reject(new Error(message));
+    };
     const finish = () => {
       if (validMermaidEngine(window.mermaid)) resolve(window.mermaid);
-      else reject(new Error('The bundled Mermaid engine is unavailable'));
+      else fail('The bundled Mermaid engine is unavailable');
     };
     script.addEventListener('load', finish, { once: true });
-    script.addEventListener('error', () => reject(new Error('Unable to load the bundled Mermaid engine')), { once: true });
+    script.addEventListener('error', () => fail('Unable to load the bundled Mermaid engine'), { once: true });
     if (!existing) {
       script.src = '/vendor/mermaid.min.js';
       script.async = true;

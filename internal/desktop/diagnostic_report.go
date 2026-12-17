@@ -42,7 +42,7 @@ func (a *App) SaveDiagnosticReport(input DiagnosticInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{Title: "Quillite · 诊断报告 / Diagnostic report", DefaultFilename: "quillite-diagnostic-" + time.Now().Format("20060102-150405") + ".json", Filters: []wailsruntime.FileFilter{{DisplayName: "JSON", Pattern: "*.json"}}})
+	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{Title: "Quillite · " + a.text("diagnosticReport"), DefaultFilename: "quillite-diagnostic-" + time.Now().Format("20060102-150405") + ".json", Filters: []wailsruntime.FileFilter{{DisplayName: "JSON", Pattern: "*.json"}}})
 	if err != nil || path == "" {
 		return "", err
 	}

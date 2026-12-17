@@ -38,7 +38,7 @@ test('renders chemistry through mhchem', () => {
 
 test('renders manual equation numbers with tag', () => {
   const html = marked.parse('$$\nE = mc^2 \\tag{1}\n$$');
-  assert.match(html, /class="tag"/);
+  assert.match(html, /class="katex-tag"/);
   assert.match(html, /\(1\)/);
 });
 

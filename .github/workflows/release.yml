@@ -12,7 +12,7 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -31,17 +31,22 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.25.x"
-      - uses: actions/setup-node@v4
+          go-version: "1.26.11"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - run: npm ci
         working-directory: frontend
+      - name: Audit locked frontend and managed CLI dependencies
+        run: |
+          npm audit --prefix frontend --audit-level=high
+          npm audit --prefix packaging/picgo --package-lock-only --audit-level=high
       - run: npm test
         working-directory: frontend
       - run: npm run build
@@ -89,6 +94,9 @@ jobs:
           export BUNDLE_BROWSER=webkit
           node frontend/tests/browser-bundle-document.mjs
           ANNOTATION_BROWSER=webkit node frontend/tests/browser-reading-annotations.mjs
+          READER_BROWSER=webkit node frontend/tests/browser-reading-suite.mjs
+          OUTLINE_BROWSER=webkit node frontend/tests/browser-editor-pin.mjs
+          WORKFLOW_BROWSER=webkit node frontend/tests/browser-workflows.mjs
           export AUDIT_BROWSER=webkit
           node frontend/tests/browser-save-outline-audit.mjs
           export GANTT_BROWSER=webkit
@@ -98,14 +106,15 @@ jobs:
     name: Windows x64
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.11"
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -202,7 +211,7 @@ jobs:
           $binaryTarget = Join-Path $releaseDir.FullName "quillite-markdown-$env:APP_VERSION-windows-amd64.bin"
           Copy-Item -LiteralPath $binary -Destination $binaryTarget -Force
           Get-Item -LiteralPath $target, $binaryTarget | Format-Table FullName, Length
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: quillite-markdown-windows-x64
           path: build/bin/release/*
@@ -213,14 +222,15 @@ jobs:
     name: macOS Universal
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.11"
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -289,7 +299,7 @@ jobs:
           rm -f "${archive}"
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent "${app_path}" "${archive}"
           ls -lh "${archive}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: quillite-markdown-macos-universal
           path: build/bin/release/*
@@ -300,14 +310,15 @@ jobs:
     name: Linux x64
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.11"
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -346,9 +357,11 @@ jobs:
           install -m 644 packaging/linux/quillite-markdown.desktop AppDir/quillite-markdown.desktop
           install -m 644 build/appicon.png AppDir/quillite-markdown.png
           curl -L --fail -o appimagetool.AppImage https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          # Pin the reviewed bytes even if upstream replaces its continuous asset.
+          echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  appimagetool.AppImage" | sha256sum --check --strict
           chmod +x appimagetool.AppImage
           ARCH=x86_64 ./appimagetool.AppImage --appimage-extract-and-run AppDir "build/bin/quillite-markdown-${APP_VERSION}-linux-x86_64.AppImage"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: quillite-markdown-linux-x64
           path: |
@@ -357,14 +370,17 @@ jobs:
           if-no-files-found: error
 
   release:
+    permissions:
+      contents: write
     name: Publish GitHub Release
     needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release-assets
           merge-multiple: true

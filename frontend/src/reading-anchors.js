@@ -3,6 +3,7 @@
 export const annotationColors = ['yellow', 'mint', 'purple', 'blue', 'orange', 'rose', 'teal', 'slate'];
 export const maxAnnotations = 200;
 export const maxQuote = 2048;
+export const maxNote = 2000;
 const pad = 32;
 
 export function annotationKey(path, windows) {
@@ -15,6 +16,7 @@ export function decodeAnnotations(raw) {
   if (!Array.isArray(items) || items.length > maxAnnotations || new Set(items.map(i => i?.id)).size !== items.length ||
     !items.every(i => i && typeof i.id === 'string' && annotationColors.includes(i.color) &&
       typeof i.quote === 'string' && i.quote.trim() && i.quote.length <= maxQuote && !i.quote.includes('\0') &&
+      (i.note === undefined || (typeof i.note === 'string' && i.note.length <= maxNote)) &&
       ['tag','before','after','prev','next','revision'].every(k => typeof i[k] === 'string') &&
       ['at','block'].every(k => Number.isSafeInteger(i[k]) && i[k] >= 0) && typeof i.ambiguous === 'boolean')) {
     throw new Error('Invalid local reading annotations');

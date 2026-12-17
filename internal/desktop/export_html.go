@@ -42,7 +42,7 @@ func (a *App) ExportHTML(sourcePath, title, renderedHTML, colorMode, accentColor
 	if extension := strings.ToLower(filepath.Ext(filePath)); extension != ".html" && extension != ".htm" {
 		filePath += ".html"
 	}
-	data, err := buildStandaloneHTML(renderedHTML, title, a.language, colorMode, accentColor)
+	data, err := buildStandaloneHTML(renderedHTML, title, a.uiLanguage(), colorMode, accentColor)
 	if err != nil {
 		return "", err
 	}
@@ -71,7 +71,7 @@ func (a *App) ExportPlainHTML(sourcePath, title, renderedHTML, header, footer st
 	if extension := strings.ToLower(filepath.Ext(filePath)); extension != ".html" && extension != ".htm" {
 		filePath += ".html"
 	}
-	data, err := buildPlainHTML(renderedHTML, title, a.language, header, footer)
+	data, err := buildPlainHTML(renderedHTML, title, a.uiLanguage(), header, footer)
 	if err != nil {
 		return "", err
 	}
@@ -86,9 +86,7 @@ func buildPlainHTML(renderedHTML, title, language, header, footer string) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	if language != "en" {
-		language = "zh-CN"
-	}
+	language = matchNativeLanguage([]string{language})
 	header = strings.TrimSpace(expandExportVariables(header, title, "1"))
 	footer = strings.TrimSpace(expandExportVariables(footer, title, "1"))
 	headerHTML, footerHTML := "", ""
@@ -116,9 +114,7 @@ func buildStandaloneHTML(renderedHTML, title, language, colorMode, accentColor s
 	if err != nil {
 		return nil, err
 	}
-	if language != "en" {
-		language = "zh-CN"
-	}
+	language = matchNativeLanguage([]string{language})
 	if colorMode != "dark" {
 		colorMode = "light"
 	}

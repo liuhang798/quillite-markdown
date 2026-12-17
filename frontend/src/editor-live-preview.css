@@ -118,6 +118,14 @@
 .cm-live-table-lightweight :is(td, th) { vertical-align: top; overflow-wrap: anywhere; }
 .cm-live-table-lightweight img { max-width: 100%; height: auto; }
 .cm-live-table-lightweight .math-inline { overflow-wrap: normal; }
+.cm-live-table-lightweight :is(td, th).cm-live-cell-match {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cm-live-table-lightweight :is(td, th).cm-live-cell-selected {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--accent) 32%, transparent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
 .cm-live-block-content { overflow-x: auto; }
 .cm-live-block-content table { width: 100%; border-collapse: collapse; font-size: .95em; }
 .cm-live-block-content td, .cm-live-block-content th { border: 1px solid var(--line); padding: 7px 12px; min-width: 70px; }
@@ -164,6 +172,21 @@
 .cm-live-table:hover .cm-live-table-edit, .cm-live-table:focus-within .cm-live-table-edit { opacity: 1; }
 @media (hover: none) { .cm-live-table-edit { opacity: 1; } }
 .cm-live-editable-block .cm-live-block-content table { table-layout: fixed; }
+.cm-live-table > .cm-live-block-content > table {
+  position: relative;
+  --guide: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.cm-live-table > .cm-live-block-content > table:focus-within {
+  background-image: linear-gradient(var(--guide), var(--guide));
+  background-position: var(--column-x, 0px) 0;
+  background-size: var(--column-w, 0px) 100%;
+  background-repeat: no-repeat;
+}
+.cm-live-table > .cm-live-block-content > table > tbody > tr:focus-within { background: var(--guide); }
+.cm-live-table .cm-live-block-content thead.is-pinned {
+  position: relative; z-index: 3; background: var(--paper-strong);
+  box-shadow: 0 1px var(--line), 0 4px 10px #0001;
+}
 .cm-live-editable-block .cm-live-block-content td,
 .cm-live-editable-block .cm-live-block-content th { padding: 7px 12px; vertical-align: top; }
 .cm-editor .cm-live-inner.cm-editor { height: auto; min-height: 0; border: 0; border-radius: 0; background: transparent; font: inherit; outline: none; }

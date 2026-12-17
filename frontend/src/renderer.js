@@ -1,7 +1,15 @@
+import { interfaceLanguages, normalizeInterfacePreference, resolveInterfaceLanguage, currentSystemLanguages, systemLanguageLabel } from './ui-languages.js';
+import { traditionalLabel } from './locales/zh-TW.js';
+import { workflowText } from './locales/workflow.js';
+import { liveHits, resolveHit, locateVisibleHit } from './library-hit.js';
+import { installExcerpts } from './library-excerpts.js';
+import { mergeFeedbackImages, feedbackErrorLabel } from './feedback-images.js';
+import { editorSearchPhrases } from './locales/editor-search.js';
+import { accentName, colorName } from './locales/palette.js';
 import { sidebarStartsCollapsed, alignedPreviewScroll } from './reading-layout.js';
 import { createDiagramViewer } from './diagram-viewer.js';
 import { decorateTableImage } from './static-table-image.js';
-import { marked } from 'marked';
+import { marked } from './document-markdown.js';
 import { picGoPrepareProgressModel, picGoPrepareBytes } from './picgo-prepare-progress.js';
 import { installTextStyleMenu } from './text-style-menu.js';
 import { inlineFormatHints, previewCompatibility, viewerFeature } from './viewer-compatibility.js';
@@ -41,7 +49,10 @@ import { cancelPreviewImages, consentImageResults, loadPreviewImages, snapshotPr
 import { documentLoadingFrame, mountDocumentLoading } from './document-loading.js';
 import { cancelMermaidRendering, convertMermaidDiagramsToImages, refreshMermaidDiagrams, renderMermaidDiagrams } from './mermaid-diagrams.js';
 import { convertEChartsDiagramsToImages, refreshEChartsDiagrams, releaseEChartsDiagrams, renderEChartsDiagrams, validateEChartsSource } from './echarts-diagrams.js';
-import { DIAGRAM_CATEGORIES, diagramTemplateById, diagramTemplateSource, diagramTemplatesForCategory, searchDiagramTemplates } from './diagram-templates.js';
+import {
+  DIAGRAM_CATEGORIES, diagramTemplateById, diagramTemplateSource, diagramTemplatesForCategory,
+  searchDiagramTemplates, diagramCategoryName, diagramLabel, registerDiagramLabels,
+} from './diagram-templates.js';
 import { addTableSeries, parsePastedTable, parseTableChart } from './chart-data-editor.js';
 import { appendTemplateNewBadge } from './template-additions.js';
 import { FLOWCHART_SHAPES, FLOWCHART_IO_SKEW, flowchartBoundaryPoint, addFlowchartEdge, addFlowchartNode, flowchartNodeSize, layoutFlowchart, parseFlowchartSource, removeFlowchartEdge, removeFlowchartNode, removeMindmapSelection, serializeFlowchart } from './flowchart-designer.js';
@@ -61,13 +72,14 @@ import { previewWheelZoomDirection } from './font-wheel-zoom.js';
 import { clampFontScale, readFontScaleStorage, recommendedFontScale } from './font-scaling.js';
 import { escapeMarkdownText, highlightExtension, prepareFootnotes, protectLiteralCodeHighlights } from './markdown-formats.js';
 import { buildFormulaExpression, buildFormulaMarkdown, FORMULA_DISCIPLINES, FORMULA_GROUP_LABELS, formulaInlineHasNewline, formulaPreviewExpression, formulaTemplateById, searchFormulaTemplates, formulaValues, parseFormulaMarkdown, resolveFormulaOutput } from './formula-templates.js';
-import { applyFormulaInlineLayout, formulaInlineLayout } from './formula-templates.js';
+import { applyFormulaInlineLayout, formulaInlineLayout, formulaCatalogName, registerFormulaNames } from './formula-templates.js';
 import { findFormulaAt, scanMarkdownFormulas, formulaEditIsCurrent, formulaReplacement, formulaInsertion, matchPreviewFormulas, tableFormulaConstraint, tableFormulaExpression, tableFormulaVisualSource } from './formula-editing.js';
 import { mathExtensions, renderLatexResult, collectFormulaRendering, formulaMarkdownMatches } from './math-rendering.js';
 import { formulaFallbackSource } from './formula-export.js';
 import { FORMULA_STRUCTURES, hasFormulaPlaceholders } from './formula-visual-policy.js';
 import { createPreviewSourceMap, clearPreviewSourceMap, previewLineTarget, previewPointerTarget, previewCursorRect } from './preview-source-map.js';
 import { captureReadingPosition, restoreReadingPosition } from './reading-position.js';
+import { readingMemory, readingTrail } from './reading-memory.js';
 import { comparisonReader } from './comparison-reader.js';
 import { installReadingTranslation, rtText } from './reading-translation.js';
 import { editorOutline, captureEditorPosition, restoreEditorPosition } from './editor-navigation.js';
@@ -79,6 +91,7 @@ import { directoryFromDocumentPath, filesFromPreferencePaths, isLibraryFavorite,
 import { createLibraryViewport } from './library-viewport.js';
 import { planLibrarySearch } from './library-search.js';
 import { installReadingAnnotations } from './reading-annotations.js';
+import { migrateReadingNotes } from './reading-notes.js';
 import { documentListName } from './document-list-name.js';
 import { TEXT_COLOR_PALETTE, TEXT_COLOR_VALUES, textColorValue } from './text-colors.js';
 import { createTableModel, findMarkdownTables, removeTableColumn, removeTableRow, reorderTableColumn, reorderTableRow, resizeTableModel, serializeMarkdownTable, serializeTableReplacement, stripTableWidthMetadata, TABLE_LIMITS, usesLightweightTable } from './table-designer.js';
@@ -92,7 +105,7 @@ import { clampTocPreferredWidth, fitReaderSidePanels, scrollDeltaForBounds, tocD
 import { buildTocTree, filterTocTree, normalizeTocMode, readCollapsedToc, replaceDynamicTocMarkers, writeCollapsedToc } from './toc-tree.js';
 import { createTocTitle, tocTitleHTML } from './toc-title.js';
 import { activeHeadingIndex, readerFlowHeadings } from './toc-scroll.js';
-import { documentHasDiagrams, documentPerformanceProfile, documentWordCount } from './document-performance.js';
+import { documentHasDiagrams, documentPerformanceProfile, documentWordCount, documentSourceCharacterCount } from './document-performance.js';
 import { documentVersionLineDifference, historyPreviewText } from './version-history.js';
 import { createDocumentTools } from './document-tools.js';
 import { recordToolDiagnostic } from './document-tools-core.js';
@@ -160,6 +173,7 @@ let Compartment;
 let StateEffect;
 let StateField;
 let EditorState;
+let MapMode;
 let EditorView;
 let Decoration;
 let ViewPlugin;
@@ -244,6 +258,9 @@ let aiModelLoadRequest = 0;
 let aiModelAutoLoadTimer = 0;
 let aiSettingsLoadRequest = 0;
 let aiModelsLoading = false;
+let visibleAIDiagnostics = null;
+let aiDiagnosticGeneration = 0;
+let pendingAIDiagnosticStatus = '';
 const aiModelsByProvider = new Map();
 let spellingContext = null;
 let spellcheckDecorationEffect;
@@ -357,7 +374,9 @@ const state = {
   formulaDisplay: localStorage.getItem('formulaDisplay') === 'source' ? 'source' : 'preview',
   diagramDisplay: localStorage.getItem('diagramDisplay') === 'source' ? 'source' : 'preview',
   lastSplitLayout: localStorage.getItem('lastSplitLayout') === 'editor-left' ? 'editor-left' : 'preview-left',
-  language: localStorage.getItem('language') === 'en' ? 'en' : 'zh-CN',
+  languagePreference: normalizeInterfacePreference(localStorage.getItem('language')),
+  language: resolveInterfaceLanguage(localStorage.getItem('language'), currentSystemLanguages()),
+  languageChoiceEpoch: 0,
   spellcheckEnabled: localStorage.getItem('spellcheckEnabled') !== 'false',
   spellcheckLanguage: normalizeSpellcheckLanguage(localStorage.getItem('spellcheckLanguage')),
   spellcheckPersonalWords: readPersonalDictionary(),
@@ -372,6 +391,7 @@ const state = {
   tocQuery: '',
   tocAvailable: false,
   tocPanelCollapsed: localStorage.getItem('tocPanelCollapsed') === 'true',
+  editorTocPinned: localStorage.getItem('editorTocPinned') === 'true',
   compactTocOpen: false,
   editorPreviewWidth: normalizeEditorPreviewWidth(localStorage.getItem('editorPreviewWidth') || 47),
   searchMatches: [],
@@ -528,7 +548,7 @@ function isExportImageResourceError(error) {
 
 function warnIfLocalExportImageUnavailable(error) {
   if (diagnosticErrorMessage(error) !== 'EXPORT_IMAGE_RESOURCE_FAILED: local image unavailable') return false;
-  showToast(state.language === 'en'
+  showToast(!state.language.startsWith('zh')
     ? 'Export stopped: a local image could not be read. Check the image path and permissions, then export again.'
     : '导出已停止：本地图片无法读取。请检查图片路径和读取权限，修正后再次导出。', 'warning', 7200);
   return true;
@@ -544,6 +564,21 @@ window.addEventListener('unhandledrejection', event => reportSilentError(event.r
 
 const translations = {
   'zh-CN': {
+    safeSaveCopy: "当前目录权限或文件属性不支持安全保存。原文件未更改，请将副本另存到有写入权限的文件夹。",
+    backupWriteFailed: "恢复备份失败，请立即手动保存文档。",
+    saveSizeExceeded: "文档超过 64 MiB。编辑内容仍在，请拆分文档后保存。",
+    picGoCloudAuthRequired: "PicGo Cloud 身份验证失败，请重新登录。",
+    tableCellActions: "表格单元格操作",
+    tableRowAbove: "在上方插入行",
+    tableRowBelow: "在下方插入行",
+    tableColLeft: "在左侧插入列",
+    tableColRight: "在右侧插入列",
+    tableDeleteRow: "删除当前行",
+    tableDeleteColumn: "删除当前列",
+    tableViewImage: "查看大图",
+    tableSizeImage: "调整尺寸",
+    imageNotLoaded: "图片尚未加载，暂时无法查看大图。",
+    tableImageUnclear: "无法确定要调整哪张图片，请在单元格中编辑图片源码。",
     exportSourceChanged: '文档已切换或更新，本次导出已取消。请重新导出。',
     imageInsertionChanged: '原插入位置已修改，未插入图片，请重新选择位置后插入。',
     imageSettingsWorking: '处理中…',
@@ -551,7 +586,7 @@ const translations = {
     recoverySafeDescription: '上次未保存的内容已保留为独立备份。请先保存当前编辑，再恢复草稿；也可稍后处理，或在“更多 → 文档工具 → 文档安全”另存恢复副本。',
     recoverySaveFirst: '请先保存当前文档的修改，再恢复旧草稿。两份内容均保持不变。', recoveryChanged: '当前文档已变化，未应用恢复内容。请保存后重新恢复。',
     recoveryCancel: '取消恢复', recoveryRestoring: '正在读取草稿…',
-    tablePasteLimit: '粘贴超出表格容量（扩展最多 20 行、12 列，内容最多 500,000 字符），原内容未改变。',
+    tablePasteLimit: '粘贴超出表格容量（扩展后的总尺寸最多 20 行、12 列，内容最多 500,000 字符），原内容未改变。',
     tablePasteShape: '无法按单元格粘贴：请使用列数一致、无合并单元格、图片或表格外正文的文字表格。原内容未改变。',
     recoveryRestoredCopy: '原文件无法读取，已恢复为独立新草稿。保存会写入当前草稿位置，也可另存为；原文件保持不变。',
     formulaEditStale: '文档或公式内容已变化。未写入任何修改，请关闭后重新打开公式。',
@@ -565,7 +600,7 @@ const translations = {
     formulaDelimiterInvalid: '公式分隔符与内容冲突，未写入文档。请改用块级公式，或在高级源码中使用 \\(...\\) 包住完整行内公式；输入已保留。',
     formulaDisplay: '公式显示', formulaDisplayPreview: '公式排版', formulaDisplaySource: '公式源码',
     diagramDisplay: '图表显示', diagramDisplayPreview: '显示图表', diagramDisplaySource: '图表源码',
-    formulaVariableInvalid: '变量或函数名称请使用单个字母、LaTeX 符号或带下标的名称（如 x、\\theta、x_1），不要填写括号或运算式。复杂表达式请使用自定义公式。',
+    formulaVariableInvalid: '变量或函数名称请使用单个英文字母 (A–Z, a–z)、LaTeX 符号或带下标的名称（如 x、\\theta、x_1），不要填写括号或运算式。复杂表达式请使用自定义公式。',
     formulaVariablesInvalid: '请填写 1–16 个逗号分隔的变量，不能有空项。',
     formulaMatrixInvalid: '矩阵单元格不能为空或含外层分行／分列指令；3×3 矩阵每行须为 3 项，以逗号分隔。括号、分组或嵌套矩阵内的逗号会保留；请补全括号，复杂结构可用自定义公式。',
     formulaSearchPlaceholder: '名称、学科或关键词', formulaSearchLabel: '搜索公式模板', formulaSearchClear: '清除',
@@ -613,16 +648,16 @@ bodyTypography: '正文与公式设置', bodyChineseFont: '中文正文字体', 
     bodyFontScale: '文字字号 {percent}%', recentOpened: '最近打开', pinnedRecentGroup: '置顶', ordinaryRecentGroup: '最近', pinnedRecent: '已置顶', pinRecent: '置顶', unpinRecent: '取消置顶', pinRecentAdded: '已置顶文档', pinRecentRemoved: '已取消置顶', pinRecentUnavailable: '文件已不可用，未能置顶；最近列表已重新同步', reorderPinnedRecent: '拖动或使用上下方向键调整“{name}”的置顶顺序', pinnedOrderPosition: '已将“{name}”移到置顶第 {position} 项，共 {total} 项', pinRecentSaveFailed: '置顶状态保存失败，已恢复并重新同步', pinnedOrderSaveFailed: '置顶顺序保存失败，已恢复并重新同步', favorited: '已收藏', favoriteDocument: '收藏文档', unfavoriteDocument: '取消收藏', favoriteAdded: '已收藏文档', favoriteRemoved: '已取消收藏，原文件未删除', recentContextHint: '右键打开文档操作菜单', recentContextMenuTitle: '文档操作', recentEdit: '编辑', recentSaveAs: '另存为', recentReveal: '打开所在文件夹', recentRemove: '移除', recentRevealFailed: '无法打开文件所在目录', recentMissing: '文件不存在', recentMissingTitle: '文件已删除、移动，或所在磁盘当前不可用', currentDocumentMissing: '原文件已移动或删除，当前预览内容已保留', recentMissingAria: '{name}，文件不存在', recentRemoved: '已从最近阅读中移除，原文件未删除', emptyRecent: '还没有最近文档', emptyFavorites: '还没有收藏文档', emptyExplorer: '请先打开一个文件夹',
     markdownDocument: 'Markdown 文档', documentTypeFile: '文件', documentTypeNoExtension: '无后缀', documentTypeText: '文本文件', documentTypeTextPack: 'TextPack 文档包', documentTypeTextBundle: 'TextBundle 目录包',
     discardConfirm: '当前文档有尚未保存的更改。\n\n确定要放弃更改并继续吗？', previewError: '暂时无法渲染当前内容',
-    readingTime: '约 {minutes} 分钟 · {words} 字', renderFailed: 'Markdown 渲染失败', openFailed: '无法打开这个文件', macAccessNotGranted: '未获得该文档的访问权限，请重新选择原文件并确认打开',
+    readingTime: '约 {minutes} 分钟 · 原文 {words} 个字符（不含空白）', renderFailed: 'Markdown 渲染失败', openFailed: '无法打开这个文件', macAccessNotGranted: '未获得该文档的访问权限，请重新选择原文件并确认打开',
     editorPosition: '第 {line} 行，第 {column} 列', saveAsDone: '文档已另存为', saveDone: '文档已保存', saveFailed: '保存失败，请检查文件权限', saveAsRequired: '需要另存为', editPermissionDenied: '当前文件无编辑权限，可能是微信缓存只读或正被其他程序占用。请另存为可编辑副本后再编辑', editPermissionLabel: '编辑权限', editPermissionTitle: '当前文件无法直接编辑', editPermissionDescription: '轻阅无法获得这个文件的写入权限。原文件不会被修改或删除。', currentDocument: '当前文档', possibleReasons: '可能原因', permissionReasonCache: '文件来自微信、企业微信等应用的只读缓存目录', permissionReasonReadOnly: '文件或所在目录被设置为只读，当前账号没有写入权限', permissionReasonLocked: '文件正被其他程序占用或锁定', editPermissionGuide: '建议另存为一个可编辑副本。保存成功后，轻阅会自动打开副本并进入编辑模式。', saveCopyAndEdit: '另存为副本并编辑', saveAsRequiredHint: '原文件可能来自微信缓存、处于只读状态或正被其他程序占用，请另存为后继续编辑', saveAsFallback: '原文件无法直接写入，已为你打开“另存为”',
-    folderOpenFailed: '无法打开文件夹中的文档', defaultAppHint: '请在 Windows“默认应用”中为 .md 或 .textpack 选择轻阅 Markdown；默认应用需由你确认。', defaultAppFailed: '无法准备文件关联或打开默认应用设置，请重试，或在 Windows 设置中手动选择应用。', dropUnsupported: '请拖入 Markdown 或文本文件',
+    folderOpenFailed: '无法打开文件夹中的文档', defaultAppHint: '请在 Windows“默认应用”中为 .md 或 .textpack 选择轻阅 Markdown；默认应用需由你确认。', defaultAppFailed: '无法准备文件关联或打开默认应用设置，请重试，或在 Windows 设置中手动选择应用。', dropUnsupported: '请拖入 Markdown、文本、TextPack 或 TextBundle 文档',
     exportCenter: '导出中心', exportFormatsCount: '12 种导出格式', exportEyebrow: '导出', exportCenterHint: '选择用途和格式，轻阅会自动采用合适的导出设置。', exportCategoryDocument: '文档', exportCategoryWeb: '网页', exportCategoryImage: '图片', exportAdvancedFormats: '更多专业格式', exportAdvancedHint: '需要 Pandoc', exportPreset: '导出预设', currentExportSettings: '当前设置', presetName: '预设名称', presetNamePlaceholder: '例如：公众号长图', savePreset: '保存预设', deletePreset: '删除', exportFormat: '导出格式', exportFormatWord: 'Word 文档', exportFormatStyledHTML: '带样式网页', exportFormatPlainHTML: '无样式网页', exportFormatPDF: '系统打印', exportFormatPNG: '高清图片', exportFormatJPEG: '压缩图片', exportFormatEPUB: '电子书', exportFormatRTF: '富文本', exportFormatODT: '开放文档', exportFormatLatex: '排版源码', exportFormatCustom: '自定义格式', exportHeaderFooter: '页眉与页脚', exportVariablesHint: '支持 {title}、{date}、{page}', exportHeader: '页眉', exportFooter: '页脚', exportHeaderPlaceholder: '例如：{title}', exportFooterPlaceholder: '例如：第 {page} 页', exportHeaderFooterHint: 'PDF 会重复显示在每页；其他格式显示在文档开头和结尾。', imageExportOptions: '图片选项', imageResolution: '清晰度', pandocNotDetected: '尚未检测到 Pandoc', pandocDetected: '已检测到 {version}', pandocPathPlaceholder: '自动检测或选择 pandoc', pandocSetupHint: '此格式需要 Pandoc。轻阅会先自动检测；没有安装时再选择安装或指定文件。', detectPandoc: '重新检测', selectPandoc: '选择文件', installPandoc: '安装 Pandoc ↗', pandocWriter: '输出 writer', fileExtension: '文件扩展名', pandocArguments: '自定义 Pandoc 命令参数', pandocSecurityHint: '参数直接传给 Pandoc，不经过系统 shell；输出路径始终由保存窗口决定。', exportNow: '立即导出', exporting: '正在生成，请稍候…', exportingImageSlices: '正在生成图片：{current}/{total}', exportSucceeded: '文档已导出', exportFailed: '导出失败', pandocRequired: '此格式需要先安装或选择 Pandoc', presetSaved: '导出预设已保存', presetDeleted: '导出预设已删除', presetNameRequired: '请输入预设名称', imageExportTooTall: '文档过长，无法生成图片，请缩短文档后重试', imageExportBlank: '图片渲染异常，未保存空白图片；请重试', exportDescriptionDocx: '保留标题、表格、代码、公式与图片，可继续编辑。', exportDescriptionHtml: '独立网页，保留当前主题、代码高亮与文档样式。', exportDescriptionHtmlPlain: '仅输出语义化 HTML，不附带主题或排版 CSS。', exportDescriptionPdf: '通过系统打印生成 PDF。', exportDescriptionPng: '自动以 2× 清晰度生成便于阅读的连续 PNG 图片。', exportDescriptionJpeg: '自动以 2× 清晰度生成体积更小的连续 JPEG 图片。', exportDescriptionEpub: '通过 Pandoc 生成适合电子阅读器的 EPUB 电子书。', exportDescriptionRtf: '通过 Pandoc 生成可由多数文字处理软件打开的 RTF。', exportDescriptionOdt: '通过 Pandoc 生成 LibreOffice 等支持的开放文档。', exportDescriptionLatex: '通过 Pandoc 生成可继续排版的 LaTeX 源文件。', exportDescriptionMediawiki: '通过 Pandoc 转换为 MediaWiki 标记文本。', exportDescriptionCustom: '指定 Pandoc writer 和扩展名，导出自定义格式。',
     imageOutputMode: '输出方式', imageOutputPages: 'A4 高清分页（推荐）', imageOutputLong: '单张长图（仅适合短文档）', imageOutputHint: '按 A4 高度逐页独立渲染，文字不会被整张缩小；选择单张长图时，超过 3 页的长文档也会自动改为 A4 高清分页。', exportingImagePages: '正在生成 A4 高清图片：{current}/{total}', longImageAutoPaged: '文档过长，已自动改为 {count} 张 A4 高清图片，避免整张缩小后模糊',
     languageChanged: '界面语言已切换为简体中文', about: '关于', aboutProductLabel: 'MARKDOWN 阅读与编辑器',
-    aboutVersion: '版本 3.4.0', aboutDescription: '一款专注、美观、跨平台的 Markdown 阅读与编辑工具，支持实时预览、语法高亮、目录导航、最近阅读和文档收藏。',
+    aboutVersion: '版本 3.5.0', aboutDescription: '一款专注、美观、跨平台的 Markdown 阅读与编辑工具，支持实时预览、语法高亮、目录导航、最近阅读和文档收藏。',
     authorEmail: '作者邮箱', officialWebsite: '官方网站', openSourceAddress: '开源地址', aboutLicense: '基于 MIT 许可证开源', done: '完成',
     usageAnalytics: '参与产品改进计划', usageAnalyticsDescription: '此开关仅控制异常回传。勾选后，软件发生异常时会静默提交已清理的错误日志。无论是否勾选，每天最多提交一次匿名活跃记录；不会上传文档内容、文件名、文件路径或联系方式。', usageAnalyticsEnabled: '已参与产品改进计划', usageAnalyticsDisabled: '已关闭异常自动回传', usageAnalyticsSaveFailed: '无法保存产品改进计划设置',
-    feedback: '意见反馈', feedbackShortHint: '建议与异常', feedbackLabel: '帮助我们改进', feedbackTitle: '意见反馈', feedbackIntro: '告诉我们你的建议或遇到的问题。邮箱和手机均为选填，仅用于需要进一步确认时联系你。', feedbackType: '反馈类型', feedbackFeature: '功能建议', feedbackFeatureHint: '希望新增或优化的功能', feedbackBug: '功能异常', feedbackBugHint: '功能无法使用或结果不正确', feedbackDescription: '反馈说明', feedbackDescriptionPlaceholder: '请描述期望效果、操作步骤或异常现象', feedbackEmail: '联系邮箱（选填）', feedbackPhone: '手机号码（选填）', feedbackPhonePlaceholder: '用于必要时联系', feedbackImages: '上传图片（选填）', feedbackImagesHint: '最多 5 张，支持 PNG、JPG、WebP；每张不超过 5 MB', selectImages: '选择图片', removeImage: '移除图片', softwareVersion: '软件版本', systemVersion: '系统版本', feedbackPrivacy: '提交后，以上反馈内容、联系方式、所选图片及版本信息将发送到轻阅官网服务器；服务器会记录请求 IP 并解析所在城市，不会上传当前文档。', submitFeedback: '提交反馈', feedbackSubmitting: '正在提交反馈…', feedbackSubmitted: '感谢反馈，我们会认真查看', feedbackSubmitFailed: '反馈提交失败', feedbackImageSelectFailed: '无法选择反馈图片', feedbackNeedDescription: '请至少填写 5 个字的反馈说明',
+    feedback: '意见反馈', feedbackShortHint: '建议与异常', feedbackLabel: '帮助我们改进', feedbackTitle: '意见反馈', feedbackIntro: '告诉我们你的建议或遇到的问题。邮箱和手机均为选填，仅用于需要进一步确认时联系你。', feedbackType: '反馈类型', feedbackFeature: '功能建议', feedbackFeatureHint: '希望新增或优化的功能', feedbackBug: '功能异常', feedbackBugHint: '功能无法使用或结果不正确', feedbackDescription: '反馈说明', feedbackDescriptionPlaceholder: '请描述期望效果、操作步骤或异常现象', feedbackEmail: '联系邮箱（选填）', feedbackPhone: '手机号码（选填）', feedbackPhonePlaceholder: '用于必要时联系', feedbackImages: '上传图片（选填）', feedbackImagesHint: '最多 5 张 PNG、JPG 或 WebP；单张不超过 5 MiB，合计不超过 15 MiB。', selectImages: '选择图片', removeImage: '移除图片', softwareVersion: '软件版本', systemVersion: '系统版本', feedbackPrivacy: '提交后，以上反馈内容、联系方式、所选图片及版本信息将发送到轻阅官网服务器；服务器会记录请求 IP 并解析所在城市，不会上传当前文档。', submitFeedback: '提交反馈', feedbackSubmitting: '正在提交反馈…', feedbackSubmitted: '感谢反馈，我们会认真查看', feedbackSubmitFailed: '反馈提交失败', feedbackImageSelectFailed: '无法选择反馈图片', feedbackNeedDescription: '请至少填写 5 个字的反馈说明',
     checkForUpdates: '检查更新', checkingForUpdates: '正在检查更新…', updateAvailableLabel: '软件更新', updateAvailable: '发现新版本',
     textStyle: '文字样式（正文／标题）',
     currentVersion: '当前版本', latestVersion: '最新版本', releaseNotes: '更新说明', noReleaseNotes: '此版本暂无更新说明。',
@@ -633,14 +668,29 @@ bodyTypography: '正文与公式设置', bodyChineseFont: '中文正文字体', 
     formatToolbar: 'Markdown 格式工具栏', undoTitle: '撤回 (Ctrl+Z)', formatPainter: '格式刷', formatPainterTitle: '格式刷：复制选中文本的格式，再选中目标文本即可自动应用', formatCopied: '已复制格式，选中目标文本后自动应用', formatApplied: '格式已应用', formatNeedSelection: '请先选中要复制格式的文本', formatCleared: '已取消格式刷', heading: '标题', paragraph: '正文', heading1: '标题 1', heading2: '标题 2', heading3: '标题 3', heading4: '标题 4', heading5: '标题 5', heading6: '标题 6',
     boldTitle: '加粗 (Ctrl+B)', italicTitle: '斜体 (Ctrl+I)', strikethroughTitle: '删除线 (Ctrl+Shift+X)', highlightTitle: '高亮 (Ctrl+Shift+H)', textColorTitle: '文字颜色', textColorMenu: '选择文字颜色', textColorDefault: '默认颜色', textColorOption: '颜色', coloredText: '彩色文字', linkTitle: '插入链接 (Ctrl+K)', inlineCode: '行内代码', codeBlock: '代码块', quote: '引用', unorderedList: '无序列表', orderedList: '有序列表', taskList: '任务列表', horizontalRule: '分隔线', insertTable: '插入表格', insertImage: '插入图片', imageAlt: '图片说明',
     moreFormats: '更多格式', toolbarOverflow: '折叠的工具栏格式', extendedFormats: '扩展格式', boldItalic: '粗斜体', underline: '下划线', superscript: '上标', subscript: '下标', formulaBuilder: '学科公式 🔥', formulaShort: '公式', diagramBuilder: '图表生成器 🔥', diagramShort: '图表', diagramGuide: '查看图表教程 ↗', mermaidFlowchart: 'Mermaid 流程图', mermaidSequence: 'Mermaid 时序图', mermaidGantt: 'Mermaid 甘特图', mermaidDiagram: 'Mermaid 图表', mermaidRenderError: '图表语法有误', mermaidRenderHint: '请检查 Mermaid 源码，文档其他内容不受影响。', dataChart: '数据图表', dataChartRenderError: '数据图表配置有误', dataChartRenderHint: '请检查 ECharts JSON 配置，文档其他内容不受影响。', inlineMath: '行内公式', mathBlock: '块级公式', chemicalFormula: '化学公式', mathGuide: '查看公式教程 ↗', numberedMath: '编号公式', mathExpression: 'LaTeX 公式', hardBreak: '强制换行', footnote: '脚注', referenceLink: '引用式链接', collapsible: '折叠区块', keyboardKey: '键盘按键', autolink: '自动链接', escapeSyntax: '转义符号', htmlBlock: 'HTML 区块', comment: '注释', footnotes: '脚注', footnoteText: '脚注内容', referenceName: '引用名称', collapsibleTitle: '折叠标题',
-    markdownTool: 'MARKDOWN 工具', tableDialogHint: '直接填写单元格，拖动行列调整顺序或列宽，并设置每列对齐方式。', visualTableEditor: '可视化表格编辑', editTable: '编辑表格', insertTableAction: '插入表格', saveTable: '保存表格', rows: '行数', columns: '列数', columnNumber: '第 {number} 列', headerRow: '表头', rowNumber: '第 {number} 行', addRow: '添加行', addColumn: '添加列', deleteRow: '删除行', deleteColumn: '删除列', alignment: '对齐', alignLeft: '左对齐', alignCenter: '居中', alignRight: '右对齐', dragTableHint: '拖动手柄调整行列顺序', resizeTableHint: '拖动列边界调整宽度', tableCellPlaceholder: '填写内容', tableMinimumSize: 'Markdown 表格至少需要 2 行、1 列', cancel: '取消', insert: '插入', newFileFailed: '无法新建文档', imageSelectFailed: '无法导入图片', imageImported: '图片已复制到 assets 资源目录', imagePasteFailed: '无法粘贴图片', languageSaveFailed: '无法保存语言设置，请重试', imageDialogHint: '选择本地图片或粘贴在线链接；本地图片会自动复制到 assets 资源目录。', imageUrlLabel: '图片链接', imageUrlPlaceholder: 'https:// 或 http:// 链接', imageAltPlaceholder: '可选的图片说明', imageWidth: '显示宽度', imageWidthHint: '拖拽和粘贴图片也会使用此宽度', localImage: '本地图片…', imageUrlInvalid: '请输入有效的 http:// 或 https:// 链接',
-    chooseImage: '选择图片…', imageUploadSettings: '图床设置', imageUploadSettingsAction: '设置 5 种图片方式', imageStorageSupportTitle: '支持 5 种图片存储方式', imageStorageSupportList: '本地 assets · 内嵌 Base64 · PicGo Cloud · 本机 PicGo · PicGo CLI', imageUploadSettingsHint: '可直接登录 PicGo 在线图床，无需安装额外软件；也可继续使用本地 assets 或已安装的 PicGo。', imageInsertMode: '图片插入方式', localAssetsMode: '本地 assets', localAssetsModeHint: '保存相对路径，离线可用', localAssetsReadyTitle: '本地模式已就绪', localAssetsReadyHint: '图片会复制到文档旁的 assets，便于离线阅读和移动。', picGoCloudMode: 'PicGo 在线图床', picGoCloudModeHint: '浏览器登录，无需安装 PicGo', picGoCloudSetupTitle: '登录后直接上传', picGoCloudSetupHint: '将在浏览器打开 PicGo Cloud 登录页。登录令牌仅保存在本机；免费账户提供 200 个文件、500 MB 存储空间，额度与计费以 PicGo Cloud 为准。', picGoCloudConnectedTitle: 'PicGo Cloud 已连接', loginPicGoCloud: '登录 PicGo Cloud', logoutPicGoCloud: '退出登录', testPicGoCloud: '检查连接', picGoCloudSigningIn: '请在浏览器完成 PicGo Cloud 登录…', picGoCloudChecking: '正在检查 PicGo Cloud 连接…', picGoCloudConnected: '连接正常，可以启用在线图床', picGoCloudLoginFailed: 'PicGo Cloud 登录失败，请重试', picGoCloudConnectionFailed: 'PicGo Cloud 连接失效，请重新登录', picGoCloudLoggedOut: '已退出 PicGo Cloud', picGoMode: '本机 PicGo', picGoModeHint: '兼容已安装的 PicGo 与其他图床', picGoSetupProgress: '本机 PicGo 配置进度', picGoSetupInstallShort: '安装 PicGo', picGoSetupConfigureShort: '配置并检测', picGoSetupReadyShort: '完成', picGoSetupStep1: '第 1 步', picGoSetupInstallTitle: '安装并启动 PicGo', picGoSetupInstallHint: '此兼容模式需要安装 PicGo。安装后打开，并让它保持在后台运行。', downloadPicGo: '打开 PicGo 下载页', picGoInstalledNext: '已经安装，下一步', picGoSetupStep2: '第 2 步', picGoSetupConfigureTitle: '配置图床并开启 Server', picGoSetupConfigureHost: '在 PicGo 中配置要使用的图床。', picGoSetupEnableServer: '打开“PicGo 设置 → PicGo-Server”，确认服务已开启，端口为 36677。', picGoSetupKeepRunning: '保持 PicGo 在后台运行，然后让轻阅自动检测。', picGoSetupBack: '上一步', autoDetectPicGo: '自动检测 PicGo', picGoSetupStep3: '第 3 步', picGoSetupReadyTitle: '本机 PicGo 已连接', picGoSetupReadyHint: '保存后，粘贴、拖拽和选择的图片将自动上传；失败时仍会安全使用本地 assets。', picGoAdvancedSettings: '高级设置', picGoServerURL: 'PicGo 服务地址', picGoSecret: '服务密钥（可选）', picGoSecretPlaceholder: '留空则保留已保存密钥', clearPicGoSecret: '清除已保存密钥', picGoSecurityHint: '默认无需修改。仅允许连接本机 localhost 地址；第三方图床密钥继续由 PicGo 管理。', testPicGo: '测试连接', saveSettings: '保存设置', enablePicGo: '启用在线图床', picGoTesting: '正在自动检测 PicGo…', picGoConnected: '检测成功，可以启用本机 PicGo', picGoConnectionFailed: '没有检测到 PicGo。请确认 PicGo 正在运行并已开启 36677 端口的 PicGo-Server；如改过地址或密钥，请在高级设置中核对。', imageUploadSettingsSaved: '图床设置已保存', imageUploadSettingsSaveFailed: '图床设置保存失败', imageUploaded: '图片已上传到在线图床', picGoUploadFailedFallback: '在线图床上传失败，已自动使用本地图片', imageUploadingTitle: '正在上传图片', imageUploadPreparing: '正在准备图片…', imageUploadingCloud: '正在上传到 PicGo Cloud…', imageUploadingLocalPicGo: '正在发送到本机 PicGo…', imageUploadFinalizing: '正在生成在线链接…', imageUploadComplete: '上传完成',
+    markdownTool: 'MARKDOWN 工具', tableDialogHint: '直接编辑单元格。拖动行或列可调整顺序，拖动列边缘可调整列宽。每列可单独设置对齐方式。', visualTableEditor: '可视化表格编辑', editTable: '编辑表格', insertTableAction: '插入表格', saveTable: '保存表格', rows: '行数', columns: '列数', columnNumber: '第 {number} 列', headerRow: '表头', rowNumber: '第 {number} 行', addRow: '添加行', addColumn: '添加列', deleteRow: '删除行', deleteColumn: '删除列', alignment: '对齐', alignLeft: '左对齐', alignCenter: '居中', alignRight: '右对齐', dragTableHint: '拖动手柄调整行列顺序', resizeTableHint: '拖动列边界调整宽度', tableCellPlaceholder: '填写内容', tableMinimumSize: 'Markdown 表格至少需要 2 行、1 列', cancel: '取消', insert: '插入', newFileFailed: '无法新建文档', imageSelectFailed: '无法导入图片', imageImported: '图片已复制到 assets 资源目录', imagePasteFailed: '无法粘贴图片', languageSaveFailed: '无法保存语言设置，请重试', imageDialogHint: '选择本地图片或粘贴在线链接；本地图片会自动复制到 assets 资源目录。', imageUrlLabel: '图片链接', imageUrlPlaceholder: 'https:// 或 http:// 链接', imageAltPlaceholder: '可选的图片说明', imageWidth: '显示宽度', imageWidthHint: '拖拽和粘贴图片也会使用此宽度', localImage: '本地图片…', imageUrlInvalid: '请输入有效的 http:// 或 https:// 链接',
+    chooseImage: '选择图片…', imageUploadSettings: '图床设置', imageUploadSettingsAction: '设置 5 种图片方式', imageStorageSupportTitle: '支持 5 种图片存储方式', imageStorageSupportList: '本地 assets · 内嵌 Base64 · PicGo Cloud · 本机 PicGo · PicGo CLI', imageUploadSettingsHint: '可直接登录 PicGo 在线图床，无需安装额外软件；也可继续使用本地 assets 或已安装的 PicGo。', imageInsertMode: '图片插入方式', localAssetsMode: '本地 assets', localAssetsModeHint: '保存相对路径，离线可用', localAssetsReadyTitle: '本地模式已就绪', localAssetsReadyHint: '图片会复制到文档旁的 assets，便于离线阅读和移动。', picGoCloudMode: 'PicGo 在线图床', picGoCloudModeHint: '浏览器登录，无需安装 PicGo', picGoCloudSetupTitle: '登录后直接上传', picGoCloudSetupHint: '将在浏览器打开 PicGo Cloud 登录页。令牌保存在本机，请求身份验证时会发送给 PicGo Cloud；免费账户提供 200 个文件、500 MB 存储空间，额度与计费以 PicGo Cloud 为准。', picGoCloudConnectedTitle: 'PicGo Cloud 已连接', loginPicGoCloud: '登录 PicGo Cloud', logoutPicGoCloud: '退出登录', testPicGoCloud: '检查连接', picGoCloudSigningIn: '请在浏览器完成 PicGo Cloud 登录…', picGoCloudChecking: '正在检查 PicGo Cloud 连接…', picGoCloudConnected: '连接正常，可以启用在线图床', picGoCloudLoginFailed: 'PicGo Cloud 登录失败，请重试', picGoCloudConnectionFailed: '无法验证 PicGo Cloud 连接，请检查网络后重试。', picGoCloudLoggedOut: '已退出 PicGo Cloud', picGoMode: '本机 PicGo', picGoModeHint: '兼容已安装的 PicGo 与其他图床', picGoSetupProgress: '本机 PicGo 配置进度', picGoSetupInstallShort: '安装 PicGo', picGoSetupConfigureShort: '配置并检测', picGoSetupReadyShort: '完成', picGoSetupStep1: '第 1 步', picGoSetupInstallTitle: '安装并启动 PicGo', picGoSetupInstallHint: '此兼容模式需要安装 PicGo。安装后打开，并让它保持在后台运行。', downloadPicGo: '打开 PicGo 下载页', picGoInstalledNext: '已经安装，下一步', picGoSetupStep2: '第 2 步', picGoSetupConfigureTitle: '配置图床并开启 Server', picGoSetupConfigureHost: '在 PicGo 中配置要使用的图床。', picGoSetupEnableServer: '打开“PicGo 设置 → PicGo-Server”，确认服务已开启，端口为 36677。', picGoSetupKeepRunning: '保持 PicGo 在后台运行，然后让轻阅自动检测。', picGoSetupBack: '上一步', autoDetectPicGo: '自动检测 PicGo', picGoSetupStep3: '第 3 步', picGoSetupReadyTitle: '本机 PicGo 已连接', picGoSetupReadyHint: '保存后，粘贴、拖拽和选择的图片将自动上传；失败时仍会安全使用本地 assets。', picGoAdvancedSettings: '高级设置', picGoServerURL: 'PicGo 服务地址', picGoSecret: '服务密钥（可选）', picGoSecretPlaceholder: '留空则保留已保存密钥', clearPicGoSecret: '清除已保存密钥', picGoSecurityHint: '默认无需修改。仅允许连接本机 localhost 地址；第三方图床密钥继续由 PicGo 管理。', testPicGo: '测试连接', saveSettings: '保存设置', enablePicGo: '启用在线图床', picGoTesting: '正在自动检测 PicGo…', picGoConnected: '检测成功，可以启用本机 PicGo', picGoConnectionFailed: '没有检测到 PicGo。请确认 PicGo 正在运行并已开启 36677 端口的 PicGo-Server；如改过地址或密钥，请在高级设置中核对。', imageUploadSettingsSaved: '图床设置已保存', imageUploadSettingsSaveFailed: '图床设置保存失败', imageUploaded: '图片已上传到在线图床', picGoUploadFailedFallback: '在线图床上传失败，已自动使用本地图片', imageUploadingTitle: '正在上传图片', imageUploadPreparing: '正在准备图片…', imageUploadingCloud: '正在上传到 PicGo Cloud…', imageUploadingLocalPicGo: '正在发送到本机 PicGo…', imageUploadFinalizing: '正在生成在线链接…', imageUploadComplete: '上传完成',
 formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式', formulaWizardHint: '按学科选择常用公式，填写参数后直接插入 Markdown。', formulaEditTitle: '修改当前公式', formulaEditHint: '直接修改参数、公式源码或插入方式，保存后会原位替换当前公式。', formulaPreviewEditHint: '双击修改此公式', formulaSubject: '学科分类', formulaOutput: '插入方式', selectedFormula: '已选公式', equationNumber: '公式编号', formulaPreview: '实时预览', generatedMarkdown: '生成的 Markdown', insertFormula: '插入公式', saveFormulaChanges: '保存修改', formulaModeInline: '行内公式', formulaModeBlock: '块级公式', formulaModeNumbered: '编号公式', formulaInvalid: '请填写有效的公式内容',
     diagramWizardLabel: 'MERMAID 图表', diagramWizardTitle: '选择并生成图表', diagramWizardHint: '带画布图标的常用图表支持可视化编辑；其他图表可编辑源码并实时预览。', diagramCategory: '图表分类', selectedDiagram: '已选图表', diagramSource: '图表源码', diagramPreview: '实时预览', insertDiagram: '插入图表', saveDiagramChanges: '保存修改', editFlowchartVisually: '在画布中编辑流程图', visualEditorAvailable: '支持可视化编辑', structuredDiagramEditorAria: '可视化图表数据编辑器', structuredDiagramAddRow: '添加一行', structuredDiagramHint: '直接修改字段，右侧预览会实时更新。', structuredDiagramRemoveRow: '删除此行', diagramInvalid: '请输入有效的 Mermaid 图表源码', diagramFullscreen: '全屏绘图', diagramExitFullscreen: '退出全屏',
     flowchartVisualMode: '可视化编辑', flowchartSourceMode: '源码模式', flowchartVisualSafeHint: '操作会自动生成兼容 Mermaid 的源码', flowchartEditModeAria: '流程图编辑方式', flowchartEditorAria: '可视化流程图编辑器', flowchartAddAria: '添加流程图节点', flowchartCanvasAria: '可编辑流程图画布', flowchartZoomAria: '画布缩放', flowchartZoomOut: '缩小画布', flowchartZoomIn: '放大画布', flowchartZoomReset: '恢复 100%', flowchartProcess: '步骤', flowchartDecision: '判断', flowchartTerminal: '开始／结束', flowchartAddProcess: '添加处理步骤', flowchartAddDecision: '添加判断分支', flowchartAddTerminal: '添加开始或结束', flowchartConnect: '连接节点', flowchartConnectHint: '依次点击两个节点创建连线', flowchartAutoLayout: '自动排列', flowchartAutoLayoutHint: '按照流程方向自动排列', flowchartDirection: '流程方向', flowchartDirectionLR: '左 → 右', flowchartDirectionTD: '上 → 下', flowchartDirectionRL: '右 → 左', flowchartDirectionBT: '下 → 上', flowchartCanvasHint: '双击空白处添加步骤；拖动节点调整位置；连接模式下依次点击两个节点。', flowchartProperties: '所选元素', flowchartNothingSelected: '点击节点或连线后，可在这里修改。', flowchartNodeText: '节点文字', flowchartNodeShape: '节点形状', flowchartEdgeText: '连线文字', flowchartEdgeStyle: '连线样式', flowchartEdgeSolid: '箭头', flowchartEdgeDashed: '虚线箭头', flowchartEdgeThick: '粗箭头', flowchartEdgeLine: '无箭头直线', flowchartDeleteSelection: '删除所选元素', flowchartConnectActive: '请点击起点节点', flowchartConnectTarget: '再点击终点节点', flowchartVisualUnsupported: '当前源码包含子图、样式或其他高级语法，请继续使用源码模式，避免内容丢失。', flowchartNodeDefault: '新步骤', flowchartDecisionDefault: '是否满足条件？', flowchartTerminalDefault: '开始／结束',
     resizeSidebar: '拖动调整文档库宽度', resizeToc: '拖动调整目录宽度', resizeEditor: '拖动调整预览宽度'
   },
   en: {
+    safeSaveCopy: "Cannot save safely here due to folder permissions or file attributes. The original is unchanged. Save a copy in a writable folder.",
+    backupWriteFailed: "Recovery backup failed. Save the document manually now.",
+    saveSizeExceeded: "Document exceeds 64 MiB. Your edits are still in the editor. Split the document before saving.",
+    picGoCloudAuthRequired: "PicGo Cloud authentication failed. Sign in again.",
+    tableCellActions: "Table cell actions",
+    tableRowAbove: "Insert row above",
+    tableRowBelow: "Insert row below",
+    tableColLeft: "Insert column left",
+    tableColRight: "Insert column right",
+    tableDeleteRow: "Delete current row",
+    tableDeleteColumn: "Delete current column",
+    tableViewImage: "View image",
+    tableSizeImage: "Adjust size",
+    imageNotLoaded: "Wait for the image to load before enlarging it.",
+    tableImageUnclear: "Cannot determine which image to resize. Edit its source in the cell.",
     exportSourceChanged: 'The document changed. This export was cancelled; start it again to export the current document.',
     imageInsertionChanged: 'The original insertion location changed. Choose a location and insert the image again.',
     imageSettingsWorking: 'Working…',
@@ -648,7 +698,7 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     recoverySafeDescription: 'Previous unsaved edits are preserved separately. Save current edits before restoring, handle this later, or save a recovery copy under More → Document tools → Safety.',
     recoverySaveFirst: 'Save your current edits before restoring the older draft. Both remain unchanged.', recoveryChanged: 'The current document changed. Recovery was not applied. Save it and try again.',
     recoveryCancel: 'Cancel recovery', recoveryRestoring: 'Reading draft…',
-    tablePasteLimit: 'Paste exceeds table capacity (growth up to 20 rows, 12 columns; 500,000 characters). Existing content is unchanged.',
+    tablePasteLimit: 'Paste exceeds table capacity (at most 20 rows and 12 columns in total after expansion; 500,000 characters). Existing content is unchanged.',
     tablePasteShape: 'Cannot paste this grid. Use a text table with consistent columns, no merged cells, media or outside prose. Existing content is unchanged.',
     recoveryRestoredCopy: 'The source could not be read. Recovered into a separate new draft. Save writes to its current location; use Save As to choose another. The original is unchanged.',
     formulaEditStale: 'The document or formula changed. Nothing was written. Close and reopen the formula.',
@@ -662,7 +712,7 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     formulaDelimiterInvalid: 'Equation delimiters conflict with the content; nothing was written. Choose Display output or wrap the complete inline equation in \\(...\\) under Advanced. Your input is retained.',
     formulaDisplay: 'Equation display', formulaDisplayPreview: 'Rendered equations', formulaDisplaySource: 'Equation source',
     diagramDisplay: 'Diagram display', diagramDisplayPreview: 'Rendered diagrams', diagramDisplaySource: 'Diagram source',
-    formulaVariableInvalid: 'Use a single letter, LaTeX symbol or subscripted name (e.g. x, \\theta, x_1), without parentheses or operations. Use Custom formula for complex expressions.',
+    formulaVariableInvalid: 'Use a single English letter (A–Z, a–z), LaTeX symbol or subscripted name (e.g. x, \\theta, x_1), without parentheses or operations. Use Custom formula for complex expressions.',
     formulaVariablesInvalid: 'Enter 1–16 comma-separated variables without empty entries.',
     formulaMatrixInvalid: 'Matrix cells must be nonempty and cannot contain outer row/column commands. Each 3×3 row needs 3 comma-separated entries. Commas inside balanced parentheses, groups or nested matrices are preserved. Use Custom formula for other structures.',
     formulaSearchPlaceholder: 'Name, subject or keyword', formulaSearchLabel: 'Search formula templates', formulaSearchClear: 'Clear',
@@ -680,7 +730,7 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     bodyStyle: 'Body style', bodyStyleDefault: 'Default (follow app)', bodyStyleModern: 'Modern', bodyStyleClear: 'Clear & readable', bodyStyleBook: 'Book reading', bodyStyleClassic: 'Classic document', bodyStyleLiterary: 'Literary', bodyStyleHandwritten: 'Handwritten feel', bodyStyleGentle: 'Soft & rounded', bodyStyleMagazine: 'Magazine', bodyStyleTechnical: 'Technical', bodyStyleMono: 'Monospaced prose', bodyStyleLegacy: 'Previous custom pairing',
     bodyTypography: 'Body & math typography', bodyChineseFont: 'Chinese body font', bodyEnglishFont: 'English body font', fontFollowApp: 'Follow app font', bodyFontSans: 'Sans serif (YaHei / PingFang)', bodyFontArial: 'Arial (sans serif)', bodyFontGeorgia: 'Georgia (serif)', bodyFontTimes: 'Times New Roman (serif)', bodyFontVerdana: 'Verdana (sans serif)', formulaTextSize: 'Math size', formulaSizeSmall: 'Small', formulaSizeStandard: 'Standard', formulaSizeLarge: 'Large', typographyHint: 'Preview directly in your document. Save to remember; cancel to restore. Editor and preview stay in sync; UI and code are unchanged.', typographyFallbackHint: 'Uses local fonts with automatic fallback when unavailable. Formulas retain KaTeX math fonts; only their size changes.', typographySample: 'Mixed text and math preview', typographyReset: 'Reset defaults', typographySaved: 'Body and math settings saved', typographySaveFailed: 'Could not save settings. The previous display is unchanged; please retry.',
     documentTools: 'Document tools',
-    librarySearchHint: 'Search names or contents', librarySearchClear: 'Clear file search', librarySearching: 'Searching contents…', librarySearchingFound: '{count} found · still searching…', librarySearchCount: '{count} files found', librarySearchPartial: '{count} results · {skipped} files could not be searched', librarySearchFailed: 'Content search incomplete; some matches may be missing',
+    librarySearchHint: 'Search names or contents', librarySearchClear: 'Clear file search', librarySearching: 'Searching contents…', librarySearchingFound: '{count} found · still searching…', librarySearchCount: 'Files found: {count}', librarySearchPartial: 'Results: {count} · Files not searched: {skipped}', librarySearchFailed: 'Content search incomplete; some matches may be missing',
     conflictDraftStale: 'The editor or disk version changed. Discard the outdated merge draft and start from current edits? Cancel keeps the draft without applying it.',
     conflictTitle: 'Document conflict', conflictHint: 'The file changed on disk. Autosave is paused. Compare and keep, save a copy, or merge manually. Nothing is overwritten automatically.',
     conflictDisk: 'Disk version (read-only)', conflictCurrent: 'Current edits (read-only)', conflictKeep: 'Keep current edits', conflictUseDisk: 'Use disk version', conflictCopy: 'Save a copy', conflictMerge: 'Merge manually', conflictApply: 'Apply merge without saving', conflictSave: 'Confirm and save merge', conflictMergeContent: 'Manual merge (apply to editor first, without writing to disk)',
@@ -710,16 +760,16 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     bodyFontScale: 'Text size {percent}%', recentOpened: 'Recently opened', pinnedRecentGroup: 'PINNED', ordinaryRecentGroup: 'RECENT', pinnedRecent: 'Pinned', pinRecent: 'Pin', unpinRecent: 'Unpin', pinRecentAdded: 'Document pinned', pinRecentRemoved: 'Document unpinned', pinRecentUnavailable: 'The file is no longer available and was not pinned. Recent documents were synced again.', reorderPinnedRecent: 'Drag or use the up and down arrow keys to reorder pinned document “{name}”', pinnedOrderPosition: 'Moved “{name}” to pinned position {position} of {total}', pinRecentSaveFailed: 'Could not save the pinned state. The list was restored and synced again.', pinnedOrderSaveFailed: 'Could not save the pinned order. The list was restored and synced again.', favorited: 'Favorited', favoriteDocument: 'Add to Favorites', unfavoriteDocument: 'Remove from Favorites', favoriteAdded: 'Document added to Favorites', favoriteRemoved: 'Removed from Favorites. The original file was not deleted.', recentContextHint: 'Right-click for document actions', recentContextMenuTitle: 'Document actions', recentEdit: 'Edit', recentSaveAs: 'Save As', recentReveal: 'Show in Folder', recentRemove: 'Remove', recentRevealFailed: 'Unable to show the file in its folder', recentMissing: 'File unavailable', recentMissingTitle: 'The file was deleted, moved, or its disk is currently unavailable', currentDocumentMissing: 'The original file was moved or deleted. The current preview has been preserved.', recentMissingAria: '{name}, file unavailable', recentRemoved: 'Removed from Recent. The original file was not deleted.', emptyRecent: 'No recent documents', emptyFavorites: 'No favorite documents', emptyExplorer: 'Open a folder to browse files',
     markdownDocument: 'Markdown document', documentTypeFile: 'File', documentTypeNoExtension: 'No extension', documentTypeText: 'Text file', documentTypeTextPack: 'TextPack document', documentTypeTextBundle: 'TextBundle directory',
     discardConfirm: 'This document has unsaved changes.\n\nDiscard the changes and continue?', previewError: 'The current content cannot be rendered',
-    readingTime: 'About {minutes} min · {words} words', renderFailed: 'Markdown rendering failed', openFailed: 'Unable to open this file', macAccessNotGranted: 'Access was not granted. Select the original document and confirm Open to restore access.',
+    readingTime: 'About {minutes} min · Words: {words}', renderFailed: 'Markdown rendering failed', openFailed: 'Unable to open this file', macAccessNotGranted: 'Access was not granted. Select the original document and confirm Open to restore access.',
     editorPosition: 'Line {line}, Column {column}', saveAsDone: 'Document saved as a new file', saveDone: 'Document saved', saveFailed: 'Save failed. Check file permissions.', saveAsRequired: 'Save As required', editPermissionDenied: 'This file cannot be edited because it may be a read-only app cache or locked by another program. Save a writable copy to continue editing.', editPermissionLabel: 'EDIT PERMISSION', editPermissionTitle: 'This file cannot be edited directly', editPermissionDescription: 'Quillite cannot obtain write access to this file. The original will not be changed or deleted.', currentDocument: 'Current document', possibleReasons: 'Possible reasons', permissionReasonCache: 'The file comes from a read-only WeChat, WeCom, or other application cache', permissionReasonReadOnly: 'The file or its folder is read-only, or your account lacks write permission', permissionReasonLocked: 'Another program currently has the file open or locked', editPermissionGuide: 'Save a writable copy instead. Quillite will open the copy and enter editing mode automatically after it is saved.', saveCopyAndEdit: 'Save Copy & Edit', saveAsRequiredHint: 'The source may be a read-only app cache or locked by another program. Save a writable copy to continue editing.', saveAsFallback: 'The source cannot be written. Save As has been opened for you.',
-    folderOpenFailed: 'Unable to open a document from this folder', defaultAppHint: 'In Windows Default apps, choose Quillite Markdown for .md or .textpack. Confirm your preferred default there.', defaultAppFailed: 'Could not prepare file associations or open Default apps. Retry, or select an app manually in Windows Settings.', dropUnsupported: 'Drop a Markdown or text file',
+    folderOpenFailed: 'Unable to open a document from this folder', defaultAppHint: 'In Windows Default apps, choose Quillite Markdown for .md or .textpack. Confirm your preferred default there.', defaultAppFailed: 'Could not prepare file associations or open Default apps. Retry, or select an app manually in Windows Settings.', dropUnsupported: 'Drop a Markdown, text, TextPack or TextBundle document',
     exportCenter: 'Export center', exportFormatsCount: '12 export formats', exportEyebrow: 'EXPORT', exportCenterHint: 'Choose a purpose and format. Quillite applies suitable export settings automatically.', exportCategoryDocument: 'Documents', exportCategoryWeb: 'Web', exportCategoryImage: 'Images', exportAdvancedFormats: 'More professional formats', exportAdvancedHint: 'Requires Pandoc', exportPreset: 'Export preset', currentExportSettings: 'Current settings', presetName: 'Preset name', presetNamePlaceholder: 'For example: Social image', savePreset: 'Save preset', deletePreset: 'Delete', exportFormat: 'Export format', exportFormatWord: 'Word document', exportFormatStyledHTML: 'Styled webpage', exportFormatPlainHTML: 'Unstyled webpage', exportFormatPDF: 'System print', exportFormatPNG: 'High-resolution images', exportFormatJPEG: 'Compressed images', exportFormatEPUB: 'E-book', exportFormatRTF: 'Rich text', exportFormatODT: 'Open document', exportFormatLatex: 'Typesetting source', exportFormatCustom: 'Custom format', exportHeaderFooter: 'Header and footer', exportVariablesHint: 'Supports {title}, {date}, and {page}', exportHeader: 'Header', exportFooter: 'Footer', exportHeaderPlaceholder: 'For example: {title}', exportFooterPlaceholder: 'For example: Page {page}', exportHeaderFooterHint: 'PDF repeats these on every page; other formats place them at the beginning and end.', imageExportOptions: 'Image options', imageResolution: 'Resolution', pandocNotDetected: 'Pandoc has not been detected', pandocDetected: 'Detected {version}', pandocPathPlaceholder: 'Detect or select pandoc', pandocSetupHint: 'This format requires Pandoc. Quillite detects it automatically; install it or choose the executable only when needed.', detectPandoc: 'Detect again', selectPandoc: 'Choose file', installPandoc: 'Install Pandoc ↗', pandocWriter: 'Output writer', fileExtension: 'File extension', pandocArguments: 'Custom Pandoc arguments', pandocSecurityHint: 'Arguments are passed directly to Pandoc without a system shell; the save dialog always controls the output path.', exportNow: 'Export now', exporting: 'Generating, please wait…', exportingImageSlices: 'Rendering images: {current}/{total}', exportSucceeded: 'Document exported', exportFailed: 'Export failed', pandocRequired: 'Install or select Pandoc before exporting this format', presetSaved: 'Export preset saved', presetDeleted: 'Export preset deleted', presetNameRequired: 'Enter a preset name', imageExportTooTall: 'This document is too long to export as images. Shorten it and try again.', imageExportBlank: 'Image rendering failed, so the blank file was not saved. Please try again.', exportDescriptionDocx: 'Preserves headings, tables, code, formulas, and images in an editable document.', exportDescriptionHtml: 'A standalone webpage that preserves the current theme, code highlighting, and document styling.', exportDescriptionHtmlPlain: 'Semantic HTML only, without theme or typography CSS.', exportDescriptionPdf: 'Uses system printing to create a PDF.', exportDescriptionPng: 'Automatically creates readable PNG pages at 2× resolution.', exportDescriptionJpeg: 'Automatically creates smaller JPEG pages at 2× resolution.', exportDescriptionEpub: 'Uses Pandoc to create an EPUB for e-book readers.', exportDescriptionRtf: 'Uses Pandoc to create an RTF supported by most word processors.', exportDescriptionOdt: 'Uses Pandoc to create an open document for LibreOffice and similar apps.', exportDescriptionLatex: 'Uses Pandoc to create editable LaTeX typesetting source.', exportDescriptionMediawiki: 'Uses Pandoc to convert the document to MediaWiki markup.', exportDescriptionCustom: 'Choose a Pandoc writer and extension for a custom format.',
     imageOutputMode: 'Output mode', imageOutputPages: 'A4 HD pages (recommended)', imageOutputLong: 'Single long image (short documents only)', imageOutputHint: 'Each A4-height page is rendered independently so text is never shrunk with the entire document. Long images over three pages automatically switch to A4 HD pages.', exportingImagePages: 'Rendering A4 HD image: {current}/{total}', longImageAutoPaged: 'This document is long, so it was exported as {count} A4 HD images to prevent fit-to-screen blur',
     languageChanged: 'Interface language changed to English', about: 'About', aboutProductLabel: 'MARKDOWN READER & EDITOR',
-    aboutVersion: 'Version 3.4.0', aboutDescription: 'A focused, beautiful, cross-platform Markdown reader and editor with live preview, syntax highlighting, navigation, recent reading, and document favorites.',
+    aboutVersion: 'Version 3.5.0', aboutDescription: 'A focused, beautiful, cross-platform Markdown reader and editor with live preview, syntax highlighting, navigation, recent reading, and document favorites.',
     authorEmail: 'Author email', officialWebsite: 'Official website', openSourceAddress: 'Open-source repository', aboutLicense: 'Open source under the MIT License', done: 'Done',
     usageAnalytics: 'Join the product improvement program', usageAnalyticsDescription: 'This switch controls error reporting only. When enabled, sanitized error logs are submitted silently after failures. One anonymous daily-active event is submitted at most once per day regardless of this setting; document content, file names, paths, and contact details are never uploaded.', usageAnalyticsEnabled: 'Product improvement program enabled', usageAnalyticsDisabled: 'Automatic error reporting disabled', usageAnalyticsSaveFailed: 'Unable to save the product improvement setting',
-    feedback: 'Feedback', feedbackShortHint: 'Ideas & issues', feedbackLabel: 'HELP US IMPROVE', feedbackTitle: 'Send Feedback', feedbackIntro: 'Tell us what you would like improved or what went wrong. Email and phone are optional and used only if we need to follow up.', feedbackType: 'Feedback type', feedbackFeature: 'Feature suggestion', feedbackFeatureHint: 'A new feature or an improvement', feedbackBug: 'Functional issue', feedbackBugHint: 'Something does not work as expected', feedbackDescription: 'Description', feedbackDescriptionPlaceholder: 'Describe the expected result, steps, or issue', feedbackEmail: 'Email (optional)', feedbackPhone: 'Phone (optional)', feedbackPhonePlaceholder: 'Only for necessary follow-up', feedbackImages: 'Images (optional)', feedbackImagesHint: 'Up to 5 PNG, JPG, or WebP images; 5 MB each', selectImages: 'Choose images', removeImage: 'Remove image', softwareVersion: 'App version', systemVersion: 'System version', feedbackPrivacy: 'Submitting sends this feedback, optional contact details, selected images, and version information to the Quillite website server. The server records the request IP and resolves its city. Your current document is never uploaded.', submitFeedback: 'Submit feedback', feedbackSubmitting: 'Submitting feedback…', feedbackSubmitted: 'Thank you. We will review your feedback.', feedbackSubmitFailed: 'Unable to submit feedback', feedbackImageSelectFailed: 'Unable to choose feedback images', feedbackNeedDescription: 'Enter at least 5 characters',
+    feedback: 'Feedback', feedbackShortHint: 'Ideas & issues', feedbackLabel: 'HELP US IMPROVE', feedbackTitle: 'Send Feedback', feedbackIntro: 'Tell us what you would like improved or what went wrong. Email and phone are optional and used only if we need to follow up.', feedbackType: 'Feedback type', feedbackFeature: 'Feature suggestion', feedbackFeatureHint: 'A new feature or an improvement', feedbackBug: 'Functional issue', feedbackBugHint: 'Something does not work as expected', feedbackDescription: 'Description', feedbackDescriptionPlaceholder: 'Describe the expected result, steps, or issue', feedbackEmail: 'Email (optional)', feedbackPhone: 'Phone (optional)', feedbackPhonePlaceholder: 'Only for necessary follow-up', feedbackImages: 'Images (optional)', feedbackImagesHint: 'Up to 5 PNG, JPG or WebP images; at most 5 MiB each and 15 MiB total.', selectImages: 'Choose images', removeImage: 'Remove image', softwareVersion: 'App version', systemVersion: 'System version', feedbackPrivacy: 'Submitting sends this feedback, optional contact details, selected images, and version information to the Quillite website server. The server records the request IP and resolves its city. Your current document is never uploaded.', submitFeedback: 'Submit feedback', feedbackSubmitting: 'Submitting feedback…', feedbackSubmitted: 'Thank you. We will review your feedback.', feedbackSubmitFailed: 'Unable to submit feedback', feedbackImageSelectFailed: 'Unable to choose feedback images', feedbackNeedDescription: 'Enter at least 5 characters',
     checkForUpdates: 'Check for updates', checkingForUpdates: 'Checking for updates…', updateAvailableLabel: 'SOFTWARE UPDATE', updateAvailable: 'A new version is available',
     textStyle: 'Text style (paragraph / headings)',
     currentVersion: 'Current version', latestVersion: 'Latest version', releaseNotes: 'What’s new', noReleaseNotes: 'No release notes are available for this version.',
@@ -730,8 +780,8 @@ formulaWizardLabel: '学科公式', formulaWizardTitle: '选择并生成公式',
     formatToolbar: 'Markdown formatting toolbar', undoTitle: 'Undo (Ctrl+Z)', formatPainter: 'Format painter', formatPainterTitle: 'Format painter: copy the selected text format, then select the target text to apply automatically', formatCopied: 'Format copied. Select the target text to apply automatically.', formatApplied: 'Format applied', formatNeedSelection: 'Select the text whose format you want to copy first', formatCleared: 'Format painter cancelled', heading: 'Heading', paragraph: 'Paragraph', heading1: 'Heading 1', heading2: 'Heading 2', heading3: 'Heading 3', heading4: 'Heading 4', heading5: 'Heading 5', heading6: 'Heading 6',
     boldTitle: 'Bold (Ctrl+B)', italicTitle: 'Italic (Ctrl+I)', strikethroughTitle: 'Strikethrough (Ctrl+Shift+X)', highlightTitle: 'Highlight (Ctrl+Shift+H)', textColorTitle: 'Text color', textColorMenu: 'Choose text color', textColorDefault: 'Default', textColorOption: 'Color', coloredText: 'colored text', linkTitle: 'Insert link (Ctrl+K)', inlineCode: 'Inline code', codeBlock: 'Code block', quote: 'Quote', unorderedList: 'Bulleted list', orderedList: 'Numbered list', taskList: 'Task list', horizontalRule: 'Horizontal rule', insertTable: 'Insert table', insertImage: 'Insert image', imageAlt: 'Image description',
     moreFormats: 'More formats', toolbarOverflow: 'Collapsed toolbar formats', extendedFormats: 'Extended formats', boldItalic: 'Bold italic', underline: 'Underline', superscript: 'Superscript', subscript: 'Subscript', formulaBuilder: 'Academic formulas 🔥', formulaShort: 'Formula', diagramBuilder: 'Diagram builder 🔥', diagramShort: 'Diagram', diagramGuide: 'Diagram guide ↗', mermaidFlowchart: 'Mermaid flowchart', mermaidSequence: 'Mermaid sequence diagram', mermaidGantt: 'Mermaid Gantt chart', mermaidDiagram: 'Mermaid diagram', mermaidRenderError: 'Invalid diagram syntax', mermaidRenderHint: 'Check the Mermaid source. The rest of the document is unaffected.', dataChart: 'Data chart', dataChartRenderError: 'Invalid data chart configuration', dataChartRenderHint: 'Check the ECharts JSON. The rest of the document is unaffected.', inlineMath: 'Inline formula', mathBlock: 'Display formula', chemicalFormula: 'Chemical formula', mathGuide: 'Formula guide ↗', numberedMath: 'Numbered formula', mathExpression: 'LaTeX expression', hardBreak: 'Hard line break', footnote: 'Footnote', referenceLink: 'Reference link', collapsible: 'Collapsible section', keyboardKey: 'Keyboard key', autolink: 'Autolink', escapeSyntax: 'Escape syntax', htmlBlock: 'HTML block', comment: 'Comment', footnotes: 'Footnotes', footnoteText: 'Footnote text', referenceName: 'reference', collapsibleTitle: 'Section title',
-    markdownTool: 'MARKDOWN TOOL', tableDialogHint: 'Edit cells directly, drag rows or columns to reorder or resize, and set alignment for each column.', visualTableEditor: 'Visual table editor', editTable: 'Edit table', insertTableAction: 'Insert table', saveTable: 'Save table', rows: 'Rows', columns: 'Columns', columnNumber: 'Column {number}', headerRow: 'Header', rowNumber: 'Row {number}', addRow: 'Add row', addColumn: 'Add column', deleteRow: 'Delete row', deleteColumn: 'Delete column', alignment: 'Alignment', alignLeft: 'Align left', alignCenter: 'Center', alignRight: 'Align right', dragTableHint: 'Drag handles to reorder rows or columns', resizeTableHint: 'Drag column borders to resize', tableCellPlaceholder: 'Enter content', tableMinimumSize: 'A Markdown table needs at least 2 rows and 1 column', cancel: 'Cancel', insert: 'Insert', newFileFailed: 'Unable to create the document', imageSelectFailed: 'Unable to import the image', imageImported: 'Image copied to the assets folder', imagePasteFailed: 'Unable to paste the image', languageSaveFailed: 'Unable to save the language setting. Please try again.', imageDialogHint: 'Pick a local image or paste an online link. Local images are copied to the assets folder automatically.', imageUrlLabel: 'Image URL', imageUrlPlaceholder: 'https:// or http:// link', imageAltPlaceholder: 'Optional image description', imageWidth: 'Display width', imageWidthHint: 'Dropped and pasted images use this width too', localImage: 'Local image…', imageUrlInvalid: 'Enter a valid http:// or https:// link',
-    chooseImage: 'Choose image…', imageUploadSettings: 'Image hosting', imageUploadSettingsAction: 'Set up 5 image methods', imageStorageSupportTitle: 'Supports 5 image storage methods', imageStorageSupportList: 'Local assets · Embedded Base64 · PicGo Cloud · Local PicGo · PicGo CLI', imageUploadSettingsHint: 'Sign in to PicGo Cloud directly without installing another app, or keep local assets or an existing PicGo installation.', imageInsertMode: 'Image insertion mode', localAssetsMode: 'Local assets', localAssetsModeHint: 'Portable relative paths that work offline', localAssetsReadyTitle: 'Local mode is ready', localAssetsReadyHint: 'Images are copied to an assets folder beside the document for offline use and portability.', picGoCloudMode: 'PicGo Cloud', picGoCloudModeHint: 'Browser sign-in; no PicGo installation', picGoCloudSetupTitle: 'Sign in and upload directly', picGoCloudSetupHint: 'Quillite opens PicGo Cloud in your browser. The login token stays on this device. Free accounts include 200 files and 500 MB of storage; current limits and billing are controlled by PicGo Cloud.', picGoCloudConnectedTitle: 'PicGo Cloud connected', loginPicGoCloud: 'Sign in to PicGo Cloud', logoutPicGoCloud: 'Sign out', testPicGoCloud: 'Check connection', picGoCloudSigningIn: 'Complete PicGo Cloud sign-in in your browser…', picGoCloudChecking: 'Checking the PicGo Cloud connection…', picGoCloudConnected: 'Connected. Online hosting is ready to enable.', picGoCloudLoginFailed: 'PicGo Cloud sign-in failed. Please try again.', picGoCloudConnectionFailed: 'The PicGo Cloud connection expired. Sign in again.', picGoCloudLoggedOut: 'Signed out of PicGo Cloud', picGoMode: 'Local PicGo', picGoModeHint: 'Use an installed PicGo and its other providers', picGoSetupProgress: 'Local PicGo setup progress', picGoSetupInstallShort: 'Install PicGo', picGoSetupConfigureShort: 'Configure & detect', picGoSetupReadyShort: 'Ready', picGoSetupStep1: 'Step 1', picGoSetupInstallTitle: 'Install and start PicGo', picGoSetupInstallHint: 'This compatibility mode requires PicGo. Open it after installation and keep it running in the background.', downloadPicGo: 'Open PicGo download page', picGoInstalledNext: 'Installed — continue', picGoSetupStep2: 'Step 2', picGoSetupConfigureTitle: 'Configure hosting and enable Server', picGoSetupConfigureHost: 'Configure the provider you want to use inside PicGo.', picGoSetupEnableServer: 'Open PicGo Settings → PicGo-Server, enable it, and keep port 36677.', picGoSetupKeepRunning: 'Keep PicGo running in the background, then let Quillite detect it.', picGoSetupBack: 'Back', autoDetectPicGo: 'Detect PicGo automatically', picGoSetupStep3: 'Step 3', picGoSetupReadyTitle: 'Local PicGo connected', picGoSetupReadyHint: 'After saving, chosen, dropped, and pasted images upload automatically. Failures still fall back safely to local assets.', picGoAdvancedSettings: 'Advanced settings', picGoServerURL: 'PicGo server address', picGoSecret: 'Server secret (optional)', picGoSecretPlaceholder: 'Leave blank to keep the saved secret', clearPicGoSecret: 'Clear the saved secret', picGoSecurityHint: 'No changes are normally needed. Only localhost connections are allowed, and third-party provider credentials remain managed by PicGo.', testPicGo: 'Test connection', saveSettings: 'Save settings', enablePicGo: 'Enable online hosting', picGoTesting: 'Detecting PicGo automatically…', picGoConnected: 'Detection succeeded. Local PicGo is ready to enable.', picGoConnectionFailed: 'PicGo was not detected. Make sure it is running with PicGo-Server enabled on port 36677. If you changed the address or secret, check Advanced settings.', imageUploadSettingsSaved: 'Image hosting settings saved', imageUploadSettingsSaveFailed: 'Unable to save image hosting settings', imageUploaded: 'Image uploaded to online hosting', picGoUploadFailedFallback: 'Online upload failed; the local image was used instead', imageUploadingTitle: 'Uploading image', imageUploadPreparing: 'Preparing the image…', imageUploadingCloud: 'Uploading to PicGo Cloud…', imageUploadingLocalPicGo: 'Sending to local PicGo…', imageUploadFinalizing: 'Generating the online link…', imageUploadComplete: 'Upload complete',
+    markdownTool: 'MARKDOWN TOOL', tableDialogHint: 'Edit cells directly. Drag rows or columns to reorder them. Drag a column edge to change its width. Set alignment per column.', visualTableEditor: 'Visual table editor', editTable: 'Edit table', insertTableAction: 'Insert table', saveTable: 'Save table', rows: 'Rows', columns: 'Columns', columnNumber: 'Column {number}', headerRow: 'Header', rowNumber: 'Row {number}', addRow: 'Add row', addColumn: 'Add column', deleteRow: 'Delete row', deleteColumn: 'Delete column', alignment: 'Alignment', alignLeft: 'Align left', alignCenter: 'Center', alignRight: 'Align right', dragTableHint: 'Drag handles to reorder rows or columns', resizeTableHint: 'Drag column borders to resize', tableCellPlaceholder: 'Enter content', tableMinimumSize: 'A Markdown table needs at least 2 rows and 1 column', cancel: 'Cancel', insert: 'Insert', newFileFailed: 'Unable to create the document', imageSelectFailed: 'Unable to import the image', imageImported: 'Image copied to the assets folder', imagePasteFailed: 'Unable to paste the image', languageSaveFailed: 'Unable to save the language setting. Please try again.', imageDialogHint: 'Pick a local image or paste an online link. Local images are copied to the assets folder automatically.', imageUrlLabel: 'Image URL', imageUrlPlaceholder: 'https:// or http:// link', imageAltPlaceholder: 'Optional image description', imageWidth: 'Display width', imageWidthHint: 'Dropped and pasted images use this width too', localImage: 'Local image…', imageUrlInvalid: 'Enter a valid http:// or https:// link',
+    chooseImage: 'Choose image…', imageUploadSettings: 'Image hosting', imageUploadSettingsAction: 'Set up 5 image methods', imageStorageSupportTitle: 'Supports 5 image storage methods', imageStorageSupportList: 'Local assets · Embedded Base64 · PicGo Cloud · Local PicGo · PicGo CLI', imageUploadSettingsHint: 'Sign in to PicGo Cloud directly without installing another app, or keep local assets or an existing PicGo installation.', imageInsertMode: 'Image insertion mode', localAssetsMode: 'Local assets', localAssetsModeHint: 'Portable relative paths that work offline', localAssetsReadyTitle: 'Local mode is ready', localAssetsReadyHint: 'Images are copied to an assets folder beside the document for offline use and portability.', picGoCloudMode: 'PicGo Cloud', picGoCloudModeHint: 'Browser sign-in; no PicGo installation', picGoCloudSetupTitle: 'Sign in and upload directly', picGoCloudSetupHint: 'Quillite opens PicGo Cloud in your browser. The token is stored on this device and sent to PicGo Cloud to authenticate requests. Free accounts include 200 files and 500 MB of storage; current limits and billing are controlled by PicGo Cloud.', picGoCloudConnectedTitle: 'PicGo Cloud connected', loginPicGoCloud: 'Sign in to PicGo Cloud', logoutPicGoCloud: 'Sign out', testPicGoCloud: 'Check connection', picGoCloudSigningIn: 'Complete PicGo Cloud sign-in in your browser…', picGoCloudChecking: 'Checking the PicGo Cloud connection…', picGoCloudConnected: 'Connected. Online hosting is ready to enable.', picGoCloudLoginFailed: 'PicGo Cloud sign-in failed. Please try again.', picGoCloudConnectionFailed: 'Could not verify the PicGo Cloud connection. Check your network and try again.', picGoCloudLoggedOut: 'Signed out of PicGo Cloud', picGoMode: 'Local PicGo', picGoModeHint: 'Use an installed PicGo and its other providers', picGoSetupProgress: 'Local PicGo setup progress', picGoSetupInstallShort: 'Install PicGo', picGoSetupConfigureShort: 'Configure & detect', picGoSetupReadyShort: 'Ready', picGoSetupStep1: 'Step 1', picGoSetupInstallTitle: 'Install and start PicGo', picGoSetupInstallHint: 'This compatibility mode requires PicGo. Open it after installation and keep it running in the background.', downloadPicGo: 'Open PicGo download page', picGoInstalledNext: 'Installed — continue', picGoSetupStep2: 'Step 2', picGoSetupConfigureTitle: 'Configure hosting and enable Server', picGoSetupConfigureHost: 'Configure the provider you want to use inside PicGo.', picGoSetupEnableServer: 'Open PicGo Settings → PicGo-Server, enable it, and keep port 36677.', picGoSetupKeepRunning: 'Keep PicGo running in the background, then let Quillite detect it.', picGoSetupBack: 'Back', autoDetectPicGo: 'Detect PicGo automatically', picGoSetupStep3: 'Step 3', picGoSetupReadyTitle: 'Local PicGo connected', picGoSetupReadyHint: 'After saving, chosen, dropped, and pasted images upload automatically. Failures still fall back safely to local assets.', picGoAdvancedSettings: 'Advanced settings', picGoServerURL: 'PicGo server address', picGoSecret: 'Server secret (optional)', picGoSecretPlaceholder: 'Leave blank to keep the saved secret', clearPicGoSecret: 'Clear the saved secret', picGoSecurityHint: 'No changes are normally needed. Only localhost connections are allowed, and third-party provider credentials remain managed by PicGo.', testPicGo: 'Test connection', saveSettings: 'Save settings', enablePicGo: 'Enable online hosting', picGoTesting: 'Detecting PicGo automatically…', picGoConnected: 'Detection succeeded. Local PicGo is ready to enable.', picGoConnectionFailed: 'PicGo was not detected. Make sure it is running with PicGo-Server enabled on port 36677. If you changed the address or secret, check Advanced settings.', imageUploadSettingsSaved: 'Image hosting settings saved', imageUploadSettingsSaveFailed: 'Unable to save image hosting settings', imageUploaded: 'Image uploaded to online hosting', picGoUploadFailedFallback: 'Online upload failed; the local image was used instead', imageUploadingTitle: 'Uploading image', imageUploadPreparing: 'Preparing the image…', imageUploadingCloud: 'Uploading to PicGo Cloud…', imageUploadingLocalPicGo: 'Sending to local PicGo…', imageUploadFinalizing: 'Generating the online link…', imageUploadComplete: 'Upload complete',
     formulaWizardLabel: 'ACADEMIC FORMULAS', formulaWizardTitle: 'Choose and build a formula', formulaWizardHint: 'Choose a common formula by subject, fill in its values, and insert the generated Markdown.', formulaEditTitle: 'Edit current formula', formulaEditHint: 'Edit its values, source, or output mode; saving replaces the current formula in place.', formulaPreviewEditHint: 'Double-click to edit this formula', formulaSubject: 'Subjects', formulaOutput: 'Insert as', selectedFormula: 'Selected formula', equationNumber: 'Equation number', formulaPreview: 'Live preview', generatedMarkdown: 'Generated Markdown', insertFormula: 'Insert formula', saveFormulaChanges: 'Save changes', formulaModeInline: 'Inline', formulaModeBlock: 'Display', formulaModeNumbered: 'Numbered', formulaInvalid: 'Enter valid formula content',
     diagramWizardLabel: 'MERMAID DIAGRAMS', diagramWizardTitle: 'Choose and build a diagram', diagramWizardHint: 'Popular diagrams marked with the canvas icon support visual editing; the others retain source editing and live preview.', diagramCategory: 'Diagram categories', selectedDiagram: 'Selected diagram', diagramSource: 'Diagram source', diagramPreview: 'Live preview', insertDiagram: 'Insert diagram', saveDiagramChanges: 'Save changes', editFlowchartVisually: 'Edit flowchart on canvas', visualEditorAvailable: 'Visual editing available', structuredDiagramEditorAria: 'Visual diagram data editor', structuredDiagramAddRow: 'Add row', structuredDiagramHint: 'Edit fields directly; the preview updates as you type.', structuredDiagramRemoveRow: 'Remove this row', diagramInvalid: 'Enter valid Mermaid diagram source', diagramFullscreen: 'Full-screen drawing', diagramExitFullscreen: 'Exit full screen',
     flowchartVisualMode: 'Visual editor', flowchartSourceMode: 'Source mode', flowchartVisualSafeHint: 'Actions automatically generate compatible Mermaid source', flowchartEditModeAria: 'Flowchart editing mode', flowchartEditorAria: 'Visual flowchart editor', flowchartAddAria: 'Add flowchart nodes', flowchartCanvasAria: 'Editable flowchart canvas', flowchartZoomAria: 'Canvas zoom', flowchartZoomOut: 'Zoom out', flowchartZoomIn: 'Zoom in', flowchartZoomReset: 'Reset to 100%', flowchartProcess: 'Process', flowchartDecision: 'Decision', flowchartTerminal: 'Start / end', flowchartAddProcess: 'Add a process node', flowchartAddDecision: 'Add a decision node', flowchartAddTerminal: 'Add a start or end node', flowchartConnect: 'Connect nodes', flowchartConnectHint: 'Click two nodes in order to create a connection', flowchartAutoLayout: 'Auto layout', flowchartAutoLayoutHint: 'Arrange nodes in the selected flow direction', flowchartDirection: 'Flow direction', flowchartDirectionLR: 'Left → right', flowchartDirectionTD: 'Top → bottom', flowchartDirectionRL: 'Right → left', flowchartDirectionBT: 'Bottom → top', flowchartCanvasHint: 'Double-click empty space to add a process; drag nodes to move them; in Connect mode, click two nodes.', flowchartProperties: 'Selected element', flowchartNothingSelected: 'Select a node or connection to edit it here.', flowchartNodeText: 'Node text', flowchartNodeShape: 'Node shape', flowchartEdgeText: 'Connection text', flowchartEdgeStyle: 'Connection style', flowchartEdgeSolid: 'Arrow', flowchartEdgeDashed: 'Dashed arrow', flowchartEdgeThick: 'Thick arrow', flowchartEdgeLine: 'Line without arrow', flowchartDeleteSelection: 'Delete selected element', flowchartConnectActive: 'Click the starting node', flowchartConnectTarget: 'Now click the target node', flowchartVisualUnsupported: 'This source contains subgraphs, styling, or other advanced syntax. Keep using Source mode so no content is lost.', flowchartNodeDefault: 'New step', flowchartDecisionDefault: 'Condition met?', flowchartTerminalDefault: 'Start / end',
@@ -773,7 +823,7 @@ Object.assign(translations['zh-CN'], {
   picGoCLINoImageNeeded: '无需选图 · 自动使用内置测试图',
   picGoCLIUploadTest: '验证上传配置', picGoCLIUploadConfirm: '将自动使用内置测试图验证 PicGo CLI 配置，无需选择图片。测试图可能占用图床额度，并留在图床供你自行删除；不会上传文档或剪贴板内容。是否开始验证？',
   picGoCLIUploadTesting: '正在自动验证上传配置，无需选择图片…', picGoCLIUploadReady: '✓ 验证通过 · 尚未保存启用\n可点击下方“保存并启用”；验证有效期为 10 分钟，无需再次上传测试图。',
-  picGoCLIEnableTitle: '验证通过，是否保存并启用？', picGoCLIEnableDescription: '内置测试图已上传成功，图床返回了 HTTPS 链接。\n保存后，新插入的图片将通过 PicGo CLI 上传；已有图片和本地备份保持不变。',
+  picGoCLIEnableTitle: '验证通过，是否保存并启用？', picGoCLIEnableDescription: '内置测试图已上传成功，图床返回了当前配置允许的图片地址。\n保存后，新插入的图片将通过 PicGo CLI 上传；已有图片和本地备份保持不变。',
   picGoCLIEnableLater: '暂不启用', picGoCLIEnableNow: '保存并启用',
   picGoCLIAuthRequired: '图床未登录或授权已失效。请通过 CLI 登录 PicGo Cloud，或检查所选图床配置中的凭证，再测试上传。',
   picGoCLIConfigInvalid: '找不到有效的图床配置文件。请先登录，或选择已配置好的 CLI config.json。',
@@ -794,8 +844,9 @@ Object.assign(translations['zh-CN'], {
   picGoCLIPath: 'PicGo 可执行文件绝对路径（留空自动检测）',
   picGoCLITest: '检测已有 CLI', picGoCLIChecking: '正在检测 CLI…',
   picGoCLIReady: '1 · 已检测到 PicGo CLI {version}。尚未验证图床，请继续配置并测试上传。',
+  picGoCLIComponentOutdated: '已准备的 CLI 组件需要安全更新。请点击「一键准备 CLI」，重新验证并保存；图床配置和本地图片会保留。',
   picGoCLIFailed: '未能运行 PicGo CLI。请确认 Node.js 和 PicGo CLI 已安装，或填写 picgo / picgo.cmd 的完整路径（不要添加命令参数）。',
-  recentSelectHint: 'Ctrl / ⌘ 多选 · Shift 连选 · 组合可追加范围', recentBatchActions: '最近阅读批量操作', recentSelectedCount: '已选 {count} 项', recentClearSelected: '清除所选',
+  recentSelectHint: 'Ctrl / ⌘ 多选 · Shift 连选 · 组合可追加范围', recentBatchActions: '最近阅读批量操作', recentSelectedCount: '已选 {count} 项', recentClearSelected: '从最近阅读移除所选记录',
   anno_blue:'宝蓝', anno_orange:'亮橙', anno_rose:'玫红', anno_teal:'湖青', anno_slate:'石墨灰',
   annoMulti:'已选 {count} 段 · 选一次颜色，各段可单独修改', annoMixed:'此选区包含暂不支持标注的内容，请只选择正文。', annoTooLong:'单段标注最多 {max} 个字符，请缩小选区。', annoTooMany:'一次最多标注 {count} 段，请缩小选区。', annoRelocateSingle:'重新定位一条标注时，请只选一段文字。',
   imageBatchLimit:'每次最多插入 32 张图片，请分批操作。本次未插入。', imageBatchResult:'已插入 {done}/{total} 张图片。', imageBatchFallback:'部分上传未确认，已改用本地图片。', bundleImageConsent:'网络图片未加载 · 允许此文档联网…',
@@ -840,7 +891,7 @@ Object.assign(translations['zh-CN'], {
   tableSourceChanged: '文档或表格内容已变化，请关闭并重新打开表格后编辑。当前输入仍保留在此窗口。',
   diagramChecking: '正在检查…', diagramDraftChanged: '检查期间内容已变化，请再次保存。', diagramDataEmpty: '请至少保留一行有效数据。',
   diagramSearch: '搜索名称、用途或图表类型', diagramSearchEmpty: '没有匹配的图表',
-  diagramPaste: '粘贴表格数据', diagramPasteHint: '按数据表的列顺序粘贴 Excel / TSV / CSV 数据（最多 2000 行）；应用后替换当前数据行，不修改原文档，点击保存才生效。',
+  diagramPaste: '粘贴表格数据', diagramPasteHint: '按列顺序粘贴 Excel、TSV 或 CSV（最多 2000 行）。含小数逗号时建议用制表符或分号分列，勿用千位分隔符。应用只替换草稿，保存后才修改文档。',
   diagramPasteHeader: '第一行是标题', diagramPasteApply: '应用到表格', diagramPasteInvalid: '数据未应用：请检查列数、数字、日期及必填字段。原数据已保留。',
   diagramAddSeries: '添加系列', diagramRemoveSeries: '删除末尾系列', diagramRemoveSeriesConfirm: '确认删除末尾系列及其数据？尚未保存到文档。', diagramSeriesNameError: '多个系列的名称必须非空且不重复',
   diagramDateError: '请输入不重复的有效日期 YYYY-MM-DD', diagramDateRange: '日历日期跨度不能超过 366 天', diagramBinsError: '分箱数必须是 1–100 的整数，样本数值范围必须有效', diagramLimitError: '最多 2000 行数据、12 个系列',
@@ -895,7 +946,7 @@ Object.assign(translations.en, {
   picGoCLINoImageNeeded: 'No image selection · Built-in test image',
   picGoCLIUploadTest: 'Verify upload settings', picGoCLIUploadConfirm: 'Verify PicGo CLI using the built-in test image automatically? No image selection is needed. The test may use hosting quota and remains on the host until you remove it. Documents and clipboard content are not uploaded.',
   picGoCLIUploadTesting: 'Verifying upload settings automatically; no image selection needed…', picGoCLIUploadReady: '✓ Verification passed · Not saved or enabled yet\nClick “Save & enable” below within 10 minutes. No second test upload is needed.',
-  picGoCLIEnableTitle: 'Verification passed. Save & enable?', picGoCLIEnableDescription: 'The built-in test image uploaded successfully and returned an HTTPS link.\nAfter saving, newly inserted images will upload through PicGo CLI. Existing images and local backups stay unchanged.',
+  picGoCLIEnableTitle: 'Verification passed. Save & enable?', picGoCLIEnableDescription: 'The built-in test image uploaded successfully. The returned image URL is allowed by your settings.\nAfter saving, newly inserted images will upload through PicGo CLI. Existing images and local backups stay unchanged.',
   picGoCLIEnableLater: 'Not now', picGoCLIEnableNow: 'Save & enable',
   picGoCLIAuthRequired: 'Hosting login or authorization is missing or expired. Sign in through CLI, or check credentials in your selected hosting configuration, then test again.',
   picGoCLIConfigInvalid: 'No valid hosting configuration found. Sign in first or select a configured CLI config.json.',
@@ -916,8 +967,9 @@ Object.assign(translations.en, {
   picGoCLIPath: 'Absolute PicGo executable path (blank for auto-detection)',
   picGoCLITest: 'Detect existing CLI', picGoCLIChecking: 'Detecting CLI…',
   picGoCLIReady: '1 · PicGo CLI {version} detected. Hosting has not been verified; configure it and test uploading next.',
+  picGoCLIComponentOutdated: 'The prepared CLI component needs a security update. Choose Prepare CLI, verify and save again. Hosting configuration and local images are preserved.',
   picGoCLIFailed: 'Unable to run PicGo CLI. Install Node.js and PicGo CLI, or enter the full picgo / picgo.cmd path without command arguments.',
-  recentSelectHint: 'Ctrl / ⌘: toggle · Shift: range · combine to add', recentBatchActions: 'Recent document bulk actions', recentSelectedCount: '{count} selected', recentClearSelected: 'Clear selected',
+  recentSelectHint: 'Ctrl / ⌘: toggle · Shift: range · combine to add', recentBatchActions: 'Recent document bulk actions', recentSelectedCount: '{count} selected', recentClearSelected: 'Remove selected items from Recents',
   anno_blue:'Cobalt', anno_orange:'Orange', anno_rose:'Cerise', anno_teal:'Cyan', anno_slate:'Graphite',
   annoMulti:'{count} passages · Choose one color; edit each highlight separately', annoMixed:'This selection includes content that cannot be highlighted. Select prose only.', annoTooLong:'Select up to {max} characters per passage.', annoTooMany:'Select up to {count} passages at a time.', annoRelocateSingle:'Select a single passage to re-anchor this highlight.',
   imageBatchLimit:'Insert up to 32 images at a time. Nothing was inserted.', imageBatchResult:'Inserted {done}/{total} images.', imageBatchFallback:'Some uploads were not confirmed; local copies were used.', bundleImageConsent:'Online image not loaded · Allow online resources…',
@@ -962,7 +1014,7 @@ Object.assign(translations.en, {
   tableSourceChanged: 'The document or table has changed. Close and reopen the table to edit it. Your input is still kept in this dialog.',
   diagramChecking: 'Checking…', diagramDraftChanged: 'The draft changed during validation. Save again.', diagramDataEmpty: 'Keep at least one valid data row.',
   diagramSearch: 'Search name, purpose or chart type', diagramSearchEmpty: 'No matching diagrams',
-  diagramPaste: 'Paste table data', diagramPasteHint: 'Paste Excel / TSV / CSV in the table column order (up to 2000 rows). Apply replaces draft rows only; the document changes when you save.',
+  diagramPaste: 'Paste table data', diagramPasteHint: 'Paste Excel, TSV or CSV in column order (up to 2,000 rows). For decimal commas, use tabs or semicolons between columns and omit thousands separators. Apply replaces draft rows; only Save changes the document.',
   diagramPasteHeader: 'First row contains headers', diagramPasteApply: 'Apply to table', diagramPasteInvalid: 'Data was not applied. Check columns, numbers, dates and required fields. Original data is retained.',
   diagramAddSeries: 'Add series', diagramRemoveSeries: 'Remove last series', diagramRemoveSeriesConfirm: 'Remove the last series and its data from this draft?', diagramSeriesNameError: 'Series names must be nonempty and unique',
   diagramDateError: 'enter a unique valid date YYYY-MM-DD', diagramDateRange: 'Calendar dates may span at most 366 days', diagramBinsError: 'Bins must be an integer from 1 to 100, with a valid numeric sample range', diagramLimitError: 'Up to 2000 rows and 12 series',
@@ -989,8 +1041,11 @@ Object.assign(translations['zh-CN'], {
   aiSettingsLabel: 'AI 写作', aiSettingsTitle: 'AI 助手设置', aiSettingsIntro: '支持官方模型、阿里云百炼、硅基流动、OpenRouter 和自定义 OpenAI 兼容接口。选择服务并配置对应 API Key，即可使用 AI 编辑与文档检查。',
   aiProvider: '服务类型', aiProviderGroupOfficial: '官方服务', aiProviderGroupThirdParty: '第三方与兼容接口', aiProviderDeepSeek: 'DeepSeek', aiProviderZhipu: '智谱 GLM', aiProviderQwen: '通义千问', aiProviderOpenAI: 'OpenAI', aiProviderKimi: 'Kimi', aiProviderBailian: '阿里云百炼', aiProviderSiliconFlow: '硅基流动', aiProviderOpenRouter: 'OpenRouter', aiProviderCustom: '自定义 OpenAI 兼容接口', aiProviderDescription: '官方接口 · 自动配置服务地址', aiProviderAggregatorDescription: '第三方聚合平台 · 自动配置服务地址', aiProviderCustomDescription: '兼容接口 · 使用你填写的服务地址', aiBaseURL: 'API Base URL', aiBailianBaseURLHint: '默认使用百炼北京公共地址；业务空间或 Token Plan 用户请填写对应的兼容模式地址。填写地址和 Key 后会自动加载模型。', aiCustomBaseURLHint: '必须使用 HTTPS；仅 localhost 可使用 HTTP。请填写 API 根地址，不要包含 /chat/completions 或 /models；填写地址和 Key 后会自动加载模型。', aiModel: '模型', aiCustomModel: '模型名称', aiCustomModelPlaceholder: '输入或选择服务商提供的模型 ID', aiCustomModelHint: '填写 API Base URL 和 Key 后会自动加载模型；也可以手动输入模型 ID。', aiModelNotSelected: '未选择模型', aiModelRequired: '请先输入或选择模型', aiModelEmpty: '服务未返回可用的文本模型', aiRefreshModels: '刷新模型', aiModelLoading: '正在通过当前地址和 Key 加载可用模型…', aiModelLoaded: '已加载 {count} 个可用模型，请选择要使用的模型', aiModelLoadFailed: '模型列表刷新失败，已保留上次列表或内置候选；不代表账号实际可用', aiModelKeyRequired: '填写 API Key 后将自动加载账号可用模型。', aiAPIKey: 'API Key',
   aiAPIKeyPlaceholder: '例如：sk-xxxxxxxx', aiAPIKeySaved: '已保存在系统凭据库', aiAPIKeyNotSaved: '尚未配置 API Key', aiCurrentAPIKey: '当前 API Key', aiKeyReady: '已安全保存，可以使用 AI 编辑与检查',
-  aiKeyGuideTitle: '填写所选服务的 API Key', aiKeyGuideHint: '前往所选 AI 服务的开放平台创建 Key，然后粘贴到下方。Key 仅保存在系统凭据库。', aiKeyRequiredGuide: '首次使用 AI 编辑，请先设置所选服务的 API Key。', aiReplacingKeyHint: '输入新的 Key，保存后将替换当前服务的 Key。', aiKeyRequired: '请输入所选服务的 API Key', aiSaveAndEnable: '保存并启用', aiSaveNewKey: '保存新 Key', aiEditKey: '修改', aiDeleteKey: '删除', aiDeleteKeyConfirm: '确定删除所选服务已保存的 API Key 吗？', aiKeyDeleted: 'API Key 已删除', aiKeyDeleteFailed: 'API Key 删除失败', aiDefaultModel: '默认模型', aiSetDefaultModel: '设为默认模型', aiDefaultModelChanged: '已将 {provider} 设为默认模型', aiDefaultModelChangeFailed: '无法设置默认模型',
-  aiPrivacyNote: '只有你主动选择或确认检查的文档内容会发送给所选 AI 服务；不同服务的 API Key 独立保存在系统凭据库，不会写入偏好设置、日志或文档。', aiTestConnection: '诊断连接', aiTestingConnection: '正在逐项诊断连接…', aiConnectionSuccess: '全部关键检查已通过', aiConnectionFailed: '连接诊断未通过', aiDiagnosticsTitle: '连接诊断', aiDiagnosticsPassed: '配置可用', aiDiagnosticsFailed: '发现需要处理的问题', aiDiagnosticEndpoint: '服务地址', aiDiagnosticCredential: 'API Key', aiDiagnosticModels: '模型列表', aiDiagnosticChat: '模型调用', aiDiagnosticEndpointOK: '地址格式与安全要求检查通过', aiDiagnosticCredentialOK: '已使用当前服务的 Key 进行本次检查', aiDiagnosticModelsOK: '已获取 {count} 个兼容文本模型', aiDiagnosticChatOK: '所选模型已成功完成一次实际请求', aiDiagnosticAuthError: 'API Key 无效或当前账号没有访问权限。', aiDiagnosticNotFoundError: '接口地址不存在，请确认 Base URL 不包含具体的请求路径。', aiModelCacheUsed: '实时查询失败，正在显示 {count} 个缓存模型（缓存于 {time}）',
+  aiKeyGuideTitle: '填写所选服务的 API Key', aiKeyGuideHint: '前往所选 AI 服务的开放平台创建 Key，然后粘贴到下方。Key 仅保存在系统凭据库。', aiKeyRequiredGuide: '首次使用 AI 编辑，请先设置所选服务的 API Key。', aiReplacingKeyHint: '输入新的 Key，保存后将替换当前服务的 Key。', aiKeyRequired: '请输入所选服务的 API Key', aiSaveAndEnable: '保存并启用', aiSaveNewKey: '保存新 Key', aiEditKey: '修改', aiDeleteKey: '删除', aiDeleteKeyConfirm: '从本机删除所选服务的 API Key？此操作不会撤销服务商签发的密钥。', aiKeyDeleted: 'API Key 已删除', aiKeyDeleteFailed: 'API Key 删除失败', aiDefaultModel: '默认模型', aiSetDefaultModel: '设为默认模型', aiDefaultModelChanged: '默认模型：{model}（{provider}）', aiDefaultModelChangeFailed: '无法设置默认模型',
+  aiPrivacyNote: '只有你主动选择或确认检查的文档内容会发送给所选 AI 服务；不同服务的 API Key 独立保存在系统凭据库，不会写入偏好设置、日志或文档。', aiTestConnection: '诊断连接', aiTestingConnection: '正在逐项诊断连接…', aiConnectionSuccess: '全部关键检查已通过', aiConnectionFailed: '连接诊断未通过', aiDiagnosticsTitle: '连接诊断', aiDiagnosticsPassed: '配置可用', aiDiagnosticsFailed: '发现需要处理的问题', aiDiagnosticEndpoint: '服务地址', aiDiagnosticCredential: 'API Key', aiDiagnosticModels: '模型列表', aiDiagnosticChat: '模型调用', aiDiagnosticEndpointOK: '地址格式与安全要求检查通过', aiDiagnosticCredentialOK: "已找到可供本次检查使用的 API Key；是否有权访问由服务商验证。", aiDiagnosticModelsOK: '已获取 {count} 个兼容文本模型', aiDiagnosticChatOK: '所选模型已成功完成一次实际请求', aiDiagnosticAuthError: 'API Key 无效或当前账号没有访问权限。', aiDiagnosticNotFoundError: '接口地址不存在，请确认 Base URL 不包含具体的请求路径。', aiModelCacheUsed: '实时查询失败，正在显示 {count} 个缓存模型（缓存于 {time}）',
+  aiRequestTimeout: "AI 服务未在时限内响应。请稍后重试。",
+  aiUnreadableReply: "无法读取服务商的响应。请检查服务地址和模型是否兼容。",
+  aiNetworkUnreachable: "无法连接到 AI 服务。请检查网络和服务地址。",
   aiSettingsSaved: 'AI 服务与 API Key 已保存', aiSettingsSaveFailed: 'AI 设置保存失败',
   aiRewriteTitle: 'AI编辑', aiGenerateDialogTitle: 'AI生成', aiAction: '处理方式', aiActionPolish: '润色', aiActionRewrite: '改写', aiActionConcise: '精简', aiActionExpand: '扩写', aiActionSummarize: '总结', aiActionTranslate: '翻译', aiActionCustom: '自定义要求',
   aiTargetLanguage: '目标语言', aiInstruction: '具体要求', aiInstructionPlaceholder: '例如：改成更专业、友好的产品说明', aiOriginalText: '原文', aiResultText: 'AI 结果', aiResultPlaceholder: '生成后可在这里继续微调',
@@ -1004,7 +1059,7 @@ Object.assign(translations['zh-CN'], {
   aiLengthTargetLabel: '目标篇幅', aiLengthConciseLabel: '精简程度', aiLengthTargetPlaceholder: '例如：约 500 字（可留空）', aiLengthConcisePlaceholder: '例如：保留原文约 50%（可留空）', aiLengthHint: '可填写字数、段落数或比例；留空表示不限制。', aiLengthInstruction: '目标篇幅或处理程度：{length}。',
   aiDiffTitle: '逐项确认修改', aiDiffSummary: '共 {count} 处修改，已接受 {selected} 处', aiAcceptAllChanges: '全部接受', aiRejectAllChanges: '全部保留原文', aiAcceptChange: '接受这处修改', aiOriginalFragment: '原文片段', aiRevisedFragment: 'AI 修改', aiNoContent: '（空）',
   aiCloudConsent: '我确认将上述内容和要求发送给当前选择的 AI 服务处理', aiOpenSettings: '设置', aiGenerate: '生成', aiGenerating: '生成中…', aiRewriteConnecting: '正在连接 AI 服务', aiRewriteGenerating: 'AI 正在生成内容', aiRewriteRefining: '正在整理并检查生成结果', aiRewriteProgressMeta: '{provider} · {model} · 已用时 {seconds} 秒', aiReplaceSelection: '替换选中文字', aiInsertAtCursor: '插入到光标位置', aiSelectionReplaced: '已替换，可使用撤销恢复原文', aiContentInserted: '内容已插入，可使用撤销恢复',
-  aiNeedSelection: '请先选择要处理的文字', aiNeedInstruction: '请填写具体要求', aiNeedCloudConsent: '请先确认同意发送选中文字', aiEmptyResult: 'AI 没有返回可用内容', aiSelectionChanged: '原文已发生变化，请重新选择后再试', aiRequestFailed: 'AI 处理失败',
+  aiNeedSelection: '请先选择要处理的文字', aiNeedInstruction: '请填写具体要求', aiNeedCloudConsent: '请先确认将上方内容和要求发送给所选 AI 服务。', aiEmptyResult: 'AI 没有返回可用内容', aiSelectionChanged: '原文已发生变化，请重新选择后再试', aiRequestFailed: 'AI 处理失败',
   aiReview: 'AI检查', aiReviewTitle: '检查整篇文档并给出可选修改建议', aiReviewLabel: 'AI 文档检查', aiReviewDialogTitle: 'AI 文档检查', aiReviewIntro: '检查整篇文档的表达、拼写、标点、一致性和 Markdown 语法，并逐条选择要应用的修改。', aiReviewInstruction: '校对要求', aiReviewInstructionPlaceholder: '例如：重点检查合同术语、金额和前后表述是否一致', aiReviewInstructionHint: '可补充行业术语、检查重点或不应改动的内容。', aiReviewInstructionDefault: '全面检查语法、拼写、标点、表达、一致性和 Markdown 语法；只提出确定需要修改的问题。',
   aiReviewReadyTitle: '准备检查当前文档', aiReviewReadyHint: 'AI 只会返回可定位的修改建议，不会直接改动文档。', aiReviewConsent: '我确认将当前整篇文档发送给默认 AI 服务进行检查', aiStartReview: '开始检查', aiReviewChecking: '检查中…', aiReviewConnecting: '正在连接 AI 服务', aiReviewReading: 'AI 正在通读文档', aiReviewAnalysing: '正在分析错误与表达问题', aiReviewFormatting: '正在整理可选择的修改建议', aiReviewProgressMeta: '{provider} · {model} · 已用时 {seconds} 秒', aiReviewFailedTitle: '本次检查未完成', aiReviewFailedHint: '没有修改文档。你可以直接重新检查，或在“设置”中更换模型。', aiReviewNoIssuesTitle: '没有发现明确错误', aiReviewNoIssuesHint: '当前模型未返回需要修改的内容。你可以关闭窗口或再次检查。',
   aiReviewSummary: '共 {count} 条建议，已选择 {selected} 条', aiSelectAllSuggestions: '全选', aiClearAllSuggestions: '取消全选', aiApplySelected: '一键修改所选项', aiReviewAgain: '重新检查', aiReviewApplied: '已应用 {count} 条修改，检查结果将保留到退出编辑', aiReviewNothingSelected: '请至少选择一条建议', aiReviewDocumentChanged: '文档在检查后发生了变化，请重新检查，避免修改错位', aiReviewOverlap: '所选建议存在重叠，请只保留其中一条后再应用', aiReviewRequestFailed: 'AI 文档检查失败', aiReviewEmptyDocument: '当前文档没有可检查的内容', aiReviewTooLong: '当前文档超过 8 万字符，请分段使用 AI 编辑检查', aiReviewDeleteContent: '删除此内容',
@@ -1015,8 +1070,11 @@ Object.assign(translations.en, {
   aiSettingsLabel: 'AI WRITING', aiSettingsTitle: 'AI Assistant settings', aiSettingsIntro: 'Supports official models, Alibaba Cloud Model Studio, SiliconFlow, OpenRouter, and custom OpenAI-compatible endpoints. Select a provider and configure its API key to use AI Edit and document checks.',
   aiProvider: 'Provider', aiProviderGroupOfficial: 'Official services', aiProviderGroupThirdParty: 'Third-party and compatible APIs', aiProviderDeepSeek: 'DeepSeek', aiProviderZhipu: 'Zhipu GLM', aiProviderQwen: 'Qwen', aiProviderOpenAI: 'OpenAI', aiProviderKimi: 'Kimi', aiProviderBailian: 'Alibaba Cloud Model Studio', aiProviderSiliconFlow: 'SiliconFlow', aiProviderOpenRouter: 'OpenRouter', aiProviderCustom: 'Custom OpenAI-compatible API', aiProviderDescription: 'Official API · endpoint configured automatically', aiProviderAggregatorDescription: 'Third-party gateway · endpoint configured automatically', aiProviderCustomDescription: 'Compatible API · uses the endpoint you enter', aiBaseURL: 'API Base URL', aiBailianBaseURLHint: 'Uses the public Beijing endpoint by default. Enter the matching compatible endpoint for a workspace or Token Plan. Models load automatically after the endpoint and key are entered.', aiCustomBaseURLHint: 'HTTPS is required; only localhost may use HTTP. Enter the API base URL without /chat/completions or /models. Models load automatically after the endpoint and key are entered.', aiModel: 'Model', aiCustomModel: 'Model name', aiCustomModelPlaceholder: 'Enter or select a model ID supplied by the service', aiCustomModelHint: 'Models load automatically after you enter the API base URL and key. You can also enter a model ID manually.', aiModelNotSelected: 'No model selected', aiModelRequired: 'Enter or select a model first', aiModelEmpty: 'The service returned no available text models', aiRefreshModels: 'Refresh models', aiModelLoading: 'Loading available models with the current endpoint and key…', aiModelLoaded: '{count} available models loaded; choose the model to use', aiModelLoadFailed: 'Could not refresh models. Previous results or built-in candidates are retained; availability is not verified', aiModelKeyRequired: 'Enter an API key to load the models available to this account automatically.', aiAPIKey: 'API Key',
   aiAPIKeyPlaceholder: 'For example: sk-xxxxxxxx', aiAPIKeySaved: 'Stored in the system credential vault', aiAPIKeyNotSaved: 'No API key configured', aiCurrentAPIKey: 'Current API key', aiKeyReady: 'Stored securely and ready for AI Edit and document checks',
-  aiKeyGuideTitle: 'Enter the selected provider API key', aiKeyGuideHint: 'Create a key on the selected AI provider platform, then paste it below. It is stored only in the system credential vault.', aiKeyRequiredGuide: 'Set an API key for the selected provider before using AI Edit.', aiReplacingKeyHint: 'Enter a new key. Saving replaces this provider’s current key.', aiKeyRequired: 'Enter the selected provider API key', aiSaveAndEnable: 'Save and enable', aiSaveNewKey: 'Save new key', aiEditKey: 'Change', aiDeleteKey: 'Delete', aiDeleteKeyConfirm: 'Delete the saved API key for the selected provider?', aiKeyDeleted: 'API key deleted', aiKeyDeleteFailed: 'Unable to delete API key', aiDefaultModel: 'Default model', aiSetDefaultModel: 'Set as default', aiDefaultModelChanged: '{provider} is now the default model', aiDefaultModelChangeFailed: 'Unable to set the default model',
-  aiPrivacyNote: 'Only document content you select or explicitly confirm for checking is sent to the selected AI provider. Provider keys are stored separately in the system credential vault and never written to preferences, logs, or documents.', aiTestConnection: 'Diagnose connection', aiTestingConnection: 'Checking each connection stage…', aiConnectionSuccess: 'All critical checks passed', aiConnectionFailed: 'Connection diagnostics found a problem', aiDiagnosticsTitle: 'Connection diagnostics', aiDiagnosticsPassed: 'Configuration is ready', aiDiagnosticsFailed: 'Action is required', aiDiagnosticEndpoint: 'Service endpoint', aiDiagnosticCredential: 'API key', aiDiagnosticModels: 'Model list', aiDiagnosticChat: 'Model request', aiDiagnosticEndpointOK: 'The endpoint format and security requirements passed', aiDiagnosticCredentialOK: 'The current provider key was used for this check', aiDiagnosticModelsOK: '{count} compatible text models were loaded', aiDiagnosticChatOK: 'The selected model completed a real request', aiDiagnosticAuthError: 'The API key is invalid or this account does not have access.', aiDiagnosticNotFoundError: 'The endpoint was not found. Check that the base URL does not include a request-specific path.', aiModelCacheUsed: 'Live discovery failed; showing {count} cached models (saved {time})',
+  aiKeyGuideTitle: 'Enter the selected provider API key', aiKeyGuideHint: 'Create a key on the selected AI provider platform, then paste it below. It is stored only in the system credential vault.', aiKeyRequiredGuide: 'Set an API key for the selected provider before using AI Edit.', aiReplacingKeyHint: 'Enter a new key. Saving replaces this provider’s current key.', aiKeyRequired: 'Enter the selected provider API key', aiSaveAndEnable: 'Save and enable', aiSaveNewKey: 'Save new key', aiEditKey: 'Change', aiDeleteKey: 'Delete', aiDeleteKeyConfirm: 'Remove this provider’s API key from this device? This does not revoke the key with the provider.', aiKeyDeleted: 'API key deleted', aiKeyDeleteFailed: 'Unable to delete API key', aiDefaultModel: 'Default model', aiSetDefaultModel: 'Set as default', aiDefaultModelChanged: 'Default model: {model} ({provider})', aiDefaultModelChangeFailed: 'Unable to set the default model',
+  aiPrivacyNote: 'Only document content you select or explicitly confirm for checking is sent to the selected AI provider. Provider keys are stored separately in the system credential vault and never written to preferences, logs, or documents.', aiTestConnection: 'Diagnose connection', aiTestingConnection: 'Checking each connection stage…', aiConnectionSuccess: 'All critical checks passed', aiConnectionFailed: 'Connection diagnostics found a problem', aiDiagnosticsTitle: 'Connection diagnostics', aiDiagnosticsPassed: 'Configuration is ready', aiDiagnosticsFailed: 'Action is required', aiDiagnosticEndpoint: 'Service endpoint', aiDiagnosticCredential: 'API key', aiDiagnosticModels: 'Model list', aiDiagnosticChat: 'Model request', aiDiagnosticEndpointOK: 'The endpoint format and security requirements passed', aiDiagnosticCredentialOK: "An API key is available for this check. Only the provider can verify access.", aiDiagnosticModelsOK: '{count} compatible text models were loaded', aiDiagnosticChatOK: 'The selected model completed a real request', aiDiagnosticAuthError: 'The API key is invalid or this account does not have access.', aiDiagnosticNotFoundError: 'The endpoint was not found. Check that the base URL does not include a request-specific path.', aiModelCacheUsed: 'Live discovery failed; showing {count} cached models (saved {time})',
+  aiRequestTimeout: "The AI service did not respond in time. Try again later.",
+  aiUnreadableReply: "The provider returned a response this app could not read. Check the endpoint and model compatibility.",
+  aiNetworkUnreachable: "Could not reach the AI service. Check your network connection and the service address.",
   aiSettingsSaved: 'AI provider and API key saved', aiSettingsSaveFailed: 'Unable to save AI settings',
   aiRewriteTitle: 'AI Edit', aiGenerateDialogTitle: 'AI Generate', aiAction: 'Action', aiActionPolish: 'Polish', aiActionRewrite: 'Rewrite', aiActionConcise: 'Make concise', aiActionExpand: 'Expand', aiActionSummarize: 'Summarize', aiActionTranslate: 'Translate', aiActionCustom: 'Custom instruction',
   aiTargetLanguage: 'Target language', aiInstruction: 'Instruction', aiInstructionPlaceholder: 'For example: make this more professional and friendly', aiOriginalText: 'Original', aiResultText: 'AI result', aiResultPlaceholder: 'You can refine the generated result here',
@@ -1030,7 +1088,7 @@ Object.assign(translations.en, {
   aiLengthTargetLabel: 'Target length', aiLengthConciseLabel: 'Condensing level', aiLengthTargetPlaceholder: 'For example: about 500 words (optional)', aiLengthConcisePlaceholder: 'For example: retain about 50% (optional)', aiLengthHint: 'Enter a word count, paragraph count, or percentage; leave blank for no limit.', aiLengthInstruction: 'Target length or processing level: {length}.',
   aiDiffTitle: 'Review each change', aiDiffSummary: '{count} changes, {selected} accepted', aiAcceptAllChanges: 'Accept all', aiRejectAllChanges: 'Keep all originals', aiAcceptChange: 'Accept this change', aiOriginalFragment: 'Original fragment', aiRevisedFragment: 'AI revision', aiNoContent: '(empty)',
   aiCloudConsent: 'I agree to send the content and instruction above to the currently selected AI provider', aiOpenSettings: 'Settings', aiGenerate: 'Generate', aiGenerating: 'Generating…', aiRewriteConnecting: 'Connecting to the AI service', aiRewriteGenerating: 'AI is generating content', aiRewriteRefining: 'Preparing and checking the result', aiRewriteProgressMeta: '{provider} · {model} · {seconds}s elapsed', aiReplaceSelection: 'Replace selection', aiInsertAtCursor: 'Insert at cursor', aiSelectionReplaced: 'Selection replaced. Undo restores the original text.', aiContentInserted: 'Content inserted. Undo removes it.',
-  aiNeedSelection: 'Select some text first', aiNeedInstruction: 'Enter an instruction', aiNeedCloudConsent: 'Confirm before sending selected text', aiEmptyResult: 'The AI returned no usable content', aiSelectionChanged: 'The source text changed. Select it again and retry.', aiRequestFailed: 'AI request failed',
+  aiNeedSelection: 'Select some text first', aiNeedInstruction: 'Enter an instruction', aiNeedCloudConsent: 'Confirm that the content and instructions above may be sent to the selected AI service.', aiEmptyResult: 'The AI returned no usable content', aiSelectionChanged: 'The source text changed. Select it again and retry.', aiRequestFailed: 'AI request failed',
   aiReview: 'AI Check', aiReviewTitle: 'Review the whole document and propose selectable fixes', aiReviewLabel: 'AI DOCUMENT REVIEW', aiReviewDialogTitle: 'AI document check', aiReviewIntro: 'Check the whole document for writing, spelling, punctuation, consistency, and Markdown issues, then choose which fixes to apply.', aiReviewInstruction: 'Proofreading instructions', aiReviewInstructionPlaceholder: 'For example: focus on contract terminology, amounts, and internal consistency', aiReviewInstructionHint: 'Add domain terminology, priorities, or content that must not be changed.', aiReviewInstructionDefault: 'Check grammar, spelling, punctuation, clarity, consistency, and Markdown syntax; suggest only definite improvements.',
   aiReviewReadyTitle: 'Ready to check this document', aiReviewReadyHint: 'AI returns only locatable suggestions and never changes the document automatically.', aiReviewConsent: 'I agree to send the current full document to the default AI provider for review', aiStartReview: 'Start check', aiReviewChecking: 'Checking…', aiReviewConnecting: 'Connecting to the AI service', aiReviewReading: 'AI is reading the document', aiReviewAnalysing: 'Analysing errors and unclear writing', aiReviewFormatting: 'Preparing selectable suggestions', aiReviewProgressMeta: '{provider} · {model} · {seconds}s elapsed', aiReviewFailedTitle: 'This check did not finish', aiReviewFailedHint: 'The document was not changed. Retry now, or choose another model in Settings.', aiReviewNoIssuesTitle: 'No clear errors found', aiReviewNoIssuesHint: 'The current model returned no changes that need to be applied. You can close this window or check again.',
   aiReviewSummary: '{count} suggestions, {selected} selected', aiSelectAllSuggestions: 'Select all', aiClearAllSuggestions: 'Clear selection', aiApplySelected: 'Apply selected fixes', aiReviewAgain: 'Check again', aiReviewApplied: '{count} fixes applied. Results remain available until you exit editing.', aiReviewNothingSelected: 'Select at least one suggestion', aiReviewDocumentChanged: 'The document changed after the check. Run it again to avoid applying a fix at the wrong position.', aiReviewOverlap: 'Selected suggestions overlap. Keep only one of them before applying.', aiReviewRequestFailed: 'AI document check failed', aiReviewEmptyDocument: 'The current document has no content to check', aiReviewTooLong: 'This document exceeds 80,000 characters. Review it in smaller selections with AI Edit.', aiReviewDeleteContent: 'Delete this content',
@@ -1042,7 +1100,7 @@ Object.assign(translations['zh-CN'], {
   documentHistoryLoading: '正在读取历史版本…', documentHistoryLoadingHint: '读取完成后才能恢复；你可以选择其他版本或取消。',
   aiChunkProcessing: '正在处理第 {chunk}/{total} 段', aiChunkRetrying: '第 {chunk}/{total} 段失败，正在自动重试',
   aiPrivacyCheckTitle: '发送前隐私检查', aiPrivacySendSummary: '{provider} · {model} · {count} 个字符', aiPrivacyNone: '未发现常见敏感信息。发送前仍建议确认文档内容。', aiPrivacyFound: '发现 {count} 项可能的敏感信息，已选择脱敏 {selected} 项。取消选择后将发送原值。', aiPrivacyRedact: '发送时脱敏', aiPrivacyTypeApiKey: '密钥', aiPrivacyTypeEmail: '邮箱', aiPrivacyTypeIdNumber: '身份证号', aiPrivacyTypePhone: '手机号', aiPrivacyTypeBankCard: '银行卡号',
-  documentHistory: '历史版本', documentHistoryLabel: '本地版本历史', documentHistoryTitle: '文档历史版本', documentHistoryIntro: '保存前的文档版本会安全保留在本机，可查看差异并恢复为可编辑内容。', documentHistoryVersions: '历史记录', documentHistorySelectTitle: '选择一个历史版本', documentHistorySelectHint: '右侧将显示历史内容与当前文档的差异。', documentHistoryEmpty: '暂时没有历史版本', documentHistoryRestore: '恢复此版本', documentHistoryRestored: '历史版本已恢复到编辑器，保存后才会写入原文件', documentHistoryLoadFailed: '无法读取文档历史版本', documentHistoryChanged: '当前文档已经切换，无法恢复此版本', documentHistoryCurrent: '当前文档', documentHistoryOlder: '历史版本', documentHistoryDifference: '与当前文档相比：增加 {added} 行，删除 {removed} 行', documentHistorySize: '{size} KB',
+  documentHistory: '历史版本', documentHistoryLabel: '本地版本历史', documentHistoryTitle: '文档历史版本', documentHistoryIntro: '可查看本机已有的历史版本，比较差异或恢复到编辑器。', documentHistoryVersions: '历史记录', documentHistorySelectTitle: '选择一个历史版本', documentHistorySelectHint: '右侧将显示历史内容与当前文档的差异。', documentHistoryEmpty: '暂时没有历史版本', documentHistoryRestore: '恢复此版本', documentHistoryRestored: '历史版本已恢复到编辑器，保存后才会写入原文件', documentHistoryLoadFailed: '无法读取文档历史版本', documentHistoryChanged: '当前文档已经切换，无法恢复此版本', documentHistoryCurrent: '当前文档', documentHistoryOlder: '历史版本', documentHistoryDifference: '与当前文档相比：增加 {added} 行，删除 {removed} 行', documentHistorySize: '{size} KB',
   aiReviewTooLong: '当前文档超过 200 万字符，请缩小文档后再检查',
   aiInputTooLong: 'AI 单次支持最多 200 万字符。请选中需要处理的章节，或拆分文档后再生成总结。',
   aiEmptyReplyHint: 'AI 服务未返回正文。请重试，或在设置中选择其他文本模型并测试连接。',
@@ -1061,7 +1119,7 @@ Object.assign(translations.en, {
   documentHistoryLoading: 'Loading version history…', documentHistoryLoadingHint: 'Restore becomes available after loading. You can select another version or cancel.',
   aiChunkProcessing: 'Processing section {chunk} of {total}', aiChunkRetrying: 'Section {chunk} of {total} failed; retrying automatically',
   aiPrivacyCheckTitle: 'Privacy check before sending', aiPrivacySendSummary: '{provider} · {model} · {count} characters', aiPrivacyNone: 'No common sensitive data was detected. Review the content before sending.', aiPrivacyFound: '{count} potentially sensitive items found; {selected} will be redacted. Clear an item to send its original value.', aiPrivacyRedact: 'Redact when sending', aiPrivacyTypeApiKey: 'API key', aiPrivacyTypeEmail: 'Email', aiPrivacyTypeIdNumber: 'ID number', aiPrivacyTypePhone: 'Phone', aiPrivacyTypeBankCard: 'Bank card',
-  documentHistory: 'Version history', documentHistoryLabel: 'LOCAL VERSION HISTORY', documentHistoryTitle: 'Document version history', documentHistoryIntro: 'Versions from before each save are kept locally so you can compare and restore them as editable content.', documentHistoryVersions: 'Versions', documentHistorySelectTitle: 'Select a version', documentHistorySelectHint: 'Its content and difference from the current document will appear here.', documentHistoryEmpty: 'No earlier versions yet', documentHistoryRestore: 'Restore this version', documentHistoryRestored: 'The version was restored in the editor. Save to write it to the document.', documentHistoryLoadFailed: 'Unable to load document history', documentHistoryChanged: 'The active document changed, so this version cannot be restored', documentHistoryCurrent: 'Current document', documentHistoryOlder: 'Earlier version', documentHistoryDifference: 'Compared with the current document: {added} lines added, {removed} removed', documentHistorySize: '{size} KB',
+  documentHistory: 'Version history', documentHistoryLabel: 'LOCAL VERSION HISTORY', documentHistoryTitle: 'Document version history', documentHistoryIntro: 'Compare available local versions or restore one in the editor.', documentHistoryVersions: 'Versions', documentHistorySelectTitle: 'Select a version', documentHistorySelectHint: 'Its content and difference from the current document will appear here.', documentHistoryEmpty: 'No earlier versions yet', documentHistoryRestore: 'Restore this version', documentHistoryRestored: 'The version was restored in the editor. Save to write it to the document.', documentHistoryLoadFailed: 'Unable to load document history', documentHistoryChanged: 'The active document changed, so this version cannot be restored', documentHistoryCurrent: 'Current document', documentHistoryOlder: 'Earlier version', documentHistoryDifference: 'Compared with the current document: {added} lines added, {removed} removed', documentHistorySize: '{size} KB',
   aiReviewTooLong: 'This document exceeds 2,000,000 characters. Reduce its size before checking it.',
   aiInputTooLong: 'AI supports up to 2,000,000 characters per operation. Select the sections to process or split the document before summarizing.',
   aiEmptyReplyHint: 'The AI service returned no answer text. Retry, or select another text model and test its connection in Settings.',
@@ -1087,7 +1145,10 @@ const codeMirrorTranslations = {
 };
 
 function editorLanguageExtension() {
-  return EditorState.phrases.of(codeMirrorTranslations[state.language] || codeMirrorTranslations.en);
+  const lang = state.language;
+  const phrases = lang === 'zh-TW' ? Object.fromEntries(Object.entries(codeMirrorTranslations['zh-CN']).map(([k,v])=>[k,traditionalLabel(v)]))
+    : editorSearchPhrases[lang] || codeMirrorTranslations[lang] || codeMirrorTranslations.en;
+  return EditorState.phrases.of(phrases);
 }
 
 Object.assign(translations['zh-CN'], {
@@ -1229,7 +1290,7 @@ Object.assign(translations.en, {
 Object.assign(translations['zh-CN'], {
   insertVideo: '插入视频…', videoInsertTitle: '插入视频', videoSource: '视频来源',
   videoSourceLocal: '本地文件', videoSourceNetwork: '网络链接',
-  videoPickLocal: '选择文件', videoReplaceLocal: '更换文件', videoPickingLocal: '正在读取文件…',
+  videoPickLocal: '选择文件', videoReplaceLocal: '另选视频文件…', videoPickingLocal: '正在读取文件…',
   videoLocalFormats: '也可拖入 MP4 或 WebM 文件', videoLocalInvalid: '仅支持 MP4 和 WebM，请选择有效的视频文件。',
   videoDropUnavailable: '无法读取拖入文件的位置，请用「选择文件」。',
   videoNetworkUrl: '视频直链', videoNetworkHelp: '粘贴 HTTPS 视频文件地址。视频平台的播放页请使用普通链接，点击播放前不会联网。',
@@ -1258,7 +1319,7 @@ Object.assign(translations['zh-CN'], {
 Object.assign(translations.en, {
   insertVideo: 'Insert video…', videoInsertTitle: 'Insert video', videoSource: 'Video source',
   videoSourceLocal: 'Local file', videoSourceNetwork: 'Online link',
-  videoPickLocal: 'Choose file', videoReplaceLocal: 'Replace file', videoPickingLocal: 'Reading file…',
+  videoPickLocal: 'Choose file', videoReplaceLocal: 'Choose another video file…', videoPickingLocal: 'Reading file…',
   videoLocalFormats: 'Or drop an MP4 or WebM file', videoLocalInvalid: 'Choose a valid MP4 or WebM video file.',
   videoDropUnavailable: 'The dropped file location could not be read. Use Choose file instead.',
   videoNetworkUrl: 'Direct video URL', videoNetworkHelp: 'Paste a direct HTTPS video URL. Use ordinary links for video platform pages. No connection is made until you play the video.',
@@ -1302,27 +1363,61 @@ Object.assign(translations.en, {
 Object.assign(translations['zh-CN'],rtText['zh-CN'],{rtTranslateHere:'翻译当前章节'});
 Object.assign(translations.en,rtText.en,{rtTranslateHere:'Translate this section'});
 function t(key, values = {}) {
-  let template = translations[state.language]?.[key] ?? translations['zh-CN'][key] ?? key;
+  let template;
+  if (Object.hasOwn(workflowText,key)) {
+    template = workflowText[key][state.language] ?? workflowText[key].en;
+  } else if (state.language === 'zh-TW' && translations['zh-CN'][key] != null) {
+    template = translations['zh-TW'][key] ??= traditionalLabel(translations['zh-CN'][key]);
+  } else {
+    template = translations[state.language]?.[key] ?? translations.en[key] ?? translations['zh-CN'][key] ?? key;
+  }
   if (document.documentElement.dataset.platform === 'darwin') template = template.replaceAll('Ctrl', '⌘');
-  return Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, value), template);
+  return template.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);
 }
 
 // Capture app-owned notes at startup, never attributes inside an open document.
 const viewerNotes = document.querySelectorAll('small[data-viewer-hint]');
+translations['zh-TW'] = Object.assign(Object.create(null), { languageChanged: '介面語言已切換為繁體中文' });
+const staticUI = Object.fromEntries(['data-i18n','data-i18n-html','data-i18n-title','data-i18n-placeholder','data-i18n-aria-label','data-i18n-label','data-shortcut']
+  .map(attr => [attr, document.querySelectorAll(`[${attr}]`)]));
 function applyStaticTranslations() {
-  document.documentElement.lang = state.language === 'en' ? 'en' : 'zh-CN';
-  document.querySelectorAll('[data-i18n]').forEach(element => { element.textContent = t(element.dataset.i18n); });
-  document.querySelectorAll('[data-i18n-html]').forEach(element => { element.innerHTML = t(element.dataset.i18nHtml); });
-  document.querySelectorAll('[data-i18n-title]').forEach(element => { element.title = t(element.dataset.i18nTitle); });
-  document.querySelectorAll('[data-i18n-placeholder]').forEach(element => { element.placeholder = t(element.dataset.i18nPlaceholder); });
-  document.querySelectorAll('[data-i18n-aria-label]').forEach(element => { element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel)); });
-  document.querySelectorAll('[data-i18n-label]').forEach(element => { element.label = t(element.dataset.i18nLabel); });
+  document.documentElement.lang = state.language;
+  // Option values are the AI protocol's fixed language identifiers. Change only the human-readable labels.
+  const displayNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(state.language, {type:'language'}) : null;
+  for (const option of els.aiTargetLanguage.options) {
+    const name = displayNames?.of(option.dataset.languageTag);
+    option.textContent = name && name.toLocaleLowerCase(state.language) !== option.value.toLocaleLowerCase(state.language)
+      ? option.value + ' (' + name + ')' : option.value;
+  }
+  staticUI['data-i18n'].forEach(element => { element.textContent = t(element.dataset.i18n); });
+  staticUI['data-i18n-html'].forEach(element => { element.innerHTML = t(element.dataset.i18nHtml); });
+  staticUI['data-i18n-title'].forEach(element => { element.title = t(element.dataset.i18nTitle); });
+  staticUI['data-i18n-placeholder'].forEach(element => { element.placeholder = t(element.dataset.i18nPlaceholder); });
+  staticUI['data-i18n-aria-label'].forEach(element => { element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel)); });
+  staticUI['data-i18n-label'].forEach(element => { element.label = t(element.dataset.i18nLabel); });
   if (tableDesignerState && !$('#tableDialog')?.classList.contains('hidden')) {
     $('#tableDialogTitle').textContent = t(tableDesignerState.range ? 'editTable' : 'visualTableEditor');
     $('#confirmTable').textContent = t(tableDesignerState.range ? 'saveTable' : 'insertTableAction');
     renderTableDesigner();
   }
   applyPlatformShortcuts();
+  if (!els.formulaDialog.classList.contains('hidden')) {
+    // Refresh labels only. Rebuilding parameter inputs would regenerate hand-edited LaTeX.
+    renderFormulaDisciplineTabs();
+    renderFormulaTemplateList();
+    const template = formulaTemplateById(formulaWizardState.templateId);
+    if (template) {
+      $('#formulaTemplateName').textContent = formulaCatalogName(template.id, template.name, state.language);
+      els.formulaFields.querySelectorAll('label > span').forEach((caption, i) => {
+        const item = template.fields[i];
+        if (item) caption.textContent = formulaParameterLabel(template, item);
+      });
+    }
+    const editingFormula = Boolean(formulaWizardState.editRange);
+    $('#formulaDialogTitle').textContent = t(editingFormula ? 'formulaEditTitle' : 'formulaWizardTitle');
+    $('#formulaDialogHint').textContent = t(editingFormula ? 'formulaVisualEditHint' : 'formulaVisualWizardHint');
+    $('#insertFormula').textContent = t(editingFormula ? 'saveFormulaChanges' : 'insertFormula');
+  }
   for (const note of viewerNotes) {
     note.textContent = viewerFeature(note.dataset.viewerHint, state.language).hint;
   }
@@ -1331,11 +1426,12 @@ function applyStaticTranslations() {
     if (key) button.title = (button.dataset.i18nTitle ? t(button.dataset.i18nTitle) : button.textContent.trim()) + ' · ' + viewerFeature(key, state.language).hint;
   }
   syncInterfaceLanguageOptions();
+  syncEditorTocPin();
   syncFontFamilyOptions();
   syncDocumentWidthOptions();
   syncEditorLayoutOptions();
   document.querySelectorAll('[data-accent-option]').forEach(button => {
-    const name = ACCENT_THEMES[button.dataset.accentOption]?.[state.language === 'en' ? 'en' : 'zhCN'];
+    const name = accentName(state.language, button.dataset.accentOption, ACCENT_THEMES[button.dataset.accentOption]);
     const label = button.querySelector('.accent-option-name');
     if (label && name) label.textContent = name;
   });
@@ -1343,6 +1439,13 @@ function applyStaticTranslations() {
   syncSpellcheckOptions();
   updateDiagramFullscreenButton();
   updateDiagramActionLabels();
+  if (!els.diagramDialog.classList.contains('hidden')) {
+    // Only refresh labels: rebuilding the wizard would discard the active source draft.
+    renderDiagramCategoryTabs();
+    renderDiagramTemplateList();
+    updateDiagramTemplateLabels(diagramTemplateById(diagramWizardState.templateId));
+  }
+  refreshVisibleAIDiagnostics();
   if (structuredDiagramState?.model && flowchartDesignerState?.mode === 'visual') {
     structuredDiagramState.definition = structuredDiagramDefinition(diagramWizardState.templateId, diagramLocale(), structuredDiagramState.model);
     renderStructuredDiagramEditor();
@@ -1354,18 +1457,71 @@ function applyStaticTranslations() {
 function applyPlatformShortcuts() {
   const isMac = document.documentElement.dataset.platform === 'darwin';
   const modifier = isMac ? 'Cmd' : 'Ctrl';
-  document.querySelectorAll('[data-shortcut]').forEach(element => {
+  staticUI['data-shortcut'].forEach(element => {
     element.textContent = `${modifier} + ${element.dataset.shortcut}`;
   });
   const description = $('#welcomeShortcutsDescription');
   if (description) description.textContent = t(isMac ? 'homeShortcutsDescriptionMac' : 'homeShortcutsDescriptionWindows');
 }
 
-function setLanguage(language, silent = false, persist = true) {
-  state.language = language === 'en' ? 'en' : 'zh-CN';
-  localStorage.setItem('language', state.language);
+// Import only the active, bundled UI pack. Opening a document never contacts a translation service.
+const localeLoaders = { ja: () => import('./locales/ja.js'), ko: () => import('./locales/ko.js'),
+  es: () => import('./locales/es.js'), fr: () => import('./locales/fr.js'), de: () => import('./locales/de.js'),
+  'pt-BR': () => import('./locales/pt-BR.js'), it: () => import('./locales/it.js'), ru: () => import('./locales/ru.js') };
+let languageRequest = 0;
+let languageSaving = Promise.resolve();
+let changingLanguage = false;
+let savedLanguagePreference = state.languagePreference;
+let paintedLanguage;
+async function setLanguage(value, silent = false, persist = true) {
+  const request = ++languageRequest;
+  if (persist) state.languageChoiceEpoch++;
+  const preference = normalizeInterfacePreference(value);
+  const language = resolveInterfaceLanguage(preference, currentSystemLanguages());
+  changingLanguage = true;
+  try {
+    if (localeLoaders[language] && !translations[language]) {
+      const pack = await localeLoaders[language]();
+      translations[language] = pack.default;
+      registerFormulaNames(language, pack.formulaNames);
+      registerDiagramLabels(language, pack.diagramLabels);
+    }
+    if (request !== languageRequest) return;
+    if (persist) {
+      const pending = languageSaving.then(async () => {
+        if (request !== languageRequest) return;
+        await window.quilliteMarkdown.setLanguage(preference);
+        savedLanguagePreference = preference;
+      });
+      languageSaving = pending.catch(() => {});
+      await pending;
+      if (request !== languageRequest) return;
+    }
+    state.languagePreference = preference;
+    state.language = language;
+    if (!persist) savedLanguagePreference = preference;
+    try { localStorage.setItem('language', preference); } catch { /* desktop preferences remain authoritative */ }
+  } catch (error) {
+    if (request === languageRequest) {
+      if (persist && savedLanguagePreference !== state.languagePreference) await setLanguage(savedLanguagePreference, true, false);
+      showToast(t('languageSaveFailed'), 'error');
+    }
+    return;
+  } finally {
+    if (request === languageRequest) changingLanguage = false;
+  }
+  // The OS might have changed again while loading/saving. Recheck even when
+  // switching between a pinned choice and "system" would otherwise be a no-op.
+  if (preference === 'system' && language !== resolveInterfaceLanguage('system', currentSystemLanguages())) {
+    return setLanguage('system', true, false);
+  }
+  if (paintedLanguage === language) {
+    syncInterfaceLanguageOptions();
+    if (!silent) showToast(t('languageChanged'), 'success');
+    return;
+  }
   applyStaticTranslations();
-  const persistence = persist ? window.quilliteMarkdown.setLanguage(state.language) : Promise.resolve(state.language);
+  paintedLanguage = language;
   els.editButtonLabel.textContent = t(state.editing ? 'preview' : 'edit');
   if (!state.currentFile) els.editorFileName.textContent = t('untitledDocument');
   updateLibraryHeading();
@@ -1377,8 +1533,8 @@ function setLanguage(language, silent = false, persist = true) {
     updateEditorPosition();
   }
   if (state.currentFile) {
-    if (state.editing) renderEditorPreview(editorContent());
-    else renderCurrentDocument();
+    if (state.editing) renderEditorPreview(editorContent(), {preservePlaying:true});
+    else renderCurrentDocument(null, null, {preservePlaying:true});
   } else {
     renderFileList();
   }
@@ -1386,7 +1542,6 @@ function setLanguage(language, silent = false, persist = true) {
   if (state.packageSaveSession != null) syncPackageSaveFeedback();
   syncDocumentIdentity();
   if (!silent) showToast(t('languageChanged'), 'success');
-  return persistence;
 }
 
 const els = {
@@ -1396,6 +1551,7 @@ const els = {
   welcome: $('#welcome'), documentView: $('#documentView'), content: $('#markdownContent'),
   fileList: $('#fileList'), libraryName: $('#libraryName'), tocPanel: $('#tocPanel'), toc: $('#toc'), tocSearchInput: $('#tocSearchInput'), clearTocSearch: $('#clearTocSearch'), tocEmpty: $('#tocEmpty'), compactTocButton: $('#compactTocButton'), compactTocBackdrop: $('#compactTocBackdrop'), closeCompactToc: $('#closeCompactToc'),
   breadcrumb: $('#breadcrumb'), documentActions: $('#documentActions'), documentSummaryButton: $('#documentSummaryButton'), documentSummaryPanel: $('#documentSummaryPanel'), documentSummaryMeta: $('#documentSummaryMeta'), documentSummaryPrivacy: $('#documentSummaryPrivacy'), documentSummaryPrivacyCheck: $('#documentSummaryPrivacyCheck'), documentSummarySendSummary: $('#documentSummarySendSummary'), documentSummaryPrivacySummary: $('#documentSummaryPrivacySummary'), documentSummaryPrivacyList: $('#documentSummaryPrivacyList'), documentSummaryConsent: $('#documentSummaryConsent'), confirmDocumentSummary: $('#confirmDocumentSummary'), documentSummaryProgress: $('#documentSummaryProgress'), documentSummaryPhase: $('#documentSummaryPhase'), documentSummaryProgressMeta: $('#documentSummaryProgressMeta'), documentSummaryProgressBar: $('#documentSummaryProgressBar'), documentSummaryProgressPercent: $('#documentSummaryProgressPercent'), documentSummaryContent: $('#documentSummaryContent'), documentSummaryStatus: $('#documentSummaryStatus'), documentActionsMenu: $('#documentActionsMenu'), documentActionsMoreButton: $('#documentActionsMoreButton'), readingTime: $('#readingTime'), progressBar: $('#progressBar'),
+  pinEditorToc: $('#pinEditorToc'),
   appShell: $('.app-shell'), sidebar: $('#sidebar'), expandSidebar: $('#expandSidebar'), sidebarResizer: $('#sidebarResizer'), tocResizer: $('#tocResizer'), searchBar: $('#searchBar'),
   editorResizer: $('#editorResizer'),
   searchInput: $('#searchInput'), searchCount: $('#searchCount'), dropOverlay: $('#dropOverlay'),
@@ -1403,7 +1559,7 @@ const els = {
   editor: $('#markdownEditor'), editorPreview: $('#editorPreviewContent'), editorFileName: $('#editorFileName'), editorSaveState: $('#editorSaveState'), aiToolbarButton: $('#aiToolbarButton'), aiToolbarMenu: $('#aiToolbarMenu'), documentHistoryButton: $('#documentHistoryButton'),
   editorPosition: $('#editorPosition'), editButton: $('#editButton'), editButtonLabel: $('#editButtonLabel'), previewLocateHint: $('#previewLocateHint'),
   exitEditButton: $('#exitEditButton'), codeLangMenu: $('#codeLangMenu'), textColorMenu: $('#textColorMenu'), moreFormatButton: $('#moreFormatButton'), moreFormatMenu: $('#moreFormatMenu'),
-  saveButton: $('#saveButton'), backToTop: $('#backToTop'), firstRunLanguageDialog: $('#firstRunLanguageDialog'), recoveryDialog: $('#recoveryDialog'), recoveryFileName: $('#recoveryFileName'), recoveryUpdatedAt: $('#recoveryUpdatedAt'), unsavedCloseDialog: $('#unsavedCloseDialog'), aboutDialog: $('#aboutDialog'),
+  saveButton: $('#saveButton'), backToTop: $('#backToTop'), recoveryDialog: $('#recoveryDialog'), recoveryFileName: $('#recoveryFileName'), recoveryUpdatedAt: $('#recoveryUpdatedAt'), unsavedCloseDialog: $('#unsavedCloseDialog'), aboutDialog: $('#aboutDialog'),
   aiSettingsDialog: $('#aiSettingsDialog'), aiSettingsForm: $('#aiSettingsForm'), aiProvider: $('#aiProvider'), aiProviderName: $('#aiProviderName'), aiProviderDescription: $('#aiProviderDescription'), aiProviderModel: $('#aiProviderModel'), setDefaultAIProvider: $('#setDefaultAIProvider'), aiBaseURLField: $('#aiBaseURLField'), aiBaseURL: $('#aiBaseURL'), aiBaseURLHint: $('#aiBaseURLHint'), aiModelSelectField: $('#aiModelSelectField'), aiModel: $('#aiModel'), aiCustomModelField: $('#aiCustomModelField'), aiCustomModel: $('#aiCustomModel'), aiCustomModelOptions: $('#aiCustomModelOptions'), aiModelState: $('#aiModelState'), aiCustomModelState: $('#aiCustomModelState'), refreshAIModels: $('#refreshAIModels'), refreshAICustomModels: $('#refreshAICustomModels'), aiAPIKey: $('#aiAPIKey'), aiAPIKeyField: $('#aiAPIKeyField'), aiAPIKeyState: $('#aiAPIKeyState'), aiKeyOnboarding: $('#aiKeyOnboarding'), aiKeySavedCard: $('#aiKeySavedCard'), aiMaskedAPIKey: $('#aiMaskedAPIKey'), editAIAPIKey: $('#editAIAPIKey'), deleteAIAPIKey: $('#deleteAIAPIKey'), aiSettingsStatus: $('#aiSettingsStatus'), aiDiagnostics: $('#aiDiagnostics'), aiDiagnosticsSummary: $('#aiDiagnosticsSummary'), aiDiagnosticChecks: $('#aiDiagnosticChecks'),
   aiRewriteDialog: $('#aiRewriteDialog'), aiRewriteTitle: $('#aiRewriteTitle'), aiRequestSettings: $('#aiRequestSettings'), aiRewriteControls: $('#aiRewriteControls'), aiRewriteAction: $('#aiRewriteAction'), aiTargetLanguageField: $('#aiTargetLanguageField'), aiTargetLanguage: $('#aiTargetLanguage'), aiTaskSettings: $('#aiTaskSettings'), aiInstructionField: $('#aiInstructionField'), aiInstructionLabel: $('#aiInstructionLabel'), aiInstruction: $('#aiInstruction'), aiInstructionHint: $('#aiInstructionHint'), aiLengthField: $('#aiLengthField'), aiLengthLabel: $('#aiLengthLabel'), aiLength: $('#aiLength'), aiLengthHint: $('#aiLengthHint'), aiCompareGrid: $('#aiCompareGrid'), aiOriginalTextField: $('#aiOriginalTextField'), aiOriginalText: $('#aiOriginalText'), aiResultText: $('#aiResultText'), aiDiffReview: $('#aiDiffReview'), aiDiffSummary: $('#aiDiffSummary'), aiDiffList: $('#aiDiffList'), aiDiffFilter: $('#aiDiffFilter'), loadMoreAIDiff: $('#loadMoreAIDiff'), aiRewriteProgress: $('#aiRewriteProgress'), aiRewriteProgressPhase: $('#aiRewriteProgressPhase'), aiRewriteProgressMeta: $('#aiRewriteProgressMeta'), aiRewriteProgressBar: $('#aiRewriteProgressBar'), aiRewriteProgressPercent: $('#aiRewriteProgressPercent'), aiRewritePrivacy: $('#aiRewritePrivacy'), aiRewriteSendSummary: $('#aiRewriteSendSummary'), aiRewritePrivacySummary: $('#aiRewritePrivacySummary'), aiRewritePrivacyList: $('#aiRewritePrivacyList'), aiCloudConsentRow: $('#aiCloudConsentRow'), aiCloudConsent: $('#aiCloudConsent'), aiRewriteStatus: $('#aiRewriteStatus'),
   aiReviewDialog: $('#aiReviewDialog'), aiReviewInstruction: $('#aiReviewInstruction'), aiReviewToolbar: $('#aiReviewToolbar'), aiReviewSummary: $('#aiReviewSummary'), aiReviewEmpty: $('#aiReviewEmpty'), aiReviewProgress: $('#aiReviewProgress'), aiReviewProgressBar: $('#aiReviewProgressBar'), aiReviewProgressMeta: $('#aiReviewProgressMeta'), aiReviewSuggestions: $('#aiReviewSuggestions'), aiReviewPrivacy: $('#aiReviewPrivacy'), aiReviewSendSummary: $('#aiReviewSendSummary'), aiReviewPrivacySummary: $('#aiReviewPrivacySummary'), aiReviewPrivacyList: $('#aiReviewPrivacyList'), aiReviewConsentRow: $('#aiReviewConsentRow'), aiReviewConsent: $('#aiReviewConsent'), aiReviewStatus: $('#aiReviewStatus'), runAIReview: $('#runAIReview'), rerunAIReview: $('#rerunAIReview'), applyAIReview: $('#applyAIReview'), selectAllAIReview: $('#selectAllAIReview'), clearAllAIReview: $('#clearAllAIReview'),
@@ -1501,6 +1657,7 @@ function loadEditorDependencies() {
     StateEffect = stateModule.StateEffect;
     StateField = stateModule.StateField;
     EditorState = stateModule.EditorState;
+    MapMode = stateModule.MapMode;
     EditorView = viewModule.EditorView;
     Decoration = viewModule.Decoration;
     ViewPlugin = viewModule.ViewPlugin;
@@ -1576,7 +1733,7 @@ function isPlainTextFile(path) {
 
 function viewEditorImage(image, trigger) {
   if (diagramViewer.openImage(image, trigger)) return true;
-  showToast(state.language === 'en' ? 'Only loaded images can be enlarged.' : '图片尚未加载，暂时无法查看大图。', 'info');
+  showToast(t('imageNotLoaded'), 'info');
   return false;
 }
 
@@ -1593,7 +1750,7 @@ function editorPresentationExtensions() {
         } }),
       editorDiagramPreview, diagramPreviewContext.of({ enabled: state.editing && state.diagramDisplay !== 'source' && !state.blockImportedRemoteImages,
         render: renderEditorDiagram, release: releaseEditorDiagram,
-        label: item => diagramDisplayName(item.source, item.engine, diagramLocale()),
+        label: item => diagramDisplayName(item.source, item.engine, state.language),
         edit: (diagram, view) => {
           const owner = resolveEditableOwner(view, diagram, true);
           if (owner && codeEditor === owner.view && state.editing && state.documentSession === session && state.currentFile?.path === path) openEditorDiagram({ ...diagram, from: owner.from, to: owner.to, projectionPrefix:owner.projectionPrefix+(diagram.projectionPrefix||''), projectionPrefixes:diagram.projectionPrefixes?.map((prefix,i)=>i?owner.projectionPrefix+prefix:prefix), original:owner.view.state.sliceDoc(owner.from,owner.to) });
@@ -1607,7 +1764,7 @@ function editorPresentationExtensions() {
         renderTocTitle: source => tocTitleHTML(createTocTitle(inertInlineTocLabel(source))),
         renderTable: (target, source, definitions) => renderLightweightTable(target, source, definitions),
         openImage:viewEditorImage,
-        invalidImageTarget:()=>showToast(state.language==='en'?'Cannot identify this image in the cell. Edit its source instead.':'无法准确定位这张图片，请在单元格中编辑其源码。','warning'),
+        invalidImageTarget: () => showToast(t('tableImageUnclear'), 'warning'),
         releaseTable: root => { const target = root.querySelector('.cm-live-block-content'); if (target) cancelPreviewImages(target); },
         render: (source, item) => item.documentSvg ? liveSvgImage(source, DOMPurify) : item.kind === 'code' ? DOMPurify.sanitize(`<pre><code>${hljs.getLanguage(item.language) ? hljs.highlight(item.text, { language: item.language }).value : escapeHtml(item.text)}</code></pre>`, { ALLOWED_TAGS: ['pre', 'code', 'span'], ALLOWED_ATTR: ['class'] }) : DOMPurify.sanitize(marked.parse(source, { gfm: true, breaks: true }), {
           ALLOWED_TAGS: ['table', 'thead', 'tbody', 'tr', 'th', 'td', 'p', 'br', 'hr', 'div', 'span', 'strong', 'em', 'del', 's', 'u', 'sub', 'sup', 'mark', 'kbd', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a', 'details', 'summary', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
@@ -1782,6 +1939,9 @@ function replaceEditorContent(content, moveToStart = false) {
   suppressEditorChanges = true;
   codeEditor.setState(createEditorState(content, moveToStart));
   suppressEditorChanges = false;
+  // setState bypasses the edit listener (e.g. a refresh from disk or a template).
+  resetEditorOutline();
+  if (editorTocVisible()) renderToc();
   updateUndoButton();
   syncEditorLayoutOptions();
 }
@@ -2129,7 +2289,7 @@ function runFormatCommand(command) {
     if (!state.editing || codeEditor.state.readOnly || isPlainTextFile(state.currentFile.path) || editorHasComposition(codeEditor)) return false;
     const changes = paragraphAlignmentEdits(codeEditor.state.doc.toString(), codeEditor.state.selection.ranges, command.slice(10), {onUncertain(){
       clearTimeout(formatHintTimeout);
-      hint.textContent = state.language === 'en'
+      hint.textContent = !state.language.startsWith('zh')
         ? 'Alignment not applied: formula boundaries could not be verified. Your text is unchanged.'
         : '未应用段落对齐：无法确认公式边界，原文未修改。';
       formatHintTimeout = setTimeout(() => { hint.textContent = ''; }, 7000);
@@ -2150,7 +2310,7 @@ function runFormatCommand(command) {
     if (!codeEditor || codeEditor.state.readOnly || !state.editing) return false;
     const plan = documentHighlightEdit(codeEditor.state, t('highlightTitle').split(' ')[0], {onUncertain(){
       clearTimeout(formatHintTimeout);
-      hint.textContent = state.language === 'en'
+      hint.textContent = !state.language.startsWith('zh')
         ? 'Highlight not applied: formula boundaries could not be verified. Your text is unchanged.'
         : '未应用高亮：无法确认公式边界，原文未修改。';
       formatHintTimeout = setTimeout(() => { hint.textContent = ''; }, 7000);
@@ -2171,11 +2331,11 @@ function runFormatCommand(command) {
     openDiagramDialog({ 'mermaid-flowchart': 'flowchart', 'mermaid-sequence': 'sequence', 'mermaid-gantt': 'gantt' }[command] || 'flowchart');
     return true;
   }
-  if (command === 'keyboard-key') return wrapSelection('<kbd>', '</kbd>', state.language === 'en' ? 'Key' : '按键');
+  if (command === 'keyboard-key') return wrapSelection('<kbd>', '</kbd>', !state.language.startsWith('zh') ? 'Key' : '按键');
   if (command === 'comment') {
     if (codeEditor.state.readOnly) return false;
     const selection = codeEditor.state.selection.main;
-    const placeholder = state.language === 'en' ? 'comment' : '注释';
+    const placeholder = !state.language.startsWith('zh') ? 'comment' : '注释';
     if (!selection.empty || codeEditor.state.selection.ranges.length > 1) return wrapSelection('<!-- ', ' -->', placeholder);
     const edit = insertCommentBlock(codeEditor.state.doc.toString(), selection.from, placeholder);
     if (!edit) return wrapSelection('<!-- ', ' -->', placeholder);
@@ -2191,7 +2351,7 @@ function runFormatCommand(command) {
   }
   if (command === 'html-block') {
     const selection = codeEditor.state.selection.main;
-    codeEditor.dispatch({ ...insertHtmlBlock(codeEditor.state.doc.toString(), selection.from, selection.to, 'div', state.language === 'en' ? 'Content' : '内容'), annotations: isolateHistory.of('full') });
+    codeEditor.dispatch({ ...insertHtmlBlock(codeEditor.state.doc.toString(), selection.from, selection.to, 'div', !state.language.startsWith('zh') ? 'Content' : '内容'), annotations: isolateHistory.of('full') });
     codeEditor.focus(); return true;
   }
   if (command === 'link') return openLinkDialog();
@@ -2212,7 +2372,7 @@ function runFormatCommand(command) {
   }
   if (command === 'collapsible') {
     const selection = codeEditor.state.selection.main;
-    codeEditor.dispatch({ ...insertHtmlBlock(codeEditor.state.doc.toString(), selection.from, selection.to, 'details', state.language === 'en' ? 'Section content' : '折叠内容', t('collapsibleTitle')), annotations: isolateHistory.of('full') });
+    codeEditor.dispatch({ ...insertHtmlBlock(codeEditor.state.doc.toString(), selection.from, selection.to, 'details', !state.language.startsWith('zh') ? 'Section content' : '折叠内容', t('collapsibleTitle')), annotations: isolateHistory.of('full') });
     codeEditor.focus(); return true;
   }
   if (['quote', 'unordered-list', 'ordered-list', 'task-list'].includes(command)) return formatSelectedLines(command);
@@ -2257,7 +2417,7 @@ function buildTextColorMenu() {
   const options = els.textColorMenu.querySelector('.text-color-options');
   for (const color of TEXT_COLOR_PALETTE) {
     const button = document.createElement('button');
-    const label = state.language === 'en' ? color.en : color.zh;
+    const label = colorName(state.language, color.zh, color.en);
     button.type = 'button';
     button.role = 'menuitemradio';
     button.dataset.textColor = color.id;
@@ -2276,7 +2436,7 @@ function buildTextColorMenu() {
 
 function syncTextColorMenuLabels() {
   els.textColorMenu.querySelectorAll('[data-color-zh]').forEach(button => {
-    const label = state.language === 'en' ? button.dataset.colorEn : button.dataset.colorZh;
+    const label = colorName(state.language, button.dataset.colorZh, button.dataset.colorEn);
     button.title = label;
     button.setAttribute('aria-label', `${t('textColorOption')}：${label}`);
   });
@@ -2411,7 +2571,23 @@ function rebuildOverflowFormatOptions(collapsed) {
   const options = $('#overflowFormatOptions');
   if (!group || !options) return;
   options.replaceChildren();
+  const sections = {insertTools:[], textTools:[], blockTools:[], extraTools:[]};
   for (const element of collapsed) {
+    const {formatGroup:group, formatOverflow:key} = element.dataset;
+    const section = group === 'asset' || ['link','formula-builder','diagram-builder','footnote','code-block'].includes(key) ? 'insertTools'
+      : group === 'inline' || ['bold-italic','underline','superscript','subscript'].includes(key) ? 'textTools'
+      : group === 'block' || ['heading','paragraph','hard-break'].includes(key) ? 'blockTools' : 'extraTools';
+    sections[section].push(element);
+  }
+  for (const [label, elements] of Object.entries(sections)) {
+    if (!elements.length) continue;
+    const heading = document.createElement('div');
+    heading.className = 'popover-label';
+    heading.textContent = t(label);
+    options.append(heading);
+    for (const element of elements) appendCommand(element);
+  }
+  function appendCommand(element) {
     const command = element.dataset.formatOverflow;
     if (command === 'heading' || command === 'paragraph') {
       for (const option of element.querySelector('select').options) {
@@ -2428,7 +2604,7 @@ function rebuildOverflowFormatOptions(collapsed) {
         note.textContent = viewerFeature('paragraph', state.language).hint;
         options.append(note);
       }
-      continue;
+      return;
     }
     const button = document.createElement('button');
     button.type = 'button';
@@ -2528,9 +2704,8 @@ function layoutFormatToolbar() {
   if (bar.scrollWidth > bar.clientWidth + 1) {
     els.moreFormatButton.hidden = false;
     syncFormatDividers();
-    const byOverflowPriority = [...available].sort((first, second) =>
-      Number(first.dataset.overflowPriority) - Number(second.dataset.overflowPriority)
-    );
+    const priority = el => ({table:89, image:88, link:83}[el.dataset.formatOverflow] ?? Number(el.dataset.overflowPriority));
+    const byOverflowPriority = [...available].sort((first, second) => priority(first) - priority(second));
     for (const candidate of byOverflowPriority) {
       if (bar.scrollWidth <= bar.clientWidth + 1) break;
       candidate.hidden = true;
@@ -2604,7 +2779,7 @@ function syncFormulaVisualEditor() {
       $('#formulaParameters').open = false;
       updateFormulaPreviewFromMarkdown(false);
     });
-    const supported = formulaVisualEditor.load(expression, state.language === 'en' ? 'en' : 'zh-CN', t('formulaVisualTitle'));
+    const supported = formulaVisualEditor.load(expression, !state.language.startsWith('zh') ? 'en' : 'zh-CN', t('formulaVisualTitle'));
     $('#formulaVisualHost').classList.toggle('hidden', !supported);
     $('#formulaVisualStatus').textContent = t(supported ? /\\ce\b/.test(expression) ? 'formulaChemicalHint' : 'formulaVisualHint' : 'formulaVisualFallback');
     for (const button of $('#formulaStructureToolbar').querySelectorAll('button')) button.disabled = !supported;
@@ -2648,7 +2823,7 @@ function renderFormulaStructureToolbar() {
 }
 
 function formulaLocale() {
-  return state.language === 'en' ? 'en' : 'zh';
+  return !state.language.startsWith('zh') ? 'en' : 'zh';
 }
 
 function selectedFormulaDetails() {
@@ -2706,7 +2881,6 @@ function rememberFormulaFieldValues() {
 }
 
 function renderFormulaDisciplineTabs() {
-  const locale = formulaLocale();
   els.formulaDisciplineTabs.replaceChildren();
   for (const discipline of FORMULA_DISCIPLINES) {
     const button = document.createElement('button');
@@ -2715,14 +2889,14 @@ function renderFormulaDisciplineTabs() {
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-selected', String(discipline.id === formulaWizardState.discipline));
     button.classList.toggle('active', discipline.id === formulaWizardState.discipline);
-    button.textContent = discipline.name[locale];
+    button.textContent = formulaCatalogName(discipline.id, discipline.name, state.language);
     els.formulaDisciplineTabs.append(button);
   }
 }
 
 function renderFormulaTemplateList() {
   const locale = formulaLocale();
-  const templates = searchFormulaTemplates(formulaWizardState.discipline, formulaWizardState.searchQuery);
+  const templates = searchFormulaTemplates(formulaWizardState.discipline, formulaWizardState.searchQuery, state.language);
   els.formulaTemplateList.replaceChildren();
   $('#formulaSearchStatus').textContent = t('formulaSearchCount', { count: templates.length });
   $('#clearFormulaSearch').classList.toggle('hidden', !formulaWizardState.searchQuery);
@@ -2738,7 +2912,7 @@ function renderFormulaTemplateList() {
       lastGroup = template.group;
       const group = document.createElement('div');
       group.className = 'formula-template-group';
-      group.textContent = FORMULA_GROUP_LABELS[template.group]?.[locale] || template.group;
+      group.textContent = formulaCatalogName(template.group, FORMULA_GROUP_LABELS[template.group], state.language);
       els.formulaTemplateList.append(group);
     }
     const button = document.createElement('button');
@@ -2747,7 +2921,7 @@ function renderFormulaTemplateList() {
     button.classList.toggle('active', template.id === formulaWizardState.templateId);
     button.setAttribute('aria-pressed', String(template.id === formulaWizardState.templateId));
     const name = document.createElement('span');
-    name.textContent = template.name[locale];
+    name.textContent = formulaCatalogName(template.id, template.name, state.language);
     appendTemplateNewBadge(name, 'formulas', template.id, locale);
     const kind = document.createElement('code');
     kind.textContent = template.kind === 'chemistry' ? 'ce' : 'fx';
@@ -2772,19 +2946,22 @@ function renderFormulaOutputModes() {
   }
 }
 
+function formulaParameterLabel(template, item) {
+  return template.id === 'chem-custom' ? t('formulaChemicalContent') : formulaCatalogName(null, item.label, state.language);
+}
+
 function renderFormulaFields() {
-  const locale = formulaLocale();
   const template = formulaTemplateById(formulaWizardState.templateId);
   if (!template) return;
   const values = formulaTemplateValues(template);
   els.formulaFields.replaceChildren();
   $('#formulaParameters').classList.toggle('hidden', template.id === 'custom');
-  $('#formulaTemplateName').textContent = template.name[locale];
+  $('#formulaTemplateName').textContent = formulaCatalogName(template.id, template.name, state.language);
   $('#formulaTemplateKind').textContent = template.kind === 'chemistry' ? 'mhchem' : 'LaTeX';
   for (const item of template.fields) {
     const label = document.createElement('label');
     const caption = document.createElement('span');
-    caption.textContent = template.id === 'chem-custom' ? t('formulaChemicalContent') : item.label[locale];
+    caption.textContent = formulaParameterLabel(template, item);
     const input = document.createElement(item.key === 'formula' ? 'textarea' : 'input');
     if (input.tagName === 'INPUT') input.type = 'text';
     else input.rows = 3;
@@ -3097,7 +3274,7 @@ const diagramWizardState = {
 let diagramPreviewTimer = 0;
 
 function diagramLocale() {
-  return state.language === 'en' ? 'en' : 'zh';
+  return !state.language.startsWith('zh') ? 'en' : 'zh';
 }
 
 const FLOWCHART_SVG_NS = 'http://www.w3.org/2000/svg';
@@ -3945,7 +4122,6 @@ function rememberDiagramSource() {
 }
 
 function renderDiagramCategoryTabs() {
-  const locale = diagramLocale();
   els.diagramCategoryTabs.replaceChildren();
   for (const category of DIAGRAM_CATEGORIES) {
     const button = document.createElement('button');
@@ -3954,7 +4130,7 @@ function renderDiagramCategoryTabs() {
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-selected', String(category.id === diagramWizardState.category));
     button.classList.toggle('active', category.id === diagramWizardState.category);
-    button.textContent = category.name[locale];
+    button.textContent = diagramCategoryName(category, state.language);
     els.diagramCategoryTabs.append(button);
   }
 }
@@ -3962,7 +4138,7 @@ function renderDiagramCategoryTabs() {
 function renderDiagramTemplateList() {
   const locale = diagramLocale();
   els.diagramTemplateList.replaceChildren();
-  const matches = searchDiagramTemplates(diagramWizardState.category, $('#diagramSearch').value);
+  const matches = searchDiagramTemplates(diagramWizardState.category, $('#diagramSearch').value, state.language);
   if (!matches.length) {
     const empty = document.createElement('p'); empty.className = 'diagram-search-empty'; empty.textContent = t('diagramSearchEmpty'); els.diagramTemplateList.append(empty);
   }
@@ -3973,7 +4149,7 @@ function renderDiagramTemplateList() {
     button.classList.toggle('active', template.id === diagramWizardState.templateId);
     button.setAttribute('aria-pressed', String(template.id === diagramWizardState.templateId));
     const label = document.createElement('span');
-    label.textContent = template.name[locale];
+    label.textContent = diagramLabel(template, state.language).name;
     appendTemplateNewBadge(label, 'diagrams', template.id, locale);
     const kind = document.createElement('code');
     kind.textContent = template.engine === 'echarts' ? 'ECharts' : 'Mermaid';
@@ -4029,14 +4205,19 @@ async function updateDiagramPreview() {
   }
 }
 
+function updateDiagramTemplateLabels(template) {
+  const label = diagramLabel(template, state.language);
+  $('#diagramTemplateName').textContent = diagramWizardState.editRange
+    ? diagramDisplayName(diagramWizardState.valuesByTemplate.get(template.id) ?? diagramWizardState.editRange.source, template.engine || 'mermaid', state.language)
+    : label.name;
+  $('#diagramTemplateDescription').textContent = label.description;
+  $('#diagramViewerHint').textContent = viewerFeature(template.engine === 'echarts' ? 'echarts' : 'mermaid', state.language).hint;
+}
+
 function renderDiagramBuilder() {
   const locale = diagramLocale();
   const template = diagramTemplateById(diagramWizardState.templateId);
-  $('#diagramTemplateName').textContent = diagramWizardState.editRange
-    ? diagramDisplayName(diagramWizardState.valuesByTemplate.get(template.id) ?? diagramWizardState.editRange.source, template.engine || 'mermaid', locale)
-    : template.name[locale];
-  $('#diagramTemplateDescription').textContent = template.description[locale];
-  $('#diagramViewerHint').textContent = viewerFeature(template.engine === 'echarts' ? 'echarts' : 'mermaid', state.language).hint;
+  updateDiagramTemplateLabels(template);
   els.diagramBuilderPanel.querySelector('.formula-builder-heading > code').textContent = template.engine === 'echarts' ? 'ECharts' : 'Mermaid';
   els.diagramSource.value = diagramWizardState.valuesByTemplate.get(template.id) ?? diagramTemplateSource(template, locale);
   renderDiagramTemplateList();
@@ -4659,7 +4840,8 @@ async function testPicGoCloudConnection({ quiet = false } = {}) {
 		console.warn('PicGo Cloud connection test failed', error);
 		state.picGoCloudConnectionReady = false;
 		applyPicGoCloudStatus({ connected: false });
-		setPicGoCloudStatus(t('picGoCloudConnectionFailed'), 'error');
+		const authRequired = String(error?.message ?? error) === 'PICGO_CLOUD_AUTH_REQUIRED';
+		setPicGoCloudStatus(t(authRequired ? 'picGoCloudAuthRequired' : 'picGoCloudConnectionFailed'), 'error');
 		return false;
 	} finally {
     if (current()) {
@@ -4880,8 +5062,8 @@ async function testPicGoCLIConnection() {
     state.picGoCLIReady = false;
     $('#picGoCLIStatus').textContent = t('picGoCLIReady').replace('{version}', version);
     return true;
-  } catch {
-    if (current()) $('#picGoCLIStatus').textContent = t('picGoCLIFailed');
+  } catch (error) {
+    if (current()) $('#picGoCLIStatus').textContent = picGoCLISetupError(error);
     return false;
   } finally {
     if (current()) { state.picGoCLIChecking = false; updatePicGoSettingsAvailability(); }
@@ -4900,6 +5082,7 @@ function picGoCLISetupError(error) {
   if (code.includes('PICGO_CLI_CONFIG_INVALID')) return t('picGoCLIConfigInvalid');
   if (code.includes('PICGO_CLI_QUOTA')) return t('picGoCLIQuota');
   if (code.includes('PICGO_CLI_TEST_REQUIRED')) return t('picGoCLITestRequired');
+  if (/PICGO_CLI_COMPONENT_OUTDATED/.test(code)) return t('picGoCLIComponentOutdated');
   if (/PICGO_CLI_(NOT_FOUND|NODE_MISSING|PATH_INVALID)/.test(code)) return t('picGoCLIFailed');
   return t('picGoCLIUploadFailed');
 }
@@ -5759,8 +5942,11 @@ async function initializeCodeEditor() {
     scrollPastEnd(),
     EditorView.updateListener.of(update => {
       mapImageInsertionTargets(state.imageInsertionTargets, update);
-      if (update.docChanged) scheduleEditorOutline();
-      if (update.viewportChanged && state.editing && state.compactTocOpen) scheduleActiveTocRefresh();
+      if (update.docChanged) scheduleEditorOutline(update.changes);
+      if ((update.selectionSet || update.docChanged) && editorTocVisible()) {
+        followOutlineCaret = true;
+        if (!update.docChanged) scheduleActiveTocRefresh();
+      }
       if (update.docChanged && !suppressEditorChanges && state.currentFile) {
         state.editorRevision = (state.editorRevision || 0) + 1;
         const performance = documentPerformanceProfile(update.state.doc.length, state.currentDocumentHasDiagrams);
@@ -5776,6 +5962,7 @@ async function initializeCodeEditor() {
         }
         scheduleEditorPreview(performance);
         scheduleRecoverySnapshot(performance);
+        if (state.librarySearch.query.trim()) scheduleDraftSearch();
       }
       if (update.docChanged || update.selectionSet) {
         editorEntryPosition = null;
@@ -5809,6 +5996,10 @@ async function initializeCodeEditor() {
       showToast(t('editorSourceRecovery'), 'warning');
     }
     initializationStage = 'listeners';
+    codeEditor.scrollDOM.addEventListener('scroll', event => {
+      followOutlineCaret = false;
+      if (editorTocVisible()) scheduleActiveTocRefresh(event);
+    }, { passive: true });
     codeEditor.contentDOM.addEventListener('paste', handleEditorPaste, true);
     codeEditor.contentDOM.addEventListener('contextmenu', openEditorClipboardMenu);
     codeEditor.contentDOM.addEventListener('pointerup', () => scrollPreviewToCursor());
@@ -6089,16 +6280,22 @@ function openEditorClipboardMenu(event) {
     markdown: codeEditor.state.doc.sliceString(selection.from, selection.to)
   };
   const menu = els.editorClipboardMenu;
-  menu.setAttribute('aria-label', editorTableContext ? (state.language === 'en' ? 'Table cell actions' : '表格单元格操作') : t('clipboardOptions'));
+  menu.setAttribute('aria-label', t(editorTableContext ? 'tableCellActions' : 'clipboardOptions'));
   menu.querySelectorAll('[data-table-action]').forEach(button => button.remove());
   for (const child of menu.children) child.classList.toggle('hidden', selection.empty);
   if (editorTableContext) {
-    for (const [action, zh, en] of [['above','在上方插入行','Insert row above'],['below','在下方插入行','Insert row below'],
-      ['left','在左侧插入列','Insert column left'],['right','在右侧插入列','Insert column right']]) {
+    for (const [action, key] of [['above','tableRowAbove'], ['below','tableRowBelow'],
+      ['left','tableColLeft'], ['right','tableColRight'],
+      ['duplicateRow','tableDuplicateRow'], ['moveUp','tableMoveUp'], ['moveDown','tableMoveDown'],
+      ['deleteRow','tableDeleteRow'], ['deleteColumn','tableDeleteColumn']]) {
       const button = document.createElement('button');
       button.type = 'button'; button.role = 'menuitem'; button.dataset.tableAction = action;
-      button.textContent = state.language === 'en' ? en : zh;
-      button.disabled = action === 'above' && editorTableContext.row === 0;
+      button.textContent = t(key);
+      if (action.startsWith('delete')) button.classList.add('danger-menu-item');
+      button.disabled = (['above','deleteRow','duplicateRow','moveUp','moveDown'].includes(action) && editorTableContext.row === 0)
+        || (action === 'moveUp' && editorTableContext.row <= 1)
+        || (action === 'moveDown' && editorTableContext.row === editorTableContext.lastRow)
+        || (action === 'deleteColumn' && editorTableContext.columns === 1);
       menu.append(button);
     }
   }
@@ -6312,12 +6509,14 @@ function syncFontScaleOptions() {
 
 function syncInterfaceLanguageOptions() {
   document.querySelectorAll('#moreMenu button[data-language]').forEach(button => {
-    const active = button.dataset.language === state.language;
+    const active = button.dataset.language === state.languagePreference;
     button.classList.toggle('active', active);
     button.setAttribute('aria-checked', String(active));
   });
   const current = $('#interfaceLanguageCurrent');
-  if (current) current.textContent = state.language === 'en' ? 'English' : '简体中文';
+  const systemName = systemLanguageLabel(state.language);
+  $('#systemLanguageName').textContent = systemName;
+  if (current) current.textContent = state.languagePreference === 'system' ? systemName : interfaceLanguages[state.language];
 }
 
 function syncFontFamilyOptions() {
@@ -6915,14 +7114,19 @@ function renderFileRow(file, pinned = false, reorderable = true) {
   const pinMarker = pinned
     ? `<span class="pin-marker" title="${escapeHtml(t('pinnedRecent'))}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8l-1 5 3 3v2H6v-2l3-3-1-5Z"/><path d="M12 13v8"/></svg></span>`
     : '';
-  const fullTitle = `${file.name}\n${file.path}\n${t(missing ? 'recentMissingTitle' : 'recentContextHint')}`;
+  const progress=state.sidebarMode==='recent' && !missing && state.readingMemory?.percent(file.path);
+  const resume=progress ? t('resumeReading',{percent:progress}) : '';
+  const progressBadge=progress ? `<span class="resume-badge" title="${escapeHtml(resume)}">${progress}%</span>` : '';
+  const fullTitle = `${file.name}\n${file.path}\n${resume || t(missing ? 'recentMissingTitle' : 'recentContextHint')}`;
   const itemAttributes = missing
     ? ` aria-disabled="true" data-missing="true" title="${escapeHtml(fullTitle)}" aria-label="${escapeHtml(t('recentMissingAria', { name: file.name }))}"`
     : ` title="${escapeHtml(fullTitle)}" aria-label="${escapeHtml(file.name + ', ' + absoluteDirectory)}"`;
   const pinHandle = pinned && reorderable
     ? `<button class="pin-drag-handle" type="button" data-path="${encodedPath}" aria-label="${escapeHtml(t('reorderPinnedRecent', { name: file.name }))}" title="${escapeHtml(t('reorderPinnedRecent', { name: file.name }))}" aria-keyshortcuts="ArrowUp ArrowDown Escape"${pinMutationInProgress ? ' disabled aria-disabled="true"' : ''}><svg viewBox="0 0 18 24" aria-hidden="true"><circle cx="6" cy="7" r="1.35"/><circle cx="12" cy="7" r="1.35"/><circle cx="6" cy="12" r="1.35"/><circle cx="12" cy="12" r="1.35"/><circle cx="6" cy="17" r="1.35"/><circle cx="12" cy="17" r="1.35"/></svg></button>`
     : '';
-  return `<div class="file-row${pinned ? ' pinned' : ''}${missing ? ' missing' : ''}" data-path="${encodedPath}">${pinHandle}<button class="file-item${active}" data-path="${encodedPath}"${itemAttributes}><span class="file-icon">${fileIcon()}</span><span class="file-copy"><span class="file-title-line">${pinMarker}${favoriteMarker}<strong>${escapeHtml(nameParts.title)}</strong></span><small class="file-meta-line" title="${escapeHtml(absoluteDirectory)}"><span class="file-type-badge" data-file-kind="${nameParts.kind}" title="${escapeHtml(typeDescription + (nameParts.extension ? ' · ' + nameParts.extension : ''))}">${escapeHtml(typeLabel)}</span><span class="file-location">${escapeHtml(sub)}</span></small></span></button></div>`;
+  const excerpt = !state.librarySearch?.hideExcerpts && state.librarySearch?.matches?.has(file.path)
+    ? '<div class="file-excerpts"></div>' : '';
+  return `<div class="file-row${pinned ? ' pinned' : ''}${missing ? ' missing' : ''}" data-path="${encodedPath}">${pinHandle}<button class="file-item${active}" data-path="${encodedPath}"${itemAttributes}><span class="file-icon">${fileIcon()}</span><span class="file-copy"><span class="file-title-line">${pinMarker}${favoriteMarker}<strong>${escapeHtml(nameParts.title)}</strong></span><small class="file-meta-line" title="${escapeHtml(absoluteDirectory)}"><span class="file-type-badge" data-file-kind="${nameParts.kind}" title="${escapeHtml(typeDescription + (nameParts.extension ? ' · ' + nameParts.extension : ''))}">${escapeHtml(typeLabel)}</span>${progressBadge}<span class="file-location">${escapeHtml(sub)}</span></small></span></button>${excerpt}</div>`;
 }
 
 function renderRecentFileGroups(files, searching) {
@@ -7134,6 +7338,36 @@ function handlePinnedKeyboardReorder(event) {
 
 const libraryViewport = createLibraryViewport(els.fileList, renderFileRow, updateRecentSelectionUI);
 
+function draftAt(path) {
+  if (!sameDocumentPath(path,state.currentFile?.path)) return null;
+  return {text:state.editing?editorContent():state.currentFile.content, dirty:state.dirty};
+}
+
+function syncDraftHit(search,path) {
+  const current=draftAt(path);
+  if (!current) return;
+  const hits=liveHits(current.text,search.plan.query,2);
+  if (hits.length) {
+    search.matches.add(path);
+    search.draftHits.set(path,hits.map(hit=>({...hit,dirty:current.dirty})));
+  } else {
+    search.matches.delete(path);
+    search.draftHits.delete(path);
+  }
+}
+
+function scheduleDraftSearch() {
+  const search = state.librarySearch;
+  clearTimeout(search.draftTimer);
+  search.draftTimer = setTimeout(() => {
+    if (!search.plan || !state.currentFile || !state.editing) return;
+    const path = search.plan.paths.find(path => sameDocumentPath(path,state.currentFile.path));
+    if (!path) return;
+    syncDraftHit(search,path);
+    renderSearchProgress();
+  }, 350);
+}
+
 function librarySearchView() {
   const search = state.librarySearch;
   const query = search.query.trim().toLowerCase();
@@ -7144,22 +7378,36 @@ function librarySearchView() {
     search.plan = planLibrarySearch(state.files, query);
   }
   const paths = search.plan?.paths || [];
-  const key = query ? JSON.stringify([mode, root, query, paths, state.currentFile?.revision]) : '';
+  const key = query ? JSON.stringify([mode, root, query, paths, state.currentFile?.path, state.currentFile?.revision]) : '';
   if (key !== search.key) {
     const request = ++search.request;
+    clearTimeout(search.draftTimer);
     clearTimeout(search.timer);
+    excerpts.reset();
     if (search.running) void window.quilliteMarkdown.searchLibraryFiles(mode, root, '', []).catch(() => {});
-    Object.assign(search, { key, pending: !!paths.length, running: false, matches: new Set(), skipped: 0, failed: false });
+    const current=paths.find(p=>sameDocumentPath(p,state.currentFile?.path));
+    const disk=current ? paths.filter(p=>p!==current) : paths;
+    const nextScope={mode,root,query};
+    if (query && search.scope?.query===query && search.scope.mode===mode && search.scope.root===root) {
+      search.returnTop=els.fileList.scrollTop || search.returnTop || 0;
+    } else search.returnTop=0;
+    Object.assign(search, { key, scope:nextScope, pending: !!paths.length, running: false, matches: new Set(), draftHits:new Map(), skipped: 0, failed: false });
     if (paths.length) search.timer = setTimeout(async () => {
+      if (current) {
+        syncDraftHit(search,current);
+        renderSearchProgress();
+      }
       search.running = true;
       try {
-        const result = await window.quilliteMarkdown.searchLibraryFiles(mode, root, query, paths, request, batch => {
+        const result = disk.length ? await window.quilliteMarkdown.searchLibraryFiles(mode, root, query, disk, request, batch => {
           if (request !== search.request || !search.running || !Array.isArray(batch)) return;
-          for (const path of batch) search.matches.add(path);
+          for (const path of batch) if (path!==current) search.matches.add(path);
           renderSearchProgress();
-        });
+        }) : {paths:[],skipped:0};
         if (request !== search.request) return;
-        search.matches = new Set(result.paths);
+        const keepDraft=current && search.matches.has(current);
+        search.matches = new Set(result.paths.filter(p=>p!==current));
+        if (keepDraft) search.matches.add(current);
         search.skipped = result.skipped;
       } catch {
         if (request !== search.request) return;
@@ -7167,6 +7415,11 @@ function librarySearchView() {
       }
       search.pending = search.running = false;
       renderSearchProgress();
+      if (search.returnTop) {
+        els.fileList.scrollTop=search.returnTop;
+        libraryViewport.paint();
+        search.returnTop=0;
+      }
     }, 200);
   }
   search.visible = search.plan ? search.plan.visible(search.matches) : state.files;
@@ -7213,7 +7466,7 @@ function renderFileList(progress = false) {
   if (!progress) closeRecentContextMenu();
   const files = librarySearchView();
   const searching = !!state.librarySearch.query.trim();
-  libraryViewport.reset(state.fontScale);
+  libraryViewport.reset(state.fontScale, searching && !state.librarySearch.hideExcerpts);
   if (!files.length) {
     const emptyKey = state.sidebarMode === 'explorer' ? 'emptyExplorer' : state.sidebarMode === 'favorites' ? 'emptyFavorites' : 'emptyRecent';
     els.fileList.innerHTML = searching ? '' : `<div class="empty-list">${t(emptyKey)}</div>`;
@@ -7250,7 +7503,28 @@ function handleFileListClick(event) {
     event.stopPropagation();
     return;
   }
-  loadFile(filePath);
+  if (!sameDocumentPath(filePath,state.currentFile?.path)) void loadFile(filePath);
+}
+
+async function openLibraryHit(path, query, saved, ordinal) {
+  const same=sameDocumentPath(state.currentFile?.path,path);
+  if (!sameDocumentPath(state.currentFile?.path, path) && !await loadFile(path)) return;
+  if (!sameDocumentPath(state.currentFile?.path,path) || state.librarySearch.query.trim().toLowerCase()!==query) return;
+  const hits=liveHits(draftAt(path).text,query);
+  const hit=resolveHit(hits,saved,ordinal);
+  if (!hit) { showToast(t('hitChanged'),'info'); return; }
+  cancelReadingPositionRestore();
+  if (!state.editing) {
+    const origin=same && readingHistory.capture();
+    revealReaderLayout(els.content);
+    if (!locateVisibleHit(els.content,$('.reader-pane'),query,hit,hits.indexOf(hit),previewLineTarget(els.content,hit.line)))
+      showToast(t('sourceOnlyHit'),'info');
+    else if (origin) navigation.visit(origin);
+    return;
+  }
+  codeEditor.dispatch({ selection:{anchor:hit.index, head:hit.index + hit.length},
+    effects: EditorView.scrollIntoView(hit.index,{y:'center'}) });
+  codeEditor.focus();
 }
 
 function selectRecentFile(path, event) {
@@ -7374,6 +7648,7 @@ function scrollReaderToHeading(target, behavior = 'smooth') {
     : target;
   const reader = $('.reader-pane');
   if (!heading || !reader || !els.content.contains(heading)) return false;
+  state.navigation?.visit(state.readingMemory.capture());
   const top = reader.scrollTop + heading.getBoundingClientRect().top - reader.getBoundingClientRect().top - 28;
   reader.scrollTo({ top: Math.max(0, top), behavior });
   return true;
@@ -7437,17 +7712,35 @@ function renderDynamicTocs(container, headings = collectDocumentHeadings(contain
 
 const compactTocMediaQuery = window.matchMedia?.('(max-width: 1120px)');
 
+function narrowTocWindow() {
+  return compactTocMediaQuery?.matches ?? window.innerWidth <= 1120;
+}
+
 function isCompactTocLayout() {
-  return state.editing || (compactTocMediaQuery?.matches ?? window.innerWidth <= 1120);
+  return narrowTocWindow() || (state.editing && !state.editorTocPinned);
+}
+
+function editorTocVisible() {
+  return state.editing && (state.compactTocOpen || !isCompactTocLayout());
+}
+
+function syncEditorTocPin() {
+  const pin = els.pinEditorToc;
+  pin.classList.toggle('hidden', !state.editing || narrowTocWindow());
+  pin.setAttribute('aria-pressed', String(state.editorTocPinned));
+  pin.title = t(state.editorTocPinned ? 'unpinEditorToc' : 'pinEditorToc');
+  pin.setAttribute('aria-label', pin.title);
 }
 
 function syncCompactTocControls(tocAvailable = state.tocAvailable) {
   state.tocAvailable = Boolean(tocAvailable && state.currentFile);
   els.appShell.classList.toggle('editor-outline-mode', state.editing);
   const compact = isCompactTocLayout();
+  els.appShell.classList.toggle('editor-outline-pinned', state.editing && !compact);
+  syncEditorTocPin();
   if (!compact || !state.tocAvailable) state.compactTocOpen = false;
   const open = compact && state.tocAvailable && state.compactTocOpen;
-  const wideCollapsed = !compact && state.tocAvailable && state.tocPanelCollapsed;
+  const wideCollapsed = !state.editing && !compact && state.tocAvailable && state.tocPanelCollapsed;
   const expanded = state.tocAvailable && (compact ? open : !wideCollapsed);
   els.tocPanel.classList.toggle('compact-open', open);
   els.tocPanel.classList.toggle('collapsed', wideCollapsed);
@@ -7475,7 +7768,7 @@ function setCompactTocOpen(open, restoreFocus = false) {
 
 function setWideTocCollapsed(collapsed) {
   if (comparison.active()) return;
-  if (isCompactTocLayout() || !state.tocAvailable) return;
+  if (state.editing || isCompactTocLayout() || !state.tocAvailable) return;
   state.tocPanelCollapsed = Boolean(collapsed);
   localStorage.setItem('tocPanelCollapsed', String(state.tocPanelCollapsed));
   syncCompactTocControls();
@@ -7489,6 +7782,11 @@ function setWideTocCollapsed(collapsed) {
 
 function handleCompactTocLayoutChange() {
   state.compactTocOpen = false;
+  // A document can change while the drawer is closed on a narrow screen.
+  if (editorTocVisible()) {
+    renderToc();
+    return;
+  }
   syncCompactTocControls();
   updatePaneResizerVisibility();
   applyPaneWidths();
@@ -7504,6 +7802,10 @@ function inertInlineTocLabel(source) {
 }
 
 let outlineDocument = null, outlineHeadings = [], outlineRefreshTimer, outlineParserLimited = false;
+let pendingOutlineChanges = null;
+// Keyboard/click navigation can change chapters without scrolling. Once the
+// viewport moves independently, follow its top again instead of a stale caret.
+let followOutlineCaret = false;
 function currentEditorHeadings() {
   if (!codeEditor) return [];
   if (outlineDocument !== codeEditor.state.doc) {
@@ -7537,20 +7839,36 @@ function currentEditorHeadings() {
   return outlineHeadings;
 }
 
-function scheduleEditorOutline() {
+function resetEditorOutline() {
+  clearTimeout(outlineRefreshTimer);
+  pendingOutlineChanges = null;
+  outlineDocument = null;
+  outlineHeadings = [];
+}
+
+function scheduleEditorOutline(changes) {
   clearTimeout(outlineRefreshTimer);
   // Do not retain old ropes or reparse an outline on every hidden keystroke.
   outlineDocument = null; outlineHeadings = [];
-  if (!state.editing || !state.compactTocOpen) return;
+  if (!editorTocVisible()) return;
+  // Keep offsets only, not the old document or pasted text. During the delay
+  // IDs can be reused by a newly inserted heading of the same name.
+  pendingOutlineChanges = pendingOutlineChanges?.composeDesc(changes.desc) ?? changes.desc;
   const session = state.documentSession;
   outlineRefreshTimer = setTimeout(() => {
-    if (state.editing && state.compactTocOpen && state.documentSession === session) renderToc();
+    if (editorTocVisible() && state.documentSession === session) renderToc();
   }, 300);
 }
 
-function scrollEditorToHeading(id) {
-  const heading = currentEditorHeadings().find(item => item.id === id);
-  if (!heading || !codeEditor) return false;
+function scrollEditorToHeading(id, displayed) {
+  const original = displayed.find(item => item.id === id);
+  if (!original || !codeEditor) return false;
+  const from = pendingOutlineChanges
+    ? pendingOutlineChanges.mapPos(original.from, 1, MapMode.TrackAfter)
+    : original.from;
+  if (from == null) return false;
+  const heading = currentEditorHeadings().find(item => item.from === from);
+  if (!heading) return false;
   cancelReadingPositionRestore();
   codeEditor.dispatch({ selection: { anchor: heading.from }, effects: EditorView.scrollIntoView(heading.from, { y: 'start', yMargin: 28 }) });
   codeEditor.focus();
@@ -7583,6 +7901,8 @@ function setActiveTocLink(link) {
 }
 
 function renderToc() {
+  clearTimeout(outlineRefreshTimer);
+  pendingOutlineChanges = null;
   const headings = state.editing ? currentEditorHeadings() : collectDocumentHeadings(els.content);
   const allItems = tocItems(headings);
   const query = state.tocQuery.trim();
@@ -7610,7 +7930,7 @@ function renderToc() {
   els.tocEmpty.textContent = t(els.tocEmpty.dataset.i18n);
   els.clearTocSearch.classList.toggle('hidden', !query);
   document.querySelectorAll('[data-toc-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tocMode === state.tocMode)));
-  const tocAvailable = state.editing || headings.length >= 2;
+  const tocAvailable = state.editing || headings.length >= 2 || !$('#showMarks').hidden;
   els.tocPanel.classList.toggle('hidden', !tocAvailable);
   syncCompactTocControls(tocAvailable);
   updatePaneResizerVisibility();
@@ -7633,7 +7953,7 @@ function renderToc() {
   }));
   els.toc.querySelectorAll('a').forEach(link => link.addEventListener('click', event => {
     event.preventDefault();
-    if (!(state.editing ? scrollEditorToHeading(link.dataset.target) : scrollReaderToHeading(link.dataset.target))) return;
+    if (!(state.editing ? scrollEditorToHeading(link.dataset.target, headings) : scrollReaderToHeading(link.dataset.target))) return;
     setActiveTocLink(link);
     if (isCompactTocLayout()) setCompactTocOpen(false);
   }));
@@ -7642,25 +7962,31 @@ function renderToc() {
 
 function updateActiveToc() {
   if (!state.currentFile) return;
-  if (state.editing && !state.compactTocOpen) return;
-  const headings = state.editing ? currentEditorHeadings() : trackedTocHeadings;
-  const reader = $('.reader-pane');
+  // Scroll events must not bypass the typing debounce or use old offsets.
+  if (state.editing && (!editorTocVisible() || !codeEditor || outlineDocument !== codeEditor.state.doc)) return;
+  const headings = state.editing ? outlineHeadings : trackedTocHeadings;
+  const reader = state.editing ? codeEditor.scrollDOM : $('.reader-pane');
   const max = reader.scrollHeight - reader.clientHeight;
   const scrollTop = reader.scrollTop;
   const readerHeight = reader.clientHeight;
   const readerTop = reader.getBoundingClientRect().top;
-  const editorLine = state.editing && codeEditor ? captureEditorPosition(codeEditor).line : null;
-  const atBottom = !state.editing && max > 0 && scrollTop >= max - 2;
-  const index = atBottom ? headings.length - 1 : activeHeadingIndex(headings, heading => editorLine
-    ? codeEditor.state.doc.lineAt(heading.from).number <= editorLine
-    : heading.getBoundingClientRect().top <= readerTop + 42);
+  const useCaret = state.editing && followOutlineCaret;
+  let boundary = readerTop + 42;
+  if (state.editing) {
+    boundary = useCaret ? codeEditor.state.selection.main.head
+      : codeEditor.lineBlockAtHeight(Math.max(0, boundary - codeEditor.documentTop)).to;
+  }
+  const atBottom = !useCaret && max > 0 && scrollTop >= max - 2;
+  const index = atBottom ? headings.length - 1 : activeHeadingIndex(headings, heading => state.editing
+    ? heading.from <= boundary
+    : heading.getBoundingClientRect().top <= boundary);
   const activeLink = trackedTocLinks.get(headings[index]?.id) || null;
   const tocScroller = state.editing ? els.toc : els.tocPanel;
   let scrollDelta = 0;
   // Read before writing classes. Within the same chapter there is no need to
   // touch every directory entry, force another layout, or undo manual TOC scroll.
   if (activeLink && (activeLink !== trackedActiveTocLink || activeTocNeedsReveal)
-      && !activeLink.closest('.toc-children.hidden') && !els.tocPanel.inert) {
+      && !activeLink.closest('.toc-children.hidden') && !els.tocPanel.inert && $('#readerMarks').hidden) {
     const linkRect = activeLink.getBoundingClientRect();
     const panelRect = tocScroller.getBoundingClientRect();
     const viewportTop = panelRect.top + tocScroller.clientTop;
@@ -7675,6 +8001,7 @@ function updateActiveToc() {
   activeTocNeedsReveal = false;
   setActiveTocLink(activeLink);
   if (scrollDelta) tocScroller.scrollTop += scrollDelta;
+  if (state.editing) return;
   const progress = max > 0 ? (scrollTop / max) * 100 : 100;
   els.progressBar.style.width = `${progress}%`;
   els.backToTop.classList.toggle('visible', !state.editing && scrollTop > Math.min(460, readerHeight * .55));
@@ -7861,7 +8188,7 @@ function scheduleRecoverySnapshot(performance = documentPerformanceProfile(codeE
       reportSilentError(error, 'document.recovery-save');
       if (requestedSession === state.documentSession && state.recoveryWarningSession !== requestedSession) {
         state.recoveryWarningSession = requestedSession;
-        showToast(state.language === 'en' ? 'Recovery backup failed. Please save your document now.' : '异常恢复备份失败，请立即手动保存文档。', 'warning');
+        showToast(t('backupWriteFailed'), 'warning');
       }
     }
   }, performance.recoveryDelay);
@@ -8053,6 +8380,9 @@ Object.assign(translations['zh-CN'],{
  parserLimitHint:'此文档的部分 Markdown 超出解析器限制，已显示完整原文。原文件未修改，可在源码模式中编辑。',
  tocParserLimit:'当前内容超出目录解析限制。正文仍可编辑，修改内容后可重新生成目录。',
  refreshAccessHint:'暂时没有权限读取磁盘上的文档，已保留当前内容。请检查文件权限；恢复后切回本窗口即可刷新。',
+  refreshBusyHint: "文件被其他程序占用，当前内容已保留。解除占用后，切回本窗口即可刷新。",
+  notRegularDocument: "所选路径不是普通文件。请选择文档文件或有效的 TextBundle 文档包。",
+  updateCatalogTimedOut: "获取版本信息超时，尚未开始下载。请检查网络后重试。",
  clipboardSvgHint:'剪贴板里是 SVG 矢量图。请复制为 PNG，或将 SVG 保存为文件后用「本地附件」插入。',
  embeddedRasterHint:'此图片不能直接内嵌。请转换为 PNG；SVG 也可切换到「本地附件」后以文件插入。',
  aiServiceUnavailableHint:'AI 服务暂时不可用（HTTP 503）。可稍后手动重试。',
@@ -8066,6 +8396,9 @@ Object.assign(translations.en,{
  parserLimitHint:'Part of this Markdown exceeds the parser limit. The full source is shown. The original file is unchanged and can be edited in source mode.',
  tocParserLimit:'The current content exceeds the outline parser limit. You can still edit the document; its outline can be rebuilt after an edit.',
  refreshAccessHint:'Cannot read the file from disk with the current permissions. The open document is unchanged. Check file permissions and return to this window to refresh.',
+  refreshBusyHint: "File in use. The open document is unchanged. Return to this window after the file is released to refresh it.",
+  notRegularDocument: "Not a regular file. Select a document or a valid TextBundle package.",
+  updateCatalogTimedOut: "Version check timed out. The download has not started. Check your connection and try again.",
  clipboardSvgHint:'The clipboard contains an SVG. Copy it as PNG, or save the SVG as a file and insert it using local attachments.',
  embeddedRasterHint:'This image cannot be embedded. Convert it to PNG, or insert an SVG file using local attachments.',
  aiServiceUnavailableHint:'The AI service is temporarily unavailable (HTTP 503). Try again later.',
@@ -8418,7 +8751,7 @@ function renderLightweightTable(container, source, definitions) {
     } else if (kind === 'remote' && ref.startsWith('//')) image.setAttribute('src', 'https:' + ref);
     image.loading = 'lazy';
     image.decoding = 'async';
-    if(kind)decorateTableImage(image,ref,state.language==='en'?{view:'View image',size:'Adjust size'}:{view:'查看大图',size:'调整尺寸'});
+    if (kind) decorateTableImage(image, ref, { view: t('tableViewImage'), size: t('tableSizeImage') });
   }
   for (const element of content.querySelectorAll('[data-md-color]')) {
     const color = textColorValue(element.dataset.mdColor);
@@ -8475,19 +8808,20 @@ function renderEditorPreview(content = state.currentFile?.content || '', { reser
   }
 }
 
-function renderCurrentDocument(presentation = null, reuseImages = null) {
-  cancelReadingPositionRestore();
+function renderCurrentDocument(presentation = null, reuseImages = null, {preservePlaying = false} = {}) {
+  const keepPlayer = preservePlaying && Boolean(els.content.querySelector('video.qm-local-video__player'));
+  if (!keepPlayer) cancelReadingPositionRestore();
   const doc = state.currentFile;
   if (!doc) return;
   // Identity must follow the opened document even if rendering fails.
   els.breadcrumb.innerHTML = `<span>${escapeHtml(doc.packageDirectory || doc.directory)}</span><i>›</i><strong>${escapeHtml(doc.name)}</strong>`;
   try {
-    renderMarkdownTo(els.content, doc, doc.content, presentation, null, null, reuseImages);
+    if (!keepPlayer) renderMarkdownTo(els.content, doc, doc.content, presentation, null, null, reuseImages);
     const words = documentWordCount(doc.content);
     const minutes = Math.max(1, Math.ceil(words / 300));
     els.readingTime.textContent = t('readingTime', {
       minutes,
-      words: words.toLocaleString(state.language === 'en' ? 'en-US' : 'zh-CN')
+      words: (state.language === 'ja' || state.language.startsWith('zh') ? documentSourceCharacterCount(doc.content) : words).toLocaleString(state.language)
     });
     renderToc();
     renderFileList();
@@ -8572,8 +8906,11 @@ async function readDocumentForOpen(request, read, options = {}) {
   } finally { loading.finish(); }
 }
 
-function displayDocument(doc, { addToLibrary = true, presentation = null } = {}) {
+function displayDocument(doc, { addToLibrary = true, presentation = null, destination = null } = {}) {
   if (!doc?.path) return;
+  if (!destination && !sameDocumentPath(state.currentFile?.path,doc.path)) navigation.visit(readingHistory.capture());
+  readingHistory.save();
+  globalThis.CSS?.highlights?.delete('library-hit');
   comparison.close(false);
   cancelEditorPresentationChange();
   cancelReadingPositionRestore();
@@ -8629,11 +8966,14 @@ function displayDocument(doc, { addToLibrary = true, presentation = null } = {})
   setDirty(false);
   // Switching documents must not animate through the old scroll position
   // and trigger unrelated image reads along the way.
-  $('.reader-pane').scrollTo({ top: 0, behavior: 'instant' });
+  const session = state.documentSession;
+  cancelReadingPositionRestore = readingHistory.restore(doc, () => session === state.documentSession && !state.editing,destination);
+  navigation.refresh();
 }
 
 function closePreview() {
   if (!maybeDiscardChanges()) return;
+  readingHistory.save();
   comparison.close(false);
   cancelEditorPresentationChange();
   documentLoading?.cancel();
@@ -8748,19 +9088,21 @@ async function newFile() {
   }
 }
 
-async function loadFile(filePath, { fragment = '' } = {}) {
+async function loadFile(filePath, { fragment = '', destination = null } = {}) {
   if (!maybeDiscardChanges()) return;
   const request = beginDocumentOpen();
   try {
-    const doc = await readDocumentForOpen(request, () => window.quilliteMarkdown.openRecentFile(filePath));
+    const doc = await readDocumentForOpen(request, () => window.quilliteMarkdown.openRecentFile(filePath), {destination});
     if (doc?.path) {
-      if (fragment) scrollDocumentLinkTarget(els.content, fragment);
+      if (fragment) scrollDocumentLinkTarget(els.content, fragment, true);
+      return doc;
     }
   } catch (error) {
     if (request.id !== state.documentOpenRequest || request.session !== state.documentSession) return;
     if (isMissingDocumentError(error)) {
       await refreshLibraryFileStatuses();
       showToast(t('recentMissingTitle'), 'warning');
+      if (destination) return 'missing';
       return;
     }
     if (isMacAccessNotGrantedError(error)) {
@@ -8850,7 +9192,18 @@ async function refreshCurrentFileFromDisk() {
       missingCurrentFilePath = '';
     }
     readingFile = true;
-    const refreshed = await window.quilliteMarkdown.readFile(requestedPath);
+    let refreshed;
+    try {
+      refreshed = await window.quilliteMarkdown.readFile(requestedPath);
+    } catch (error) {
+      // Editors and sync clients may briefly hold an exclusive Windows lock.
+      // Keep the request coalesced and never retry against a changed session.
+      if (!diagnosticErrorMessage(error).startsWith('DOCUMENT_READ_BUSY:')) throw error;
+      if (!stillCurrent()) return;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      if (!stillCurrent()) return;
+      refreshed = await window.quilliteMarkdown.readFile(requestedPath);
+    }
     readingFile = false;
     if (!stillCurrent()) return;
     refreshAccessNoticeSession = null;
@@ -8881,9 +9234,15 @@ async function refreshCurrentFileFromDisk() {
     // Only native read codes classify this bridge call. Filenames and
     // downstream rendering errors are never evidence of missing permissions.
     const readCode = readingFile ? diagnosticErrorMessage(error).split(':', 1)[0] : '';
-    if (readCode === 'DOCUMENT_READ_DENIED') {
-      if (refreshAccessNoticeSession !== requestedSession) showToast(t('refreshAccessHint'), 'warning');
-      refreshAccessNoticeSession = requestedSession;
+    if (readCode === 'DOCUMENT_READ_DENIED' || readCode === 'DOCUMENT_READ_BUSY' || readCode === 'DOCUMENT_READ_NOT_REGULAR') {
+      const notice = readCode + ':' + requestedSession;
+      if (refreshAccessNoticeSession !== notice) {
+        const key = readCode === 'DOCUMENT_READ_BUSY' ? 'refreshBusyHint'
+          : readCode === 'DOCUMENT_READ_NOT_REGULAR' ? 'notRegularDocument' : 'refreshAccessHint';
+        showToast(t(key), 'warning');
+        if (readCode !== 'DOCUMENT_READ_DENIED') reportSilentError(error, 'document.refresh');
+      }
+      refreshAccessNoticeSession = notice;
       return;
     }
     if (readCode === 'DOCUMENT_READ_MISSING') {
@@ -9065,6 +9424,7 @@ async function toggleEditor(forceEditing) {
     cancelReadingPositionRestore();
     if (!nextEditing) cancelEditorPresentationChange();
     if (nextEditing) {
+      readingHistory.save();
       readingPosition = {
         session: requestedSession,
         ...captureReadingPosition($('.reader-pane'), els.content)
@@ -9073,8 +9433,8 @@ async function toggleEditor(forceEditing) {
       readingPosition = { session: requestedSession, ...captureEditorPosition(codeEditor) };
     }
     state.compactTocOpen = false;
-    clearTimeout(outlineRefreshTimer);
-    outlineDocument = null; outlineHeadings = [];
+    followOutlineCaret = false;
+    resetEditorOutline();
     state.editing = nextEditing;
     if(nextEditing && comparison.translationActive()) comparison.close(false);
     scheduleFormatToolbarLayout();
@@ -9166,12 +9526,45 @@ function syncDocumentIdentity() {
 }
 
 let renameSession = null;
+async function inspectRename(request) {
+  const panel = $('#renameImpact');
+  panel.textContent = t('renameNoRoot');
+  $('#confirmRenameDocument').disabled = false;
+  if (!pathIsInsideRoot(request.path)) return;
+  request.checking = true;
+  $('#confirmRenameDocument').disabled = true;
+  panel.textContent = t('renameScanning');
+  try {
+    const result = await window.quilliteMarkdown.inspectRenameReferences(request.path);
+    if (renameSession !== request) return;
+    if (!result) { panel.textContent = t('scanPartial'); return; }
+    const hits = result.references || [];
+    panel.textContent = t('renameLinks', {count:hits.length}) + (result.partial ? ' ' + t('scanPartial') : '');
+    if (hits.length) {
+      const list = document.createElement('ul');
+      for (const hit of hits) {
+        const row = document.createElement('li');
+        row.textContent = hit.file + ':' + hit.line;
+        list.append(row);
+      }
+      panel.append(list);
+    }
+  } catch {
+    if (renameSession === request) panel.textContent = t('scanPartial');
+  } finally {
+    if (renameSession === request) {
+      request.checking = false;
+      $('#confirmRenameDocument').disabled = false;
+    }
+  }
+}
 function openRenameDocument() {
   if (!state.currentFile || state.currentFile.readOnly || state.saving || state.documentConflict) return;
   if (state.currentFile.bundleKind) { showToast(t('bundleRenameUnsupported'), 'info'); return; }
   renameSession = { session: state.documentSession, path: state.currentFile.path, revision: state.currentFile.revision };
   $('#renameDocumentName').value = state.currentFile.name;
   $('#renameDocumentStatus').textContent = '';
+  void inspectRename(renameSession);
   $('#renameDocumentDialog').classList.remove('hidden');
   document.body.classList.add('dialog-open');
   requestAnimationFrame(() => { $('#renameDocumentName').focus(); $('#renameDocumentName').select(); });
@@ -9186,7 +9579,7 @@ function closeRenameDocument() {
 }
 
 async function confirmRenameDocument() {
-  if (!renameSession || state.saving) return;
+  if (!renameSession || renameSession.checking || state.saving) return;
   const request = renameSession;
   if (request.session !== state.documentSession || request.path !== state.currentFile?.path) { closeRenameDocument(); return; }
   state.saving = true;
@@ -9194,6 +9587,11 @@ async function confirmRenameDocument() {
   $('#cancelRenameDocument').disabled = true;
   try {
     const renamed = await window.quilliteMarkdown.renameDocument(request.path, $('#renameDocumentName').value, request.revision);
+    let noteConflict=false;
+    state.navigation?.rename(request.path,renamed.path);
+    state.readingMemory?.rename(request,renamed);
+    try { migrateReadingNotes(request,renamed,document.documentElement.dataset.platform==='windows'); }
+    catch { noteConflict=true; }
     if (request.session !== state.documentSession) return;
     // Keep current edits, the saved baseline and undo history; only identity changes.
     const content = state.editing ? editorContent() : state.currentFile.content;
@@ -9214,7 +9612,8 @@ async function confirmRenameDocument() {
     renderFileList();
     if (!state.editing) renderCurrentDocument();
     scheduleRecoverySnapshot();
-    showToast(t(renamed.warning ? 'renameRecordsWarning' : 'renameDone'), renamed.warning ? 'warning' : 'success');
+    showToast(t(noteConflict ? 'noteConflict' : renamed.warning ? 'renameRecordsWarning' : 'renameDone'),
+      renamed.warning || noteConflict ? 'warning' : 'success');
     state.saving = false;
     closeRenameDocument();
   } catch (error) {
@@ -9617,13 +10016,13 @@ async function saveDocument(saveAs = false, options = {}) {
       return;
     }
     if (String(error).includes('DOCUMENT_TOO_LARGE')) {
-      showToast(state.language === 'en' ? 'This document exceeds the 64 MiB limit. Your edits are retained; split the document before saving.' : '文档超过 64 MiB 支持上限。编辑内容已保留，请拆分文档后保存。', 'warning');
+      showToast(t('saveSizeExceeded'), 'warning');
       return;
     }
     if (String(error).includes('DOCUMENT_SAFE_SAVE_ACCESS') || String(error).includes('DOCUMENT_METADATA_REQUIRES_COPY')) {
       state.saveAsRequired = true;
       els.editorSaveState.textContent = t('saveAsRequired');
-      showToast(state.language === 'en' ? 'Safe saving requires folder access or metadata support. The original is unchanged; save a copy in another authorized folder.' : '当前目录权限或文件特殊属性不支持安全保存。原文件未更改，请另存副本到已授权目录。', 'warning');
+      showToast(t('safeSaveCopy'), 'warning');
       return;
     }
     if (/DOCUMENT_COPY_EXISTS|PORTABLE_|DOCUMENT_COPY_EDITOR_CHANGED/.test(String(error))) {
@@ -9821,7 +10220,7 @@ async function cleanRenderedHTMLForExport(container) {
 
 function expandExportTemplate(template) {
   const title = state.currentFile?.name?.replace(/\.[^.]+$/, '') || t('untitledDocument');
-  const date = new Intl.DateTimeFormat(state.language === 'en' ? 'en' : 'zh-CN').format(new Date());
+  const date = new Intl.DateTimeFormat(state.language).format(new Date());
   return String(template || '').replaceAll('{title}', title).replaceAll('{date}', date).replaceAll('{page}', '1');
 }
 
@@ -10192,7 +10591,7 @@ function exportPageBoxContent(template) {
   if (!template) return '';
   const expanded = String(template)
     .replaceAll('{title}', state.currentFile?.name?.replace(/\.[^.]+$/, '') || t('untitledDocument'))
-    .replaceAll('{date}', new Intl.DateTimeFormat(state.language === 'en' ? 'en' : 'zh-CN').format(new Date()));
+    .replaceAll('{date}', new Intl.DateTimeFormat(state.language).format(new Date()));
   return expanded.split('{page}')
     .map((part, index) => `${index ? ' counter(page) ' : ''}${JSON.stringify(part)}`)
     .join('');
@@ -10686,7 +11085,7 @@ function runDocumentHeaderAction(action) {
 
 function openExternal(url) {
   return openExternalSafely(url, value => window.quilliteMarkdown.openExternal(value), () => {
-    showToast(state.language === 'en' ? 'Unable to open this link. Check the address and your default browser.' : '无法打开此链接，请检查地址和默认浏览器设置。', 'error');
+    showToast(!state.language.startsWith('zh') ? 'Unable to open this link. Check the address and your default browser.' : '无法打开此链接，请检查地址和默认浏览器设置。', 'error');
   });
 }
 
@@ -10696,7 +11095,7 @@ function bindDocumentActions(container = els.content, reference = null) {
     try {
       await navigator.clipboard.writeText(code);
     } catch {
-      showToast(state.language === 'en' ? 'Copy failed. Focus this window and try again.' : '未能复制，请点回轻阅窗口后重试。', 'warning');
+      showToast(!state.language.startsWith('zh') ? 'Copy failed. Focus this window and try again.' : '未能复制，请点回轻阅窗口后重试。', 'warning');
       return;
     }
     button.textContent = t('copied');
@@ -10719,7 +11118,7 @@ function bindDocumentActions(container = els.content, reference = null) {
       } else if (target.kind === 'document') {
         void loadFile(target.path, { fragment: target.fragment });
       } else {
-        showToast(state.language === 'en' ? 'Unsupported document link. Use a local Markdown/text file or an HTTP(S) address.' : '不支持此链接，请使用本地 Markdown／文本文件或 HTTP(S) 地址。', 'warning');
+        showToast(!state.language.startsWith('zh') ? 'Unsupported document link. Use a local Markdown/text file or an HTTP(S) address.' : '不支持此链接，请使用本地 Markdown／文本文件或 HTTP(S) 地址。', 'warning');
       }
     };
     link.addEventListener('click', activate);
@@ -10732,17 +11131,20 @@ function findDocumentLinkTarget(container, fragment) {
     || [...container.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(node => slugify(node.textContent, 0).replace(/-0$/, '') === fragment) : container;
 }
 
-function scrollDocumentLinkTarget(container, fragment) {
+function scrollDocumentLinkTarget(container, fragment, openedDocument = false) {
   cancelReadingPositionRestore();
   if (container === els.content) revealReaderLayout(container);
   const target = findDocumentLinkTarget(container, fragment);
-  if (target && /^H[1-6]$/.test(target.tagName) && scrollPreviewContainerToHeading(container, target.id, 'auto')) return;
+  // Opening a link to another file already recorded the previous document.
+  // Do not add the intermediate position before its fragment was applied.
+  if (!openedDocument && target && /^H[1-6]$/.test(target.tagName) && scrollPreviewContainerToHeading(container, target.id, 'auto')) return;
   const scroller = container === els.content ? $('.reader-pane') : container.closest('.editor-preview-scroll');
   if (target && scroller) {
+    if (!openedDocument && container === els.content) navigation.visit(readingHistory.capture());
     const top = scroller.scrollTop + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 28;
-    scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+    scroller.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
   } else if (fragment) {
-    showToast(state.language === 'en' ? 'The target section was not found in this document.' : '文档中未找到此链接指向的章节。', 'warning');
+    showToast(!state.language.startsWith('zh') ? 'The target section was not found in this document.' : '文档中未找到此链接指向的章节。', 'warning');
   }
 }
 
@@ -10858,6 +11260,7 @@ function performSearch() {
 }
 
 function goToSearch(delta) {
+  cancelReadingPositionRestore();
   if (!state.searchMatches.length) {
     els.searchCount.textContent = '0 / 0';
     return;
@@ -10865,6 +11268,7 @@ function goToSearch(delta) {
   state.searchMatches[state.searchIndex]?.classList.remove('current');
   state.searchIndex = (state.searchIndex + delta + state.searchMatches.length) % state.searchMatches.length;
   const target = state.searchMatches[state.searchIndex];
+  state.navigation?.visit(state.readingMemory.capture());
   target.classList.add('current');
   target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   els.searchCount.textContent = `${state.searchIndex + 1} / ${state.searchMatches.length}`;
@@ -10936,7 +11340,7 @@ function paneParticipates(element, additionallyHidden = false) {
 
 function readerSidePanelLayout() {
   const sidebarVisible = paneParticipates(els.sidebar, els.sidebar.classList.contains('collapsed'));
-  const tocVisible = !isCompactTocLayout() && paneParticipates(els.tocPanel, state.editing || els.tocPanel.classList.contains('hidden') || els.tocPanel.classList.contains('collapsed'));
+  const tocVisible = !isCompactTocLayout() && paneParticipates(els.tocPanel, els.tocPanel.classList.contains('hidden') || els.tocPanel.classList.contains('collapsed'));
   const dividerWidth = visibleElementWidth(els.sidebarResizer) + visibleElementWidth(els.tocResizer);
   const contentMinimum = state.editing ? (state.editorLayout === 'editor-only' ? 360 : 547) : 240;
   const availableWidth = Math.max(0, els.appShell.clientWidth - dividerWidth - contentMinimum);
@@ -10987,7 +11391,7 @@ function applyPaneWidths() {
 function updatePaneResizerVisibility() {
   if (!els.sidebarResizer || !els.tocResizer) return;
   els.sidebarResizer.classList.toggle('hidden', els.sidebar.classList.contains('collapsed'));
-  els.tocResizer.classList.toggle('hidden', state.editing || els.tocPanel.classList.contains('hidden') || els.tocPanel.classList.contains('collapsed'));
+  els.tocResizer.classList.toggle('hidden', isCompactTocLayout() || els.tocPanel.classList.contains('hidden') || els.tocPanel.classList.contains('collapsed'));
   els.editorResizer?.classList.toggle('hidden', !state.editing || state.editorLayout === 'editor-only');
   schedulePaneWidthRefresh();
 }
@@ -11266,9 +11670,33 @@ function activeAIModelState() {
 }
 
 function clearAIDiagnostics() {
+  ++aiDiagnosticGeneration;
+  if ((visibleAIDiagnostics && els.aiSettingsStatus.textContent === visibleAIDiagnostics.statusText)
+      || (pendingAIDiagnosticStatus && els.aiSettingsStatus.textContent === pendingAIDiagnosticStatus)) els.aiSettingsStatus.textContent = '';
+  visibleAIDiagnostics = null;
+  pendingAIDiagnosticStatus = '';
   els.aiDiagnostics.classList.add('hidden');
   els.aiDiagnosticsSummary.textContent = '';
   els.aiDiagnosticChecks.replaceChildren();
+}
+
+function refreshVisibleAIDiagnostics() {
+  if (els.aiSettingsDialog.classList.contains('hidden')) return;
+  if (pendingAIDiagnosticStatus && els.aiSettingsStatus.textContent === pendingAIDiagnosticStatus) {
+    pendingAIDiagnosticStatus = t('aiTestingConnection');
+    els.aiSettingsStatus.textContent = pendingAIDiagnosticStatus;
+  }
+  const view = visibleAIDiagnostics;
+  if (!view || els.aiDiagnostics.classList.contains('hidden')) return;
+  if (view.provider !== normalizeAIProvider(els.aiProvider.value) || view.model !== selectedAIModel()) {
+    clearAIDiagnostics();
+    return;
+  }
+  renderAIDiagnostics(view.result);
+  if (els.aiSettingsStatus.textContent === view.statusText) {
+    view.statusText = t(view.result?.success ? 'aiConnectionSuccess' : 'aiConnectionFailed');
+    els.aiSettingsStatus.textContent = view.statusText;
+  }
 }
 
 function renderAIDiagnostics(result) {
@@ -11287,14 +11715,11 @@ function renderAIDiagnostics(result) {
     title.textContent = t(labels[check?.code] || 'aiDiagnosticsTitle');
     const detail = document.createElement('small');
     const rawMessage = String(check?.message || '');
-    const lowerMessage = rawMessage.toLowerCase();
     if (status === 'success' && check?.code === 'endpoint') detail.textContent = t('aiDiagnosticEndpointOK');
     else if (status === 'success' && check?.code === 'credential') detail.textContent = t('aiDiagnosticCredentialOK');
     else if (status === 'success' && check?.code === 'models') detail.textContent = t('aiDiagnosticModelsOK', { count: Array.isArray(result?.models) ? result.models.length : 0 });
     else if (status === 'success' && check?.code === 'chat') detail.textContent = t('aiDiagnosticChatOK');
-    else if (lowerMessage.includes('http 401') || lowerMessage.includes('http 403') || lowerMessage.includes('api key')) detail.textContent = t('aiDiagnosticAuthError');
-    else if (lowerMessage.includes('http 404') || lowerMessage.includes('not found')) detail.textContent = t('aiDiagnosticNotFoundError');
-    else detail.textContent = aiReviewErrorMessage(rawMessage);
+    else detail.textContent = aiOperationErrorMessage(rawMessage, 'diagnostics');
     copy.append(title, detail);
     const duration = document.createElement('time');
     duration.textContent = Number(check?.durationMs) > 0 ? `${Math.round(check.durationMs)} ms` : '';
@@ -11476,6 +11901,7 @@ function renderAISettingsKeyUI() {
 }
 
 function syncAISelectedModel() {
+  clearAIDiagnostics();
   els.aiProviderModel.textContent = displayAIModel(selectedAIModel());
   renderAISettingsKeyUI();
 }
@@ -11561,6 +11987,7 @@ async function openAISettings(options = {}) {
 
 function closeAISettings() {
   clearAIModelAutoLoad();
+  clearAIDiagnostics();
   ++aiSettingsLoadRequest;
   ++aiModelLoadRequest;
   aiModelsLoading = false;
@@ -11635,7 +12062,7 @@ async function setDefaultAIProvider() {
     els.aiProviderModel.textContent = displayAIModel(currentAISettings.model);
     renderAISettingsKeyUI();
     const providerName = t(aiProviderConfigs[currentAISettings.provider].nameKey);
-    const message = t('aiDefaultModelChanged', { provider: providerName });
+    const message = t('aiDefaultModelChanged', { provider: providerName, model: displayAIModel(currentAISettings.model) });
     els.aiSettingsStatus.textContent = message;
     showToast(message, 'success');
   } catch (error) {
@@ -11715,7 +12142,9 @@ async function testAIConnection() {
   if ((!currentAISettings?.hasApiKey || aiSettingsEditingKey) && !requireAIKeyInput()) return;
   if (!requireAIModelInput()) return;
   clearAIDiagnostics();
-  els.aiSettingsStatus.textContent = t('aiTestingConnection');
+  const generation = aiDiagnosticGeneration;
+  pendingAIDiagnosticStatus = t('aiTestingConnection');
+  els.aiSettingsStatus.textContent = pendingAIDiagnosticStatus;
   const button = $('#testAIConnection');
   button.disabled = true;
   const session = aiSettingsLoadRequest, listRequest = aiModelLoadRequest;
@@ -11723,7 +12152,7 @@ async function testAIConnection() {
     const provider = normalizeAIProvider(els.aiProvider.value);
     const model = selectedAIModel();
     const diagnosis = await window.quilliteMarkdown.diagnoseAIProvider({ ...aiSettingsInput(), provider, model });
-    if (session !== aiSettingsLoadRequest || listRequest !== aiModelLoadRequest || provider !== normalizeAIProvider(els.aiProvider.value)) return;
+    if (generation !== aiDiagnosticGeneration || session !== aiSettingsLoadRequest || listRequest !== aiModelLoadRequest || provider !== normalizeAIProvider(els.aiProvider.value) || model !== selectedAIModel()) return;
     const diagnosedModels = [...new Set((Array.isArray(diagnosis?.models) ? diagnosis.models : []).filter(item => typeof item === 'string' && item.trim()).map(item => item.trim()))];
     if (diagnosedModels.length) {
       rememberVerifiedModels(provider, diagnosedModels);
@@ -11736,9 +12165,11 @@ async function testAIConnection() {
     renderAIDiagnostics(diagnosis);
     renderAISettingsKeyUI();
     els.aiSettingsStatus.textContent = t(diagnosis?.success ? 'aiConnectionSuccess' : 'aiConnectionFailed');
+    visibleAIDiagnostics = { result: diagnosis, provider, model, statusText: els.aiSettingsStatus.textContent };
   } catch (error) {
-    if (session === aiSettingsLoadRequest && listRequest === aiModelLoadRequest) els.aiSettingsStatus.textContent = `${t('aiConnectionFailed')}: ${aiErrorMessage(error)}`;
+    if (generation === aiDiagnosticGeneration && session === aiSettingsLoadRequest && listRequest === aiModelLoadRequest) els.aiSettingsStatus.textContent = `${t('aiConnectionFailed')}: ${aiOperationErrorMessage(error, 'diagnostics')}`;
   } finally {
+    if (generation === aiDiagnosticGeneration) pendingAIDiagnosticStatus = '';
     button.disabled = false;
   }
 }
@@ -12675,19 +13106,21 @@ function startAIReviewProgress() {
   aiReviewProgressTimer = window.setInterval(updateAIReviewProgress, 500);
 }
 
-function aiReviewErrorMessage(error) {
-  const message = aiErrorMessage(error);
-  const lower = message.toLowerCase();
-  if (lower.includes('deadline exceeded') || lower.includes('timeout') || lower.includes('timed out')) {
-    return state.language === 'en' ? 'The model took too long to respond. Retry or choose a faster model.' : '模型响应超时，请重试或选择响应更快的模型。';
-  }
-  if (lower.includes('unreadable response') || lower.includes('unsupported message format') || lower.includes('usable document review') || lower.includes('invalid response')) {
-    return state.language === 'en' ? 'The model returned an incompatible result even after automatic repair. Retry or choose another model.' : '模型返回格式异常，自动修复后仍无法读取。请重试或更换模型。';
-  }
-  if (lower.includes('api key')) {
-    return state.language === 'en' ? 'The API Key is missing or invalid. Check it in Settings.' : 'API Key 缺失或无效，请在“设置”中检查。';
-  }
-  return message;
+// Diagnose only tests the configured service; it does not run document-review
+// parsing or repair. Match the original error, never an already translated label.
+function aiOperationErrorMessage(error, operation) {
+  const raw = diagnosticErrorMessage(error).replace(/^Error:\s*/i, '').trim();
+  const known = aiErrorMessage(raw);
+  if (known !== raw) return known; // Stable provider/limit codes take priority.
+  if (/\b(?:deadline exceeded|timeout|timed out)\b/i.test(raw)) return t('aiRequestTimeout');
+  if (/\b(?:no such host|host not found|connection refused|network is unreachable)\b/i.test(raw)) return t('aiNetworkUnreachable');
+  if (/\b(?:HTTP (?:401|403)\b|invalid api key\b)/i.test(raw)) return t('aiDiagnosticAuthError');
+  if (/\b(?:an? )?api key is required\b/i.test(raw)) return t('aiKeyRequired');
+  if (operation === 'diagnostics' && /\bHTTP 404\b/i.test(raw)) return t('aiDiagnosticNotFoundError');
+  if (operation === 'review' && /did not return a usable document review/i.test(raw)) return t('aiIncompleteReplyHint');
+  if (/unreadable response|unsupported message format|invalid response/i.test(raw)) return t('aiUnreadableReply');
+  if (/returned no choices/i.test(raw)) return t('aiEmptyReplyHint');
+  return raw; // Keep specific service errors; an arbitrary "not found" is not an HTTP 404.
 }
 
 async function openAIDocumentReview() {
@@ -12753,7 +13186,8 @@ async function runAIDocumentReview() {
     return;
   }
   if (!els.aiReviewConsent.checked) {
-    els.aiReviewStatus.textContent = t('aiNeedCloudConsent');
+    // The review is for the whole document, not the selection in AI Edit.
+    els.aiReviewStatus.textContent = t('aiReviewConsent');
     els.aiReviewConsent.focus();
     return;
   }
@@ -12818,7 +13252,7 @@ async function runAIDocumentReview() {
   } catch (error) {
     if (requestID !== aiReviewRequest) return;
     stopAIReviewProgress();
-    els.aiReviewStatus.textContent = `${t('aiReviewRequestFailed')}: ${aiReviewErrorMessage(error)}`;
+    els.aiReviewStatus.textContent = `${t('aiReviewRequestFailed')}: ${aiOperationErrorMessage(error, 'review')}`;
     setAIReviewEmptyState('aiReviewFailedTitle', 'aiReviewFailedHint');
     els.runAIReview.classList.add('hidden');
     els.rerunAIReview.classList.remove('hidden');
@@ -12878,6 +13312,11 @@ function applySelectedAIReviewSuggestions() {
   showToast(t('aiReviewApplied', { count }), 'success', 4200);
 }
 
+let feedbackGeneration = 0, feedbackPickerActive = false;
+function feedbackFailureText(error, fallback) {
+  const key = feedbackErrorLabel(error, fallback);
+  return key ? t(key) : error?.message || t(fallback);
+}
 function renderFeedbackImages() {
   els.feedbackImageList.replaceChildren();
   state.feedbackImages.forEach((image, index) => {
@@ -12887,7 +13326,7 @@ function renderFeedbackImages() {
     const name = document.createElement('strong');
     const size = document.createElement('small');
     name.textContent = image.name;
-    size.textContent = `${Math.max(1, Math.round(Number(image.size || 0) / 1024))} KB`;
+    size.textContent = `${Math.max(1, Math.round(image.size / 1024))} KiB`;
     details.append(name, size);
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -12901,6 +13340,9 @@ function renderFeedbackImages() {
 }
 
 async function openFeedback() {
+  const generation = ++feedbackGeneration;
+  feedbackPickerActive = false;
+  $('#submitFeedback').disabled = false;
   state.feedbackImages = [];
   renderFeedbackImages();
   els.feedbackForm.reset();
@@ -12909,18 +13351,22 @@ async function openFeedback() {
   $('#feedbackMessageStatus').textContent = '';
   els.feedbackDialog.classList.remove('hidden');
   document.body.classList.add('dialog-open');
+  let info;
   try {
-    state.feedbackSystemInfo = await window.quilliteMarkdown.getFeedbackSystemInfo();
+    info = await window.quilliteMarkdown.getFeedbackSystemInfo();
   } catch {
-    state.feedbackSystemInfo = { appVersion: '3.4.0', os: 'windows', systemVersion: '—' };
+    info = { appVersion: '3.5.0', systemVersion: '—' };
   }
-  $('#feedbackAppVersion').textContent = state.feedbackSystemInfo?.appVersion || '3.4.0';
+  if (generation !== feedbackGeneration) return;
+  state.feedbackSystemInfo = info;
+  $('#feedbackAppVersion').textContent = state.feedbackSystemInfo?.appVersion || '3.5.0';
   $('#feedbackSystemVersion').textContent = state.feedbackSystemInfo?.systemVersion || '—';
-  requestAnimationFrame(() => $('#feedbackMessage').focus());
+  requestAnimationFrame(() => { if (generation === feedbackGeneration) $('#feedbackMessage').focus(); });
 }
 
 function closeFeedback() {
   if (els.feedbackDialog.classList.contains('hidden')) return;
+  ++feedbackGeneration;
   els.feedbackDialog.classList.add('hidden');
   document.body.classList.remove('dialog-open');
   state.feedbackImages = [];
@@ -12928,27 +13374,31 @@ function closeFeedback() {
 }
 
 async function chooseFeedbackImages() {
+  if (feedbackPickerActive || $('#submitFeedback').disabled || els.feedbackDialog.classList.contains('hidden')) return;
+  const generation = feedbackGeneration;
+  feedbackPickerActive = true;
   try {
     const selected = await window.quilliteMarkdown.selectFeedbackImages();
-    if (!selected?.length) return;
-    const byPath = new Map(state.feedbackImages.map(image => [image.path, image]));
-    selected.forEach(image => byPath.set(image.path, image));
-    state.feedbackImages = [...byPath.values()].slice(0, 5);
+    if (generation !== feedbackGeneration || !selected?.length) return;
+    state.feedbackImages = mergeFeedbackImages(state.feedbackImages, selected);
     renderFeedbackImages();
   } catch (error) {
-    showToast(error?.message || t('feedbackImageSelectFailed'), 'error');
+    if (generation === feedbackGeneration) showToast(feedbackFailureText(error, 'feedbackImageSelectFailed'), 'error');
+  } finally {
+    if (generation === feedbackGeneration) feedbackPickerActive = false;
   }
 }
 
 async function submitFeedbackForm(event) {
   event.preventDefault();
+  const generation = feedbackGeneration, submit = $('#submitFeedback');
+  if (submit.disabled || feedbackPickerActive || els.feedbackDialog.classList.contains('hidden')) return;
   const message = $('#feedbackMessage').value.trim();
-  if (message.length < 5) {
+  if ([...message].length < 5) {
     $('#feedbackMessageStatus').textContent = t('feedbackNeedDescription');
     $('#feedbackMessage').focus();
     return;
   }
-  const submit = $('#submitFeedback');
   submit.disabled = true;
   $('#feedbackMessageStatus').textContent = t('feedbackSubmitting');
   try {
@@ -12957,14 +13407,15 @@ async function submitFeedbackForm(event) {
       message,
       email: $('#feedbackEmail').value.trim(),
       phone: $('#feedbackPhone').value.trim(),
-      imagePaths: state.feedbackImages.map(image => image.path)
+      imagePaths: mergeFeedbackImages([], state.feedbackImages).map(image => image.path)
     });
+    if (generation !== feedbackGeneration) return;
     closeFeedback();
     showToast(t('feedbackSubmitted'), 'success', 6200);
   } catch (error) {
-    $('#feedbackMessageStatus').textContent = error?.message || t('feedbackSubmitFailed');
+    if (generation === feedbackGeneration) $('#feedbackMessageStatus').textContent = feedbackFailureText(error, 'feedbackSubmitFailed');
   } finally {
-    submit.disabled = false;
+    if (generation === feedbackGeneration) submit.disabled = false;
   }
 }
 
@@ -13007,7 +13458,7 @@ function renderUpdateDialogContent(info) {
   const unsafeWindowsUninstaller = info.manualInstallReason === 'windows-unsafe-uninstaller';
   const portableWindows = info.manualInstallReason === 'windows-portable';
   $('#updateTitle').textContent = unsafeWindowsUninstaller && !info.available ? t('installerRepairRequired') : t('updateAvailable');
-  $('#currentVersion').textContent = info.currentVersion || '3.4.0';
+  $('#currentVersion').textContent = info.currentVersion || '3.5.0';
   $('#latestVersion').textContent = info.latestVersion || '';
   $('#updateReleaseName').textContent = info.releaseName || `v${info.latestVersion || ''}`;
   const notesElement = $('#releaseNotes');
@@ -13134,29 +13585,6 @@ function scheduleAutomaticUpdateCheck() {
   }, 1200);
 }
 
-function openFirstRunLanguageDialog() {
-  els.firstRunLanguageDialog.classList.remove('hidden');
-  document.body.classList.add('dialog-open');
-  requestAnimationFrame(() => els.firstRunLanguageDialog.querySelector('[data-first-run-language="zh-CN"]')?.focus());
-}
-
-async function completeFirstRunLanguage(language) {
-  const buttons = els.firstRunLanguageDialog.querySelectorAll('[data-first-run-language]');
-  buttons.forEach(button => { button.disabled = true; });
-  try {
-    await setLanguage(language, true, true);
-    els.firstRunLanguageDialog.classList.add('hidden');
-    document.body.classList.remove('dialog-open');
-    showToast(t('languageChanged'), 'success');
-    await offerRecoverySnapshot();
-    scheduleAutomaticUpdateCheck();
-  } catch (error) {
-    reportSilentError(error, 'language.first-run');
-    console.warn('Unable to save first-run language:', error);
-    buttons.forEach(button => { button.disabled = false; });
-    showToast(t('languageSaveFailed'), 'error');
-  }
-}
 
 function closeRecoveryDialog(clearPending = false) {
   els.recoveryDialog.classList.add('hidden');
@@ -13177,7 +13605,7 @@ function reviewRecoverySnapshot() {
 function recoveryTimestamp(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value || '');
-  return new Intl.DateTimeFormat(state.language === 'en' ? 'en-US' : 'zh-CN', {
+  return new Intl.DateTimeFormat(state.language, {
     dateStyle: 'medium', timeStyle: 'short'
   }).format(date);
 }
@@ -13495,8 +13923,9 @@ async function startDownloadAndUpdate() {
     $('#updateProgress').classList.add('hidden');
     $('#applyUpdate').disabled = false;
     $('#openUpdatePage').disabled = false;
-    const message = String(error);
-    const key = /UPDATE_DOWNLOAD_INTERRUPTED/i.test(message) ? 'updateInterrupted'
+    const message = String(error?.message ?? error);
+    const key = message.startsWith('UPDATE_CATALOG_TIMEOUT:') ? 'updateCatalogTimedOut'
+      : /UPDATE_DOWNLOAD_INTERRUPTED/i.test(message) ? 'updateInterrupted'
       : /timeout|timed out|deadline exceeded/i.test(message) ? 'updateTimedOut' : 'updateFailed';
     showToast(t(key), 'error', 12000);
   }
@@ -13513,7 +13942,9 @@ async function loadInitialDocument(request) {
   } catch (error) {
     if (!canApplyDocumentOpen(request)) return;
     reportSilentError(error, 'document.open-initial');
-    showToast(t(isMissingDocumentError(error) ? 'recentMissingTitle' : 'openFailed'), 'warning');
+    const key = String(error?.message ?? error).startsWith('DOCUMENT_READ_NOT_REGULAR:') ? 'notRegularDocument'
+      : isMissingDocumentError(error) ? 'recentMissingTitle' : 'openFailed';
+    showToast(t(key), 'warning');
   }
 }
 
@@ -13538,8 +13969,12 @@ async function initialize() {
   setEditorLayout(state.editorLayout, true);
   scheduleMacWindowModeSync();
   const updatePreferenceEpoch = state.updateDismissEpoch;
+  const languageEpoch = state.languageChoiceEpoch;
   const prefs = await window.quilliteMarkdown.getPreferences();
   applyUpdateReminderPreferences(prefs, updatePreferenceEpoch);
+  if (languageEpoch === state.languageChoiceEpoch && !state.languageChoiceEpoch) {
+    await setLanguage(prefs.language || state.languagePreference || 'system', true, false);
+  }
   await setFontFamily(prefs.fontFamily || 'system', true, false);
   syncBodyTypography(prefs.bodyTypography);
   state.usageAnalytics = prefs.usageAnalytics !== false;
@@ -13549,8 +13984,6 @@ async function initialize() {
   } catch (error) {
     console.warn('Unable to load image upload settings', error);
   }
-  const needsLanguageSelection = await window.quilliteMarkdown.needsLanguageSelection();
-  setLanguage(prefs.language || state.language, true, !needsLanguageSelection);
   const openedDuringStartup = [...state.recentFiles];
   const pinnedDuringStartup = [...state.pinnedRecentFiles];
   applyLibraryPreferences(prefs);
@@ -13566,11 +13999,8 @@ async function initialize() {
   setSidebarMode(state.sidebarMode === 'explorer' && !state.root ? 'recent' : state.sidebarMode);
   await loadInitialDocument(initialRequest);
   if (initialExplorerRequest === state.explorerRequest) restoreExplorerAfterFirstPaint(savedExplorerRoot);
-  if (needsLanguageSelection) openFirstRunLanguageDialog();
-  else {
-    await offerRecoverySnapshot();
-    scheduleAutomaticUpdateCheck();
-  }
+  await offerRecoverySnapshot();
+  scheduleAutomaticUpdateCheck();
 }
 
 $('#newFileButton').addEventListener('click', newFile);
@@ -13639,12 +14069,13 @@ els.accentMenu.addEventListener('click', event => {
   $('#accentButton').focus();
 });
 els.backToTop.addEventListener('click', () => {
+  navigation.visit(readingHistory.capture());
   cancelReadingPositionRestore();
   $('.reader-pane').scrollTo({ top: 0, behavior: 'smooth' });
 });
 els.editButton.addEventListener('click', () => toggleEditor());
 $('#renameDocumentButton').addEventListener('click', openRenameDocument);
-$('#editorDocumentLocation').addEventListener('click', () => { if (state.currentFile) window.quilliteMarkdown.showInFolder(state.currentFile.path).catch(error => showToast(t('renameFailed'), 'error')); });
+$('#editorDocumentLocation').addEventListener('click', () => { if (state.currentFile) revealFileInFolder(state.currentFile.path); });
 $('#cancelRenameDocument').addEventListener('click', closeRenameDocument);
 $('#confirmRenameDocument').addEventListener('click', confirmRenameDocument);
 $('#renameDocumentDialog').addEventListener('keydown', event => {
@@ -13694,6 +14125,23 @@ els.fileList.addEventListener('keydown', event => {
   if (event.target.closest('.pin-drag-handle')) handlePinnedKeyboardReorder(event);
 });
 const librarySearchInput = $('#librarySearchInput');
+const excerpts=installExcerpts({list:els.fileList,search:state.librarySearch,draft:draftAt,open:openLibraryHit,
+  t,notify:showToast,api:window.quilliteMarkdown,redraw:renderSearchProgress});
+$('#searchInFolder').addEventListener('click',async()=>{
+  if (!state.root) {
+    const request=++state.explorerRequest;
+    try {
+      const folder=await window.quilliteMarkdown.openFolder();
+      if (!folder || request!==state.explorerRequest) return;
+      if (!folder.root || folder.document) {showToast(t('folderOpenFailed'),'warning');return;}
+      state.root=folder.root;
+      state.explorerFiles=folder.files;
+      state.librarySearch.key='';
+    } catch {showToast(t('folderOpenFailed'),'warning');return;}
+  }
+  setSidebarMode('explorer');
+  librarySearchInput.focus();
+});
 function updateLibraryQuery() {
   if (state.librarySearch.query === librarySearchInput.value) return;
   cancelPinnedPointerReorder();
@@ -13737,6 +14185,14 @@ els.compactTocButton.addEventListener('click', () => {
   else setWideTocCollapsed(false);
 });
 els.compactTocBackdrop.addEventListener('click', () => setCompactTocOpen(false, true));
+els.pinEditorToc.addEventListener('click', () => {
+  if (!state.editing || narrowTocWindow()) return;
+  state.editorTocPinned = !state.editorTocPinned;
+  try { localStorage.setItem('editorTocPinned', String(state.editorTocPinned)); }
+  catch { /* The current window can still pin the outline. */ }
+  handleCompactTocLayoutChange();
+  if (!state.editorTocPinned) els.compactTocButton.focus({preventScroll: true});
+});
 els.closeCompactToc.addEventListener('click', () => {
   if (isCompactTocLayout()) setCompactTocOpen(false, true);
   else setWideTocCollapsed(true);
@@ -13810,6 +14266,7 @@ $('#selectFeedbackImages').addEventListener('click', chooseFeedbackImages);
 $('#feedbackMessage').addEventListener('input', event => { $('#feedbackMessageCount').textContent = `${event.target.value.length} / 4000`; });
 els.feedbackForm.addEventListener('submit', submitFeedbackForm);
 els.feedbackImageList.addEventListener('click', event => {
+  if ($('#submitFeedback').disabled) return;
   const button = event.target.closest('[data-feedback-image-index]');
   if (!button) return;
   state.feedbackImages.splice(Number(button.dataset.feedbackImageIndex), 1);
@@ -13849,8 +14306,8 @@ els.usageAnalyticsToggle.addEventListener('change', async () => {
     els.usageAnalyticsToggle.disabled = false;
   }
 });
-els.firstRunLanguageDialog.querySelectorAll('[data-first-run-language]').forEach(button => {
-  button.addEventListener('click', () => completeFirstRunLanguage(button.dataset.firstRunLanguage));
+window.addEventListener('languagechange', () => {
+  if (!changingLanguage && state.languagePreference === 'system') void setLanguage('system', true, false);
 });
 els.aboutDialog.addEventListener('click', event => {
   if (event.target === els.aboutDialog) closeAbout();
@@ -14691,6 +15148,7 @@ $('#restoreLivePreviewButton').addEventListener('click', () => {
 });
 const documentTools = createDocumentTools({
   api: window.quilliteMarkdown,
+  language: () => state.language,
   context: () => ({ language: state.language, session: state.documentSession, path: state.currentFile?.path || '', resourcePath: state.currentFile?.resourcePath, root: state.root || '', content: state.currentFile ? (state.editing ? editorContent() : state.currentFile.content) : '', dirty: state.dirty, conflict: Boolean(state.documentConflict), saving: state.saving, saveBlocked: state.saveAsRequired }),
   focus: () => $('#moreButton').focus(),
   focusDocument: () => requestAnimationFrame(() => codeEditor?.focus()),
@@ -14767,7 +15225,7 @@ els.moreMenu.addEventListener('click', event => {
   }
   const action = button?.dataset.action;
   const language = button?.dataset.language;
-  if (language) setLanguage(language);
+  if (language) void setLanguage(language);
   if (button?.dataset.fontFamily) void setFontFamily(button.dataset.fontFamily);
   if (action === 'zoom-in') setFontScale(state.fontScale + .08);
   if (action === 'zoom-out') setFontScale(state.fontScale - .08);
@@ -15231,8 +15689,52 @@ const readingTranslation=installReadingTranslation({
     return htmlToMarkdown(box.innerHTML);
   }
 });
+const readingHistory = readingMemory($('.reader-pane'), els.content, () =>
+  !state.editing && !state.dirty ? state.currentFile : null);
+state.readingMemory=readingHistory;
+const backButton=$('#readingBack'), forwardButton=$('#readingForward');
+const navigation=readingTrail(sameDocumentPath,(back,forward)=>{
+  const available=!!state.currentFile?.path && !state.dirty && !state.editing &&
+    !state.currentFile.draft && !state.currentFile.referenceKind;
+  backButton.parentElement.hidden=!available;
+  backButton.disabled=!available || !back;
+  forwardButton.disabled=!available || !forward;
+});
+state.navigation=navigation;
+new MutationObserver(navigation.refresh).observe(els.documentView,{attributes:true,attributeFilter:['class']});
+function navigateReading(back) {
+  if (state.saving || state.editing || state.dirty || (back?backButton:forwardButton).disabled) return;
+  return navigation.go(back,readingHistory.capture(),async point=>{
+    if (!sameDocumentPath(point.path,state.currentFile?.path)) {
+      const result=await loadFile(point.path,{destination:point});
+      return result==='missing' ? result : !!result?.path;
+    }
+    const session=state.documentSession;
+    cancelReadingPositionRestore();
+    globalThis.CSS?.highlights?.delete('library-hit');
+    globalThis.CSS?.highlights?.delete('mark-jump');
+    cancelReadingPositionRestore=readingHistory.restore(state.currentFile,
+      ()=>session===state.documentSession && !state.editing,point);
+    return true;
+  });
+}
+backButton.onclick=()=>navigateReading(true);
+forwardButton.onclick=()=>navigateReading(false);
+document.addEventListener('keydown',event=>{
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented ||
+      !['ArrowLeft','ArrowRight'].includes(event.key) || event.target.closest?.('input,textarea,select,[contenteditable=true]') ||
+      document.querySelector('dialog[open],.dialog-backdrop:not(.hidden)') || state.editing || !state.currentFile) return;
+  event.preventDefault();
+  void navigateReading(event.key==='ArrowLeft');
+});
 initializeFormatToolbarOverflow();
 installReadingAnnotations({
+  onMarksChange: () => { if (state.currentFile && !state.editing) renderToc(); },
+  beforeJump: () => {
+    navigation.visit(readingHistory.capture());
+    cancelReadingPositionRestore();
+    if (isCompactTocLayout()) setCompactTocOpen(false);
+  },
   translate:(range,line)=>readingTranslation.open(range,line),
   root:els.content, toc:els.toc, view:els.documentView, panel:$('#readingMarkIssues'), menu:$('#readingMarkMenu'), t, notify:showToast,
   current:()=>!state.editing && state.currentFile ? {

@@ -47,6 +47,46 @@ func TestReplaceFileWithChinesePaths(t *testing.T) {
 	}
 }
 
+func TestReplaceFileWindowsLock(t *testing.T) {
+	for _, mode := range []string{"released", "locked", "replaced"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			source, target := filepath.Join(dir, "next.bin"), filepath.Join(dir, windowsUpdateExecutableName)
+			for path, data := range map[string]string{source: "new", target: "old"} {
+				if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lock, err := os.Open(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lock.Close()
+			waits := 0
+			err = replaceFileWithWait(source, target, func(time.Duration) {
+				waits++
+				if waits != 1 || mode == "locked" {
+					return
+				}
+				lock.Close()
+				if mode == "replaced" {
+					if err := os.Rename(target, target+".old"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(target, []byte("alt"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+			want := map[string]string{"released": "new", "locked": "old", "replaced": "alt"}[mode]
+			got, readErr := os.ReadFile(target)
+			if (err == nil) != (mode == "released") || waits < 1 || waits > 4 || readErr != nil || string(got) != want {
+				t.Fatalf("replacement: waits=%d err=%v content=%q read=%v", waits, err, got, readErr)
+			}
+		})
+	}
+}
+
 func TestProcessAlive(t *testing.T) {
 	if !processAlive(strconv.Itoa(os.Getpid())) {
 		t.Fatal("the current test process must be reported as alive")

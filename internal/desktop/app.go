@@ -31,7 +31,7 @@ const (
 	appNameEN       = "Quillite Markdown"
 	legacyAppNameZH = "MD阅读助手"
 	legacyAppNameEN = "MD Reader Assistant"
-	appVersion      = "3.4.0"
+	appVersion      = "3.5.0"
 	maxRecent       = 100
 )
 
@@ -152,7 +152,8 @@ type App struct {
 	draftFiles               map[string]bool
 	draftReplacements        map[string]bool
 	dirty                    bool
-	language                 string
+	languageMu               sync.RWMutex
+	language                 string // canonical preference; native dialogs resolve "system" when shown
 	initialFile              string
 	frontendReady            bool
 	startupWindow            startupWindowState
@@ -167,7 +168,7 @@ type App struct {
 }
 
 func NewApp() *App {
-	return &App{language: "zh-CN", initialFile: findMarkdownArgument(os.Args), draftFiles: make(map[string]bool)}
+	return &App{initialFile: findMarkdownArgument(os.Args), draftFiles: make(map[string]bool)}
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -183,7 +184,9 @@ func (a *App) startup(ctx context.Context) {
 	prefs, _ := a.readPreferences()
 	home, _ := os.UserHomeDir()
 	prefs = a.migrateLegacyBundledDraftReferences(goruntime.GOOS, home, prefs)
+	a.languageMu.Lock()
 	a.language = normaliseLanguage(prefs.Language)
+	a.languageMu.Unlock()
 	a.restoreDrafts(prefs.DraftFiles)
 	a.scheduleDailyActiveReport()
 }
@@ -291,18 +294,11 @@ func (a *App) languageSelectionMarkerPath() string {
 func defaultPreferences() Preferences {
 	return Preferences{
 		RecentFiles: []string{}, PinnedRecentFiles: []string{}, FavoriteFiles: []string{}, DraftFiles: []string{},
-		Language: "zh-CN", FontFamily: "system", UsageAnalytics: true, ImageUploadMode: imageUploadModeLocal, PicGoServerURL: defaultPicGoServerURL,
+		Language: "system", FontFamily: "system", UsageAnalytics: true, ImageUploadMode: imageUploadModeLocal, PicGoServerURL: defaultPicGoServerURL,
 		BodyTypography: normaliseBodyTypography(BodyTypography{}),
 		AIProvider:     aiProviderDeepSeek, AIBaseURL: defaultDeepSeekBaseURL, AIBaseURLs: map[string]string{}, AIModel: defaultDeepSeekModel, AIModels: map[string]string{},
 		ExportSettings: defaultExportSettings(),
 	}
-}
-
-func normaliseLanguage(language string) string {
-	if language == "en" {
-		return "en"
-	}
-	return "zh-CN"
 }
 
 func normaliseFontFamily(fontFamily string) string {
@@ -541,7 +537,7 @@ func (a *App) markdownOpenDialogOptions() wailsruntime.OpenDialogOptions {
 	return wailsruntime.OpenDialogOptions{
 		Title: a.text("openMarkdown"),
 		Filters: []wailsruntime.FileFilter{
-			{DisplayName: a.textPackLabel("支持的文档", "Supported documents"), Pattern: "*.md;*.markdown;*.mdown;*.mkd;*.txt;*.textpack;*.textbundle"},
+			{DisplayName: a.text("supportedDocuments"), Pattern: "*.md;*.markdown;*.mdown;*.mkd;*.txt;*.textpack;*.textbundle"},
 			{DisplayName: a.text("markdownDocument"), Pattern: "*.md;*.markdown;*.mdown;*.mkd"},
 			{DisplayName: "TextPack", Pattern: "*.textpack"},
 			{DisplayName: "TextBundle", Pattern: "*.textbundle"},
@@ -563,7 +559,7 @@ func (a *App) OpenFile() (*Document, error) {
 // must not read the body, switch the primary document, or change Recent.
 func (a *App) ChooseComparisonDocumentPath() (string, error) {
 	options := a.markdownOpenDialogOptions()
-	options.Title = a.textPackLabel("选择要对照阅读的文档", "Choose a document to read alongside")
+	options.Title = a.text("chooseComparison")
 	return a.chooseDocumentPath(options)
 }
 
@@ -1281,6 +1277,10 @@ func documentReadBridgeError(filePath string, err error) error {
 		return err
 	}
 	switch {
+	case goruntime.GOOS == "windows" && (errors.Is(pathErr.Err, syscall.Errno(32)) || errors.Is(pathErr.Err, syscall.Errno(33))):
+		// ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION. These are not
+		// permission failures, and their numeric values differ on Unix.
+		return fmt.Errorf("DOCUMENT_READ_BUSY: %w", err)
 	case errors.Is(pathErr.Err, os.ErrPermission):
 		return fmt.Errorf("DOCUMENT_READ_DENIED: %w", err)
 	case errors.Is(pathErr.Err, os.ErrNotExist), errors.Is(pathErr.Err, syscall.ENOTDIR):
@@ -1795,16 +1795,19 @@ func (a *App) SetTheme(dark bool) {
 }
 
 func (a *App) SetLanguage(language string) (string, error) {
-	a.language = normaliseLanguage(language)
+	language = normaliseLanguage(language)
+	a.languageMu.Lock()
+	defer a.languageMu.Unlock()
 	_, err := a.updatePreferences(func(prefs *Preferences) {
-		prefs.Language = a.language
+		prefs.Language = language
 	})
 	if err == nil {
+		a.language = language
 		if removeErr := os.Remove(a.languageSelectionMarkerPath()); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			err = removeErr
 		}
 	}
-	return a.language, err
+	return language, err
 }
 
 func (a *App) SetFontFamily(fontFamily string) (string, error) {
@@ -1844,28 +1847,76 @@ func findMarkdownArgument(args []string) string {
 	return ""
 }
 
+var baseNativeTranslations = map[string]map[string]string{
+	"zh-CN": {
+		"supportedDocuments":     "支持的文档",
+		"chooseComparison":       "选择要对照阅读的文档",
+		"importTextPack":         "导入 TextPack",
+		"chooseTextBundleDir":    "选择 .textbundle 目录",
+		"importDestination":      "选择导入位置（创建新目录，不回写原包）",
+		"packageImages":          "打包文档（含图片）",
+		"saveOfflinePack":        "另存为离线 TextPack",
+		"saveCompletePack":       "另存完整文档包",
+		"openEditableTextPack":   "直接打开 TextPack",
+		"openEditableTextBundle": "直接打开 TextBundle",
+		"saveTextAs":             "另存为文本",
+		"saveAs":                 "另存为",
+		"markdownImages":         "Markdown（含图片）",
+		"exportMarkdownImages":   "导出 Markdown（含图片）",
+		"selectVideo":            "选择本地视频",
+		"videoFiles":             "视频文件（MP4、WebM）",
+		"saveTranslationCopy":    "另存译文（新文件）",
+		"selectFeedbackImages":   "选择反馈截图",
+		"diagnosticReport":       "诊断报告",
+		"trashTitle":             "删除本地文件", "trashQuestion": "将以下文件移到系统回收站？旁边的图片和附件不会被删除。", "trashConfirm": "移到废纸篓", "cancel": "取消",
+		"unsavedTitle": "尚未保存", "openUnsavedMessage": "当前文档有尚未保存的更改。打开其他文档将放弃这些更改。",
+		"exitUnsavedMessage": "文档中的更改尚未保存。确定要退出并放弃这些更改吗？", "continueEditing": "继续编辑",
+		"discardAndOpen": "不保存并打开", "discardAndExit": "不保存并退出", "openMarkdown": "打开 Markdown 文档", "reauthorizeDocument": "请选择该文档以恢复访问权限",
+		"markdownDocument": "Markdown 文档", "textFile": "文本文件", "allFiles": "所有文件", "openFolder": "打开文档文件夹",
+		"saveAsMarkdown": "另存为 Markdown 文档", "newDocument": "新建文档.md", "newMarkdown": "新建 Markdown 文档", "portableMarkdown": "便携 Markdown (*.md)",
+		"selectImage": "选择要插入的图片", "imageFile": "图片文件", "exportWord": "导出 Word 文档", "wordDocument": "Word 文档", "exportHTML": "导出 HTML 网页", "htmlDocument": "HTML 网页",
+		"exportDocument": "导出文档", "exportPDF": "导出 PDF", "selectPandoc": "选择 Pandoc 可执行文件", "pandocExecutable": "Pandoc 可执行文件", "exportImage": "导出长图", "pngImage": "PNG 图片", "jpegImage": "JPEG 图片",
+	},
+	"en": {
+		"supportedDocuments":     "Supported documents",
+		"chooseComparison":       "Choose a document to read alongside",
+		"importTextPack":         "Import TextPack",
+		"chooseTextBundleDir":    "Choose a .textbundle directory",
+		"importDestination":      "Choose import location (new folder; original package unchanged)",
+		"packageImages":          "Package document with images",
+		"saveOfflinePack":        "Save offline TextPack copy",
+		"saveCompletePack":       "Save a complete package copy",
+		"openEditableTextPack":   "Open TextPack for editing",
+		"openEditableTextBundle": "Open TextBundle for editing",
+		"saveTextAs":             "Save text as",
+		"saveAs":                 "Save As",
+		"markdownImages":         "Markdown with images",
+		"exportMarkdownImages":   "Export Markdown with images",
+		"selectVideo":            "Choose a local video",
+		"videoFiles":             "Video files (MP4, WebM)",
+		"saveTranslationCopy":    "Save translation as a new file",
+		"selectFeedbackImages":   "Choose feedback screenshots",
+		"diagnosticReport":       "Diagnostic report",
+		"trashTitle":             "Delete local file", "trashQuestion": "Move this file to the system Trash? Separate images and attachments will not be deleted.", "trashConfirm": "Move to Trash", "cancel": "Cancel",
+		"unsavedTitle": "Unsaved Changes", "openUnsavedMessage": "The current document has unsaved changes. Opening another document will discard them.",
+		"exitUnsavedMessage": "The document has unsaved changes. Exit and discard them?", "continueEditing": "Continue Editing",
+		"discardAndOpen": "Discard and Open", "discardAndExit": "Discard and Exit", "openMarkdown": "Open Markdown Document", "reauthorizeDocument": "Choose this document to restore access",
+		"markdownDocument": "Markdown Document", "textFile": "Text File", "allFiles": "All Files", "openFolder": "Open Document Folder",
+		"saveAsMarkdown": "Save Markdown Document As", "newDocument": "New document.md", "newMarkdown": "New Markdown Document", "portableMarkdown": "Portable Markdown (*.md)",
+		"selectImage": "Choose an image to insert", "imageFile": "Image files", "exportWord": "Export Word Document", "wordDocument": "Word Document", "exportHTML": "Export HTML Page", "htmlDocument": "HTML Page",
+		"exportDocument": "Export Document", "exportPDF": "Export PDF", "selectPandoc": "Select Pandoc Executable", "pandocExecutable": "Pandoc Executable", "exportImage": "Export Long Image", "pngImage": "PNG Image", "jpegImage": "JPEG Image",
+	},
+}
+
 func (a *App) text(key string) string {
-	translations := map[string]map[string]string{
-		"zh-CN": {
-			"unsavedTitle": "尚未保存", "openUnsavedMessage": "当前文档有尚未保存的更改。打开其他文档将放弃这些更改。",
-			"exitUnsavedMessage": "文档中的更改尚未保存。确定要退出并放弃这些更改吗？", "continueEditing": "继续编辑",
-			"discardAndOpen": "不保存并打开", "discardAndExit": "不保存并退出", "openMarkdown": "打开 Markdown 文档", "reauthorizeDocument": "请选择该文档以恢复访问权限",
-			"markdownDocument": "Markdown 文档", "textFile": "文本文件", "allFiles": "所有文件", "openFolder": "打开文档文件夹",
-			"saveAsMarkdown": "另存为 Markdown 文档", "newDocument": "新建文档.md", "newMarkdown": "新建 Markdown 文档", "portableMarkdown": "便携 Markdown (*.md)",
-			"selectImage": "选择要插入的图片", "imageFile": "图片文件", "exportWord": "导出 Word 文档", "wordDocument": "Word 文档", "exportHTML": "导出 HTML 网页", "htmlDocument": "HTML 网页",
-			"exportDocument": "导出文档", "exportPDF": "导出 PDF", "selectPandoc": "选择 Pandoc 可执行文件", "pandocExecutable": "Pandoc 可执行文件", "exportImage": "导出长图", "pngImage": "PNG 图片", "jpegImage": "JPEG 图片",
-		},
-		"en": {
-			"unsavedTitle": "Unsaved Changes", "openUnsavedMessage": "The current document has unsaved changes. Opening another document will discard them.",
-			"exitUnsavedMessage": "The document has unsaved changes. Exit and discard them?", "continueEditing": "Continue Editing",
-			"discardAndOpen": "Discard and Open", "discardAndExit": "Discard and Exit", "openMarkdown": "Open Markdown Document", "reauthorizeDocument": "Choose this document to restore access",
-			"markdownDocument": "Markdown Document", "textFile": "Text File", "allFiles": "All Files", "openFolder": "Open Document Folder",
-			"saveAsMarkdown": "Save Markdown Document As", "newDocument": "New document.md", "newMarkdown": "New Markdown Document", "portableMarkdown": "Portable Markdown (*.md)",
-			"selectImage": "Choose an image to insert", "imageFile": "Image files", "exportWord": "Export Word Document", "wordDocument": "Word Document", "exportHTML": "Export HTML Page", "htmlDocument": "HTML Page",
-			"exportDocument": "Export Document", "exportPDF": "Export PDF", "selectPandoc": "Select Pandoc Executable", "pandocExecutable": "Pandoc Executable", "exportImage": "Export Long Image", "pngImage": "PNG Image", "jpegImage": "JPEG Image",
-		},
+	locale := a.uiLanguage()
+	if value := nativeTranslations[locale][key]; value != "" {
+		return value
 	}
-	if value := translations[a.language][key]; value != "" {
+	if value := baseNativeTranslations[locale][key]; value != "" {
+		return value
+	}
+	if value := baseNativeTranslations["en"][key]; value != "" {
 		return value
 	}
 	return key

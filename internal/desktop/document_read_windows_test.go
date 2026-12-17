@@ -27,7 +27,10 @@ func TestOpenRecentLockedDocumentIsNotMissing(t *testing.T) {
 	}
 	defer syscall.CloseHandle(handle)
 	doc, err := a.OpenRecentFile(name)
-	if doc != nil || !errors.Is(err, syscall.Errno(32)) || !strings.HasPrefix(err.Error(), "DOCUMENT_READ_FAILED:") {
+	if doc != nil || !errors.Is(err, syscall.Errno(32)) || !strings.HasPrefix(err.Error(), "DOCUMENT_READ_BUSY:") {
 		t.Fatalf("locked document: doc=%v err=%v", doc, err)
+	}
+	if doc, err := a.ReadFile(name); doc != nil || err == nil || !strings.HasPrefix(err.Error(), "DOCUMENT_READ_BUSY:") {
+		t.Fatalf("locked refresh: doc=%v err=%v", doc, err)
 	}
 }

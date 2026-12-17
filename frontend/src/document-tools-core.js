@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { marked } from './document-markdown.js';
 
 export const TOOL_LIMITS = { checkBytes: 2 * 1024 * 1024, templates: 20, templateBytes: 65536 };
 const bytes = value => new TextEncoder().encode(value).length;

@@ -1,4 +1,5 @@
 import { ADDITIONAL_CHART_TEMPLATES } from './additional-chart-templates.js';
+import traditionalDiagrams from './locales/diagrams/zh-TW.js';
 const name = (zh, en) => ({ zh, en });
 const chartSource = option => JSON.stringify(option, null, 2);
 
@@ -317,11 +318,37 @@ export const DIAGRAM_TEMPLATES = [
   ...ADDITIONAL_CHART_TEMPLATES
 ];
 
-export function searchDiagramTemplates(category, query = '') {
-  const terms = String(query).normalize('NFKC').toLowerCase().trim().split(/\s+/u).filter(Boolean);
+// Display and search share a catalog. Sample source and persisted IDs stay independent.
+const catalogs = new Map([['zh-TW', traditionalDiagrams]]);
+export function registerDiagramLabels(language, labels) {
+  catalogs.set(language, labels);
+}
+
+export function diagramCategoryName(category, language) {
+  const base = language === 'zh' || language === 'zh-CN' ? 'zh' : 'en';
+  return catalogs.get(language)?.categories[category.id] ?? category.name[base];
+}
+
+export function diagramLabel(template, language) {
+  const base = language === 'zh' || language === 'zh-CN' ? 'zh' : 'en';
+  return catalogs.get(language)?.templates[template.id]
+    ?? { name: template.name[base], description: template.description[base] };
+}
+
+function normalizeSearch(value) {
+  return value.normalize('NFKC').toLowerCase().replace(/[‐‑–—]/gu, '-')
+    .normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC');
+}
+
+export function searchDiagramTemplates(category, query = '', language = 'en') {
+  const terms = normalizeSearch(String(query)).trim().split(/\s+/u).filter(Boolean);
   return diagramTemplatesForCategory(category).filter(template => {
+    if (!terms.length) return true;
     const group = DIAGRAM_CATEGORIES.find(item => item.id === template.category);
-    const text = [template.id, template.engine || 'mermaid', ...Object.values(template.name), ...Object.values(template.description), ...Object.values(group?.name || {})].join(' ').normalize('NFKC').toLowerCase();
+    const label = diagramLabel(template, language);
+    const text = normalizeSearch([template.id, template.engine || 'mermaid', label.name, label.description, label.aliases,
+      diagramCategoryName(group, language), ...Object.values(template.name), ...Object.values(template.description),
+      ...Object.values(group.name)].join(' '));
     return terms.every(term => text.includes(term));
   });
 }

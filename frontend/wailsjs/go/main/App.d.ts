@@ -100,6 +100,12 @@ export function ImportImage(arg1:string,arg2:string):Promise<string>;
 
 export function ImportTextBundle(arg1:string,arg2:string,arg3:string):Promise<desktop.TextBundleImportResult>;
 
+export function InspectBundleStorage():Promise<desktop.BundleStorage>;
+
+export function InspectRenameReferences(arg1:string):Promise<desktop.RenameImpact>;
+
+export function LibraryExcerpts(arg1:string,arg2:string,arg3:string,arg4:Array<string>,arg5:boolean):Promise<desktop.LibrarySearchResult>;
+
 export function ListAIModels(arg1:string):Promise<Array<string>>;
 
 export function ListDocumentVersions(arg1:string):Promise<Array<desktop.DocumentVersion>>;
@@ -199,6 +205,8 @@ export function SaveOfflinePicture(arg1:string,arg2:string,arg3:string,arg4:stri
 export function SavePastedImage(arg1:string,arg2:string):Promise<string>;
 
 export function SavePicGoCLIDraft(arg1:desktop.PicGoCLIDraft):Promise<desktop.PicGoCLIDraft>;
+
+export function SaveReadingNotes(arg1:string,arg2:string):Promise<desktop.Document>;
 
 export function SaveReadingTranslation(arg1:string,arg2:string):Promise<string>;
 

@@ -137,12 +137,15 @@ window.quilliteMarkdown = {
     try { return await Backend.SearchLibraryFilesWithProgress(mode, root, query, paths, request); }
     finally { off(); }
   },
+  libraryExcerpts: (mode, root, query, paths, expand) => desktopRuntime
+    ? Backend.LibraryExcerpts(mode, root, query, paths, expand) : resolved({hits:[],skipped:paths.length}),
   previewWorkspaceReplace: query => desktopRuntime ? Backend.PreviewWorkspaceReplace(query) : Promise.reject(new Error('DESKTOP_REQUIRED')),
   applyWorkspaceReplace: (token, paths) => desktopRuntime ? Backend.ApplyWorkspaceReplace(token, paths) : Promise.reject(new Error('DESKTOP_REQUIRED')),
   checkDocumentAssets: (path, refs) => desktopRuntime ? Backend.CheckDocumentAssets(path, refs) : resolved(refs),
   showDocumentBackupDirectory: () => desktopRuntime ? Backend.ShowDocumentBackupDirectory() : Promise.reject(new Error('DESKTOP_REQUIRED')),
   saveDiagnosticReport: report => desktopRuntime ? Backend.SaveDiagnosticReport(report) : Promise.reject(new Error('DESKTOP_REQUIRED')),
   saveConflictCopy: saveDocumentCopy,
+  saveReadingNotes: (path, notes) => desktopRuntime ? Backend.SaveReadingNotes(path, notes) : Promise.reject(new Error('DESKTOP_REQUIRED')),
   openRecentFile: filePath => desktopRuntime ? Backend.OpenRecentFile(filePath) : resolved(null),
   openReferenceDocument: kind => desktopRuntime ? Backend.OpenReferenceDocument(kind) : resolved(null),
   canEditFile: filePath => desktopRuntime ? Backend.CanEditFile(filePath) : resolved(true),
@@ -177,6 +180,8 @@ window.quilliteMarkdown = {
   },
   getStartupRecoverySnapshot: () => desktopRuntime ? Backend.GetStartupRecoverySnapshot() : window.quilliteMarkdown.getRecoverySnapshot(),
   listRecoveryArchives: () => desktopRuntime ? Backend.ListRecoveryArchives() : resolved([]),
+  inspectBundleStorage: () => desktopRuntime ? Backend.InspectBundleStorage() : resolved(null),
+  inspectRenameReferences: path => desktopRuntime ? Backend.InspectRenameReferences(path) : resolved(null),
   readRecoveryArchive: id => desktopRuntime ? Backend.ReadRecoveryArchive(id) : resolved(null),
   clearRecoverySnapshot: () => {
     if (desktopRuntime) return Backend.ClearRecoverySnapshot();
@@ -228,7 +233,7 @@ window.quilliteMarkdown = {
   listFolder: root => desktopRuntime ? Backend.ListFolder(root) : resolved({ root, files: [] }),
   getPreferences: () => desktopRuntime
     ? Backend.GetPreferences()
-    : resolved({ language: localStorage.getItem('language') || 'zh-CN', fontFamily: localStorage.getItem('fontFamily') || 'system', bodyTypography: readBodyTypography(localStorage), recentFiles: [], recentFileStatuses: [], pinnedRecentFiles: [], favoriteFiles: [], favoriteFileStatuses: [], explorerRoot: localStorage.getItem('explorerRoot') || '', suppressUpdateUntil: localStorage.getItem('suppressUpdateUntil') || '', usageAnalytics: true }),
+    : resolved({ language: localStorage.getItem('language') || 'system', fontFamily: localStorage.getItem('fontFamily') || 'system', bodyTypography: readBodyTypography(localStorage), recentFiles: [], recentFileStatuses: [], pinnedRecentFiles: [], favoriteFiles: [], favoriteFileStatuses: [], explorerRoot: localStorage.getItem('explorerRoot') || '', suppressUpdateUntil: localStorage.getItem('suppressUpdateUntil') || '', usageAnalytics: true }),
   needsLanguageSelection: () => desktopRuntime ? Backend.NeedsLanguageSelection() : resolved(false),
   removeRecent: filePath => desktopRuntime ? Backend.RemoveRecent(filePath) : resolved(),
   trashLibraryFile: (mode, root, path) => desktopRuntime ? Backend.TrashLibraryFile(mode, root, path) : Promise.reject(new Error('DESKTOP_REQUIRED')),
@@ -305,12 +310,12 @@ window.quilliteMarkdown = {
   onAIRewriteChunk: callback => desktopRuntime ? EventsOn('ai:rewrite-chunk', callback) : () => {},
   onAIProgress: callback => desktopRuntime ? EventsOn('ai:progress', callback) : () => {},
   reportErrorLog: (source, message, stack) => desktopRuntime ? Backend.ReportErrorLog(source, message, stack) : resolved(),
-  getFeedbackSystemInfo: () => desktopRuntime ? Backend.GetFeedbackSystemInfo() : resolved({ appVersion: '3.4.0', os: browserPlatform === 'darwin' ? 'macos' : 'windows', systemVersion: navigator.userAgent }),
+  getFeedbackSystemInfo: () => desktopRuntime ? Backend.GetFeedbackSystemInfo() : resolved({ appVersion: '3.5.0', os: browserPlatform === 'darwin' ? 'macos' : 'windows', systemVersion: navigator.userAgent }),
   selectFeedbackImages: () => desktopRuntime ? Backend.SelectFeedbackImages() : resolved([]),
   submitFeedback: input => desktopRuntime ? Backend.SubmitFeedback(input) : resolved(),
   getWindowsInstallSafety: () => desktopRuntime
     ? Backend.GetWindowsInstallSafety()
-    : resolved({ applicable: false, safe: true, currentVersion: '3.4.0', downloadUrl: 'https://qm.ssssa.cn/#download' }),
+    : resolved({ applicable: false, safe: true, currentVersion: '3.5.0', downloadUrl: 'https://qm.ssssa.cn/#download' }),
   checkForUpdates: force => desktopRuntime
     ? Backend.CheckForUpdates(force)
     : resolved(mockUpdate
@@ -335,7 +340,7 @@ window.quilliteMarkdown = {
           ],
           releaseUrl: 'https://qm.ssssa.cn/#download'
         }
-      : { checked: true, available: false, currentVersion: '3.4.0', latestVersion: '3.4.0' }),
+      : { checked: true, available: false, currentVersion: '3.5.0', latestVersion: '3.5.0' }),
   snoozeUpdates: days => {
     if (desktopRuntime) return Backend.SnoozeUpdates(days);
     localStorage.setItem('suppressUpdateUntil', new Date(Date.now() + Math.max(1, Math.min(365, days)) * 86400000).toISOString());

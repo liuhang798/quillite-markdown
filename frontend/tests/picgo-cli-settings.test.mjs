@@ -21,7 +21,7 @@ for(const action of ['hide','change'])test(`old CLI detection cannot enable sett
 });
 test('latest CLI failure wins over older successful detection',async()=>{
  const f=setup(),old=f.context.testPicGoCLIConnection(),latest=f.context.testPicGoCLIConnection();f.calls[1].reject(Error('failed'));await latest;f.calls[0].resolve('3.2.0');await old;
- assert.equal(f.state.picGoCLIReady,false);assert.equal(f.fields['#picGoCLIStatus'].textContent,'picGoCLIFailed');
+ assert.equal(f.state.picGoCLIReady,false);assert.equal(f.fields['#picGoCLIStatus'].textContent,'picGoCLIUploadFailed');
 });
 test('CLI upload routes independently and falls back without retry',async()=>{
  const calls=[],state={imageUploadOperationId:'test'},context=vm.createContext({state,beginImageUploadProgress:()=>1,finishImageUploadProgress(){},console:{warn(){}},window:{quilliteMarkdown:{uploadImageToPicGoCLI:async(...args)=>{calls.push(args);throw Error('timeout');}}}});
@@ -125,4 +125,11 @@ test('closing settings cancels only its login and keeps the recoverable profile'
  assert.equal(f.state.picGoCLILoginConfigPath,'C:/pending/config.json');assert.equal(f.saves.length,0);
  assert.equal(f.context.progress,null);assert.equal(f.state.imageSettingsMutation,'');
  for(const [code,key] of [['PICGO_CLI_AUTH_CHECK_FAILED','picGoCLIAuthCheckFailed'],['PICGO_CLI_LOGIN_TIMEOUT','picGoCLILoginTimeout'],['PICGO_CLI_LOGIN_CANCELLED','picGoCLILoginCancelled']])assert.equal(f.context.picGoCLISetupError(code),key);
+});
+
+test('outdated managed CLI clearly requests preparation and never enables uploads', async()=>{
+ const f=setup(),run=f.context.testPicGoCLIConnection();
+ f.calls[0].reject(Error('PICGO_CLI_COMPONENT_OUTDATED')); await run;
+ assert.equal(f.fields['#picGoCLIStatus'].textContent,'picGoCLIComponentOutdated');
+ assert.equal(f.state.picGoCLIReady,false);
 });

@@ -130,8 +130,56 @@ func writeBundleWorkspaceFile(name string, data []byte) error {
 }
 
 func (a *App) bundleWorkspaceUsage() (int64, int, error) {
+	return a.measureBundleWorkspaces(nil)
+}
+
+type BundleStorageItem struct {
+	Source  string `json:"source"`
+	Size    int64  `json:"size"`
+	Updated string `json:"updated"`
+}
+type BundleStorage struct {
+	Used       int64               `json:"used"`
+	Limit      int64               `json:"limit"`
+	Count      int                 `json:"count"`
+	Max        int                 `json:"max"`
+	Workspaces []BundleStorageItem `json:"workspaces"`
+}
+
+// Explicit, local-only inventory. Never treat a committed receipt as proof
+// that a workspace has no pending drafts or uncommitted attachments.
+func (a *App) InspectBundleStorage() (BundleStorage, error) {
+	bundleDocumentMu.Lock()
+	defer bundleDocumentMu.Unlock()
+	result := BundleStorage{Limit: bundleWorkspaceBudget, Max: bundleWorkspaceCount, Workspaces: []BundleStorageItem{}}
+	sizes := make(map[string]int64)
+	var err error
+	result.Used, result.Count, err = a.measureBundleWorkspaces(sizes)
+	if err != nil {
+		return result, err
+	}
+	for id, size := range sizes {
+		item := BundleStorageItem{Size: size}
+		if m, dir, err := a.bundleManifest(id); err == nil {
+			item.Source = m.SourcePath
+			if info, e := os.Lstat(filepath.Join(dir, "manifest.json")); e == nil {
+				item.Updated = info.ModTime().Format("2006-01-02 15:04")
+			}
+		}
+		result.Workspaces = append(result.Workspaces, item)
+	}
+	return result, nil
+}
+
+func (a *App) measureBundleWorkspaces(sizes map[string]int64) (int64, int, error) {
 	root := a.bundleWorkspaceRoot()
-	if err := os.MkdirAll(root, 0o700); err != nil {
+	if sizes != nil {
+		if _, err := os.Lstat(root); os.IsNotExist(err) {
+			return 0, 0, nil
+		} else if err != nil {
+			return 0, 0, err
+		}
+	} else if err := os.MkdirAll(root, 0o700); err != nil {
 		return 0, 0, err
 	}
 	if err := textPackNoLinks(root); err != nil {
@@ -142,6 +190,11 @@ func (a *App) bundleWorkspaceUsage() (int64, int, error) {
 		return 0, 0, err
 	}
 	var total int64
+	if sizes != nil {
+		for _, entry := range entries {
+			sizes[entry.Name()] = 0
+		}
+	}
 	count := 0
 	err = filepath.WalkDir(root, func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -160,7 +213,14 @@ func (a *App) bundleWorkspaceUsage() (int64, int, error) {
 				return err
 			}
 			total += info.Size()
-			if total > bundleWorkspaceBudget {
+			if sizes != nil {
+				rel, err := filepath.Rel(root, name)
+				if err != nil {
+					return err
+				}
+				id, _, _ := strings.Cut(rel, string(filepath.Separator))
+				sizes[id] += info.Size()
+			} else if total > bundleWorkspaceBudget {
 				return textPackError("BUNDLE_SESSION_LIMIT")
 			}
 		}
@@ -310,9 +370,9 @@ func (a *App) OpenEditableBundle(kind string) (*Document, error) {
 	var err error
 	switch kind {
 	case "textpack":
-		selected, err = wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.textPackLabel("直接打开 TextPack", "Open TextPack for editing"), Filters: []wailsruntime.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}}})
+		selected, err = wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.text("openEditableTextPack"), Filters: []wailsruntime.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}}})
 	case "textbundle":
-		selected, err = wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.textPackLabel("直接打开 TextBundle", "Open TextBundle for editing")})
+		selected, err = wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.text("openEditableTextBundle")})
 	default:
 		return nil, textPackError("BUNDLE_SESSION_INVALID")
 	}

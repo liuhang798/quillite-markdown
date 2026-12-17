@@ -12,6 +12,28 @@ import (
 
 const managedPicGoBootstrap = "require('../cli/node_modules/picgo/bin/picgo');\n"
 
+// Check managed runtime inputs even for explicitly saved paths. This is a
+// compatibility/security revision check, not a signature for arbitrary plugins.
+func currentManagedPicGoInputs(entry string) bool {
+	runtimeDir := filepath.Dir(entry)
+	for file, expected := range map[string][]byte{
+		entry: []byte(managedPicGoBootstrap),
+		filepath.Join(runtimeDir, "quillite-node-version"):          []byte(picGoNodeVersion),
+		filepath.Join(runtimeDir, "..", "cli", "package.json"):      picGoPackage,
+		filepath.Join(runtimeDir, "..", "cli", "package-lock.json"): picGoPackageLock,
+	} {
+		info, err := os.Lstat(file)
+		if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(expected)) {
+			return false
+		}
+		actual, err := os.ReadFile(file)
+		if err != nil || !bytes.Equal(actual, expected) {
+			return false
+		}
+	}
+	return true
+}
+
 func (a *App) picGoComponentsDirectory() string {
 	return filepath.Join(filepath.Dir(a.preferencePath()), "components")
 }

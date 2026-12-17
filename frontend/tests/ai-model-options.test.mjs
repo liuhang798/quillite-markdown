@@ -15,6 +15,7 @@ function harness() {
   const localStorage = { getItem:key=>stored.get(key)??null, setItem:(key,value)=>stored.set(key,value) };
   const context = vm.createContext({ els, aiModelOptions, currentAISettings: { provider:'deepseek', hasApiKey:false }, aiSettingsEditingKey:false, aiModelsLoading:false, aiModelsByProvider:new Map(), aiSettingsLoadRequest:0, aiModelLoadRequest:0, aiModelAutoLoadTimer:0,
     pendingAIRewriteSelection:null,pendingAIRewriteAction:'',pendingAIDocumentReview:false,resumeAIDocumentReviewAfterSettings:false,
+    visibleAIDiagnostics:null,aiDiagnosticGeneration:0,pendingAIDiagnosticStatus:'',
     window:{quilliteMarkdown:{}}, document:{createElement:element,body:{classList:element().classList}}, localStorage, readAIModelCache, writeAIModelCache, deleteAIModelCache, $:()=>element(), t:key=>key, aiErrorMessage:error=>error.message, requestAnimationFrame() {}, setTimeout, clearTimeout });
   Object.assign(context, { recommendedAIModel, aiModelRetirement, diagnosticErrorMessage:e=>String(e?.message || e) });
   vm.runInContext(functions, context);

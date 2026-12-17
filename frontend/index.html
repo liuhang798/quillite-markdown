@@ -22,6 +22,10 @@
       </span>
       <span data-i18n="appName">轻阅 Markdown</span>
     </div>
+    <div class="reading-trail no-drag" hidden>
+      <button id="readingBack" class="icon-button" type="button" disabled data-i18n-title="readingBack" data-i18n-aria-label="readingBack" aria-keyshortcuts="Alt+ArrowLeft"><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+      <button id="readingForward" class="icon-button" type="button" disabled data-i18n-title="readingForward" data-i18n-aria-label="readingForward" aria-keyshortcuts="Alt+ArrowRight"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    </div>
     <div class="toolbar no-drag">
       <button id="reviewRecovery" class="toolbar-button hidden" type="button" data-i18n="recoveryReview">恢复草稿</button>
       <button id="newFileButton" class="toolbar-button primary" data-i18n-title="newFileTitle" title="新建 Markdown 文件 (Ctrl+N)">
@@ -101,10 +105,14 @@
         <button id="favoritesTab" class="sidebar-tab" type="button" role="tab" aria-selected="false" data-i18n="favoritesTab">收藏</button>
         <button id="explorerTab" class="sidebar-tab" type="button" role="tab" aria-selected="false" data-i18n="resourceExplorer" data-i18n-title="explorerTabTitle" title="打开资源浏览器；再次点击可更改文件夹">资源浏览器</button>
       </div>
+      <div class="library-search-tools">
+      <button id="searchInFolder" type="button" data-i18n-title="searchInFolder" data-i18n-aria-label="searchInFolder"><svg viewBox="0 0 24 24"><path d="M9 19H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v3M18.5 18.5 22 22"/><circle cx="15.5" cy="15.5" r="4.5"/></svg></button>
+      <button id="toggleExcerpts" type="button" data-i18n-title="showExcerpts" data-i18n-aria-label="showExcerpts"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h12M3 15h18M3 20h9"/></svg></button>
       <div class="toc-search-box library-search-box" role="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
         <input id="librarySearchInput" type="search" maxlength="256" autocomplete="off" spellcheck="false" aria-controls="fileList" data-i18n-placeholder="librarySearchHint" data-i18n-aria-label="librarySearchHint" placeholder="搜索文件名或正文">
         <button id="clearLibrarySearch" class="hidden" type="button" data-i18n-title="librarySearchClear" data-i18n-aria-label="librarySearchClear"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      </div>
       </div>
       <div id="librarySearchStatus" class="library-search-status hidden" role="status"></div>
       <div id="recentSelectionHint" class="recent-selection-hint" data-i18n="recentSelectHint">Ctrl / ⌘ 多选 · Shift 连选 · 组合可追加范围</div>
@@ -455,7 +463,10 @@
 
     <aside id="tocPanel" class="toc-panel hidden">
       <div class="toc-panel-header">
-        <span class="eyebrow" data-i18n="toc">本页目录</span>
+        <div class="reader-tabs">
+          <button type="button" id="showOutline" data-i18n="toc" aria-pressed="true" aria-controls="toc">本页目录</button>
+          <button type="button" id="showMarks" hidden aria-pressed="false" aria-controls="readerMarks"></button>
+        </div>
         <div class="toc-panel-actions">
           <div class="toc-view-switch" role="group" data-i18n-aria-label="tocViewMode" aria-label="目录显示方式">
             <button id="tocTreeMode" type="button" data-toc-mode="tree" aria-pressed="true" data-i18n-title="tocTreeMode" title="折叠目录">
@@ -465,6 +476,9 @@
               <svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14"/></svg>
             </button>
           </div>
+          <button id="pinEditorToc" class="small-icon toc-pin hidden" type="button" aria-controls="tocPanel" aria-pressed="false" aria-label="固定编辑目录" title="固定编辑目录">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 8 3 3v2H6v-2l3-3Z"/><path d="M12 16v5"/></svg>
+          </button>
           <button id="closeCompactToc" class="small-icon toc-panel-close" type="button" data-i18n-title="closeCompactToc" data-i18n-aria-label="closeCompactToc" title="收起本页目录" aria-label="收起本页目录">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>
           </button>
@@ -476,6 +490,17 @@
         <button id="clearTocSearch" class="hidden" type="button" data-i18n-title="clearTocSearch" data-i18n-aria-label="clearTocSearch" title="清除标题搜索" aria-label="清除标题搜索"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
       </label>
       <nav id="toc" class="toc"></nav>
+      <section id="readerMarks" hidden>
+        <div class="mark-filters">
+          <input type="search" id="markFilter" data-i18n-placeholder="filterMarks" data-i18n-aria-label="filterMarks" autocomplete="off">
+          <select id="markColor" data-i18n-aria-label="allColors"></select>
+        </div>
+        <div class="mark-tools">
+          <button type="button" id="copyExcerpts" data-i18n="copyExcerpts" disabled>复制摘录</button>
+          <button type="button" id="exportNotes" data-i18n="exportNotes">导出笔记</button>
+        </div>
+        <div id="markResults" class="toc"></div>
+      </section>
       <p id="tocEmpty" class="toc-empty hidden" data-i18n="tocNoMatches">没有匹配的标题</p>
       <div class="reading-progress"><span id="progressBar"></span></div>
       <small id="readingTime"></small>
@@ -495,8 +520,18 @@
         <span class="settings-submenu-summary"><span id="interfaceLanguageCurrent">简体中文</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
       </button>
       <div class="settings-submenu popover hidden" data-settings-submenu-panel="language" role="menu" data-i18n-aria-label="interfaceLanguage" aria-label="界面语言">
-        <button type="button" role="menuitemradio" data-language="zh-CN" aria-checked="true"><span>简体中文</span><span class="settings-option-check">✓</span></button>
-        <button type="button" role="menuitemradio" data-language="en" aria-checked="false"><span>English</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="system" aria-checked="true"><span id="systemLanguageName">跟随系统</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="zh-CN" aria-checked="false"><span lang="zh-CN">简体中文</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="zh-TW" aria-checked="false"><span lang="zh-TW">繁體中文</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="en" aria-checked="false"><span lang="en">English</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="ja" aria-checked="false"><span lang="ja">日本語</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="ko" aria-checked="false"><span lang="ko">한국어</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="es" aria-checked="false"><span lang="es">Español</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="fr" aria-checked="false"><span lang="fr">Français</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="de" aria-checked="false"><span lang="de">Deutsch</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="pt-BR" aria-checked="false"><span lang="pt-BR">Português (Brasil)</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="it" aria-checked="false"><span lang="it">Italiano</span><span class="settings-option-check">✓</span></button>
+        <button type="button" role="menuitemradio" data-language="ru" aria-checked="false"><span lang="ru">Русский</span><span class="settings-option-check">✓</span></button>
       </div>
     </div>
     <hr>
@@ -596,7 +631,7 @@
     <button data-action="ai-settings"><span class="menu-label" data-i18n="aiAssistant">AI 助手</span> <span data-i18n="aiSettingsHint">多模型</span></button>
     <button data-action="feedback"><span class="menu-label" data-i18n="feedback">意见反馈</span> <span data-i18n="feedbackShortHint">建议与异常</span></button>
     <button data-action="check-update"><span class="menu-label" data-i18n="checkForUpdates">检查更新</span></button>
-    <button data-action="about"><span class="menu-label" data-i18n="about">关于</span> <span>3.4.0</span></button>
+    <button data-action="about"><span class="menu-label" data-i18n="about">关于</span> <span>3.5.0</span></button>
   </div>
 
   <div id="codeLangMenu" class="popover code-lang-menu hidden no-drag" role="menu" aria-labelledby="codeLangMenuLabel">
@@ -613,7 +648,6 @@
 
   <div id="moreFormatMenu" class="popover more-format-menu hidden no-drag" role="menu" aria-labelledby="moreFormatButton">
     <div id="overflowFormatGroup" hidden>
-      <div class="popover-label" data-i18n="toolbarOverflow">工具栏折叠</div>
       <div id="overflowFormatOptions"></div>
     </div>
   </div>
@@ -763,24 +797,6 @@
     </div>
   </div>
 
-  <div id="firstRunLanguageDialog" class="dialog-backdrop hidden no-drag" role="dialog" aria-modal="true" aria-labelledby="firstRunLanguageTitle">
-    <section class="first-run-language-dialog">
-      <img src="/src/assets/images/app-logo.png" data-themed-logo alt="">
-      <span class="eyebrow">WELCOME · 欢迎</span>
-      <h2 id="firstRunLanguageTitle">Choose your language<br><span>选择界面语言</span></h2>
-      <p>The interface language can be changed later in Settings.<br>之后可随时在设置中更改界面语言。</p>
-      <div class="first-run-language-options">
-        <button type="button" data-first-run-language="zh-CN">
-          <strong>简体中文</strong>
-          <small>使用简体中文</small>
-        </button>
-        <button type="button" data-first-run-language="en">
-          <strong>English</strong>
-          <small>Use English</small>
-        </button>
-      </div>
-    </section>
-  </div>
 
   <div id="recoveryDialog" class="dialog-backdrop hidden no-drag" role="dialog" aria-modal="true" aria-labelledby="recoveryTitle" aria-describedby="recoveryDescription">
     <section class="recovery-dialog">
@@ -889,7 +905,7 @@
         <div>
           <span class="eyebrow" data-i18n="aboutProductLabel">MARKDOWN 阅读与编辑器</span>
           <h2 id="aboutTitle" data-i18n="appName">轻阅 Markdown</h2>
-          <span class="about-version" data-i18n="aboutVersion">版本 3.4.0</span>
+          <span class="about-version" data-i18n="aboutVersion">版本 3.5.0</span>
         </div>
       </div>
       <p class="about-description" data-i18n="aboutDescription">一款专注、美观、跨平台的 Markdown 阅读与编辑工具，支持实时预览、语法高亮、目录导航、最近阅读和文档收藏。</p>
@@ -977,36 +993,36 @@
       <div id="aiRequestSettings" class="ai-request-settings">
         <div id="aiRewriteControls" class="ai-rewrite-controls">
           <label id="aiTargetLanguageField" class="hidden"><span data-i18n="aiTargetLanguage">目标语言</span><select id="aiTargetLanguage">
-            <option value="简体中文">简体中文（简体中文）</option>
-            <option value="繁體中文">繁體中文（繁体中文）</option>
-            <option value="English">English（英语）</option>
-            <option value="Español">Español（西班牙语）</option>
-            <option value="हिन्दी">हिन्दी（印地语）</option>
-            <option value="العربية">العربية（阿拉伯语）</option>
-            <option value="Français">Français（法语）</option>
-            <option value="বাংলা">বাংলা（孟加拉语）</option>
-            <option value="Português">Português（葡萄牙语）</option>
-            <option value="Bahasa Indonesia">Bahasa Indonesia（印度尼西亚语）</option>
-            <option value="اردو">اردو（乌尔都语）</option>
-            <option value="Русский">Русский（俄语）</option>
-            <option value="Deutsch">Deutsch（德语）</option>
-            <option value="日本語">日本語（日语）</option>
-            <option value="한국어">한국어（韩语）</option>
-            <option value="Tiếng Việt">Tiếng Việt（越南语）</option>
-            <option value="Türkçe">Türkçe（土耳其语）</option>
-            <option value="Italiano">Italiano（意大利语）</option>
-            <option value="ไทย">ไทย（泰语）</option>
-            <option value="فارسی">فارسی（波斯语）</option>
-            <option value="Polski">Polski（波兰语）</option>
-            <option value="Nederlands">Nederlands（荷兰语）</option>
-            <option value="Українська">Українська（乌克兰语）</option>
-            <option value="Bahasa Melayu">Bahasa Melayu（马来语）</option>
-            <option value="Filipino">Filipino（菲律宾语）</option>
-            <option value="Kiswahili">Kiswahili（斯瓦希里语）</option>
-            <option value="தமிழ்">தமிழ்（泰米尔语）</option>
-            <option value="తెలుగు">తెలుగు（泰卢固语）</option>
-            <option value="मराठी">मराठी（马拉地语）</option>
-            <option value="ਪੰਜਾਬੀ">ਪੰਜਾਬੀ（旁遮普语）</option>
+            <option value="简体中文" data-language-tag="zh-Hans">简体中文（简体中文）</option>
+            <option value="繁體中文" data-language-tag="zh-Hant">繁體中文（繁体中文）</option>
+            <option value="English" data-language-tag="en">English（英语）</option>
+            <option value="Español" data-language-tag="es">Español（西班牙语）</option>
+            <option value="हिन्दी" data-language-tag="hi">हिन्दी（印地语）</option>
+            <option value="العربية" data-language-tag="ar">العربية（阿拉伯语）</option>
+            <option value="Français" data-language-tag="fr">Français（法语）</option>
+            <option value="বাংলা" data-language-tag="bn">বাংলা（孟加拉语）</option>
+            <option value="Português" data-language-tag="pt">Português（葡萄牙语）</option>
+            <option value="Bahasa Indonesia" data-language-tag="id">Bahasa Indonesia（印度尼西亚语）</option>
+            <option value="اردو" data-language-tag="ur">اردو（乌尔都语）</option>
+            <option value="Русский" data-language-tag="ru">Русский（俄语）</option>
+            <option value="Deutsch" data-language-tag="de">Deutsch（德语）</option>
+            <option value="日本語" data-language-tag="ja">日本語（日语）</option>
+            <option value="한국어" data-language-tag="ko">한국어（韩语）</option>
+            <option value="Tiếng Việt" data-language-tag="vi">Tiếng Việt（越南语）</option>
+            <option value="Türkçe" data-language-tag="tr">Türkçe（土耳其语）</option>
+            <option value="Italiano" data-language-tag="it">Italiano（意大利语）</option>
+            <option value="ไทย" data-language-tag="th">ไทย（泰语）</option>
+            <option value="فارسی" data-language-tag="fa">فارسی（波斯语）</option>
+            <option value="Polski" data-language-tag="pl">Polski（波兰语）</option>
+            <option value="Nederlands" data-language-tag="nl">Nederlands（荷兰语）</option>
+            <option value="Українська" data-language-tag="uk">Українська（乌克兰语）</option>
+            <option value="Bahasa Melayu" data-language-tag="ms">Bahasa Melayu（马来语）</option>
+            <option value="Filipino" data-language-tag="fil">Filipino（菲律宾语）</option>
+            <option value="Kiswahili" data-language-tag="sw">Kiswahili（斯瓦希里语）</option>
+            <option value="தமிழ்" data-language-tag="ta">தமிழ்（泰米尔语）</option>
+            <option value="తెలుగు" data-language-tag="te">తెలుగు（泰卢固语）</option>
+            <option value="मराठी" data-language-tag="mr">मराठी（马拉地语）</option>
+            <option value="ਪੰਜਾਬੀ" data-language-tag="pa">ਪੰਜਾਬੀ（旁遮普语）</option>
           </select></label>
         </div>
         <div id="aiTaskSettings" class="ai-task-settings">
@@ -1124,11 +1140,11 @@
           <label class="feedback-field"><span data-i18n="feedbackPhone">手机号码（选填）</span><input id="feedbackPhone" type="tel" maxlength="40" inputmode="tel" autocomplete="tel" data-i18n-placeholder="feedbackPhonePlaceholder" placeholder="用于必要时联系"></label>
         </div>
         <div class="feedback-images">
-          <div><strong data-i18n="feedbackImages">上传图片（选填）</strong><small data-i18n="feedbackImagesHint">最多 5 张，支持 PNG、JPG、WebP；每张不超过 5 MB</small></div>
+          <div><strong data-i18n="feedbackImages">上传图片（选填）</strong><small data-i18n="feedbackImagesHint">最多 5 张 PNG、JPG 或 WebP；单张不超过 5 MiB，合计不超过 15 MiB。</small></div>
           <button id="selectFeedbackImages" class="large-button secondary" type="button" data-i18n="selectImages">选择图片</button>
         </div>
         <div id="feedbackImageList" class="feedback-image-list"></div>
-        <div class="feedback-system-info"><span><small data-i18n="softwareVersion">软件版本</small><strong id="feedbackAppVersion">3.4.0</strong></span><span><small data-i18n="systemVersion">系统版本</small><strong id="feedbackSystemVersion">—</strong></span></div>
+        <div class="feedback-system-info"><span><small data-i18n="softwareVersion">软件版本</small><strong id="feedbackAppVersion">3.5.0</strong></span><span><small data-i18n="systemVersion">系统版本</small><strong id="feedbackSystemVersion">—</strong></span></div>
         <p class="feedback-privacy" data-i18n="feedbackPrivacy">提交后，以上反馈内容、联系方式、所选图片及版本信息将发送到轻阅官网服务器；服务器会记录请求 IP 并解析所在城市，不会上传当前文档。</p>
         <p id="feedbackMessageStatus" class="feedback-status" role="status"></p>
         <div class="feedback-actions"><button id="cancelFeedback" class="large-button secondary" type="button" data-i18n="cancel">取消</button><button id="submitFeedback" class="large-button primary" type="submit" data-i18n="submitFeedback">提交反馈</button></div>
@@ -1150,9 +1166,9 @@
         </div>
       </div>
       <div class="update-versions" aria-label="Version change">
-        <span><small data-i18n="currentVersion">当前版本</small><strong id="currentVersion">3.4.0</strong></span>
+        <span><small data-i18n="currentVersion">当前版本</small><strong id="currentVersion">3.5.0</strong></span>
         <svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
-        <span class="latest"><small data-i18n="latestVersion">最新版本</small><strong id="latestVersion">3.4.0</strong></span>
+        <span class="latest"><small data-i18n="latestVersion">最新版本</small><strong id="latestVersion">3.5.0</strong></span>
       </div>
       <div class="release-notes-panel">
         <strong data-i18n="releaseNotes">更新说明</strong>
@@ -1466,6 +1482,7 @@
       <h2 id="renameDocumentTitle" data-i18n="renameDocument">修改文件名</h2>
       <p data-i18n="renameDocumentHint">仅修改文件名，不修改正文标题。不会覆盖同名文件；取消不影响文档。</p>
       <label><span data-i18n="documentFileName">文件名（包含扩展名）</span><input id="renameDocumentName" type="text" maxlength="200" autocomplete="off"></label>
+      <div id="renameImpact" aria-live="polite"></div>
       <p id="renameDocumentStatus" role="status" aria-live="polite"></p>
       <div class="rename-document-actions"><button id="cancelRenameDocument" class="large-button secondary" type="button" data-i18n="cancel">取消</button><button id="confirmRenameDocument" class="large-button primary" type="button" data-i18n="renameDocument">修改文件名</button></div>
     </section>
@@ -1539,7 +1556,7 @@
       <div id="picGoCloudSetup" class="picgo-cloud-setup picgo-setup-panel hidden">
         <span class="picgo-step-label">PICGO CLOUD</span>
         <h3 data-i18n="picGoCloudSetupTitle">登录后直接上传</h3>
-        <p data-i18n="picGoCloudSetupHint">将在浏览器打开 PicGo Cloud 登录页。登录令牌仅保存在本机；免费账户提供 200 个文件、500 MB 存储空间，额度与计费以 PicGo Cloud 为准。</p>
+        <p data-i18n="picGoCloudSetupHint">将在浏览器打开 PicGo Cloud 登录页。令牌保存在本机，请求身份验证时会发送给 PicGo Cloud；免费账户提供 200 个文件、500 MB 存储空间，额度与计费以 PicGo Cloud 为准。</p>
         <div id="picGoCloudAccount" class="picgo-cloud-account hidden"><span class="picgo-ready-icon" aria-hidden="true">✓</span><div><strong data-i18n="picGoCloudConnectedTitle">PicGo Cloud 已连接</strong><small id="picGoCloudUser"></small></div></div>
         <div id="picGoCloudStatus" class="picgo-test-status" role="status" aria-live="polite"></div>
         <div class="picgo-step-actions">

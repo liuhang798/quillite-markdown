@@ -16,7 +16,7 @@ Issue #23：`go test ./internal/desktop -run TestIndexedTextPackRoundTrip -count
 
 上述 Go 回归也覆盖 HTTP 200 但图片截断、GIF/WebP 后续帧、解码限额，以及 TextPack/TextBundle 选择目标前或下载中的同正文保存。修改正文或外部只修改包内附件时，仍须报告冲突且不生成目标。浏览器回归通过实际按键检查：确认时 Esc 只返回导出面板，下载中连按 Esc 只请求一次取消。
 
-Go 1.25、Node.js 22、Wails 2.13。从仓库根目录运行 / Run from the repository root:
+Go 1.26.11、Node.js 22、Wails 2.13。从仓库根目录运行 / Run from the repository root:
 
 ```bash
 cd frontend
@@ -57,6 +57,7 @@ Set `AUDIT_OUTPUT` to an existing isolated output directory for screenshots; som
 
 | 脚本 / Script | 覆盖 / Coverage |
 |---|---|
+| [browser-reading-suite.mjs](../frontend/tests/browser-reading-suite.mjs) | 表格和跨段标注、私人笔记、搜索片段与草稿、跨文档续读、前进后退 / Reading notes, excerpts, unsaved results and navigation. Run `node tests/browser-reading-suite.mjs` from `frontend`; set `READER_BROWSER=webkit` to repeat in WebKit. |
 | [browser-reading-annotations.mjs](../frontend/tests/browser-reading-annotations.mjs) | 跨段与嵌套列表选色、单段换色和删除、重开恢复、整批保存或拒绝、导出不含标注 / Cross-block and nested list selections, individual edits, persistence, atomic saves and private exports. Set `ANNOTATION_BROWSER=webkit` to run with WebKit. |
 | [browser-mode-preview-link.mjs](../frontend/tests/browser-mode-preview-link.mjs) | 模式自动开关、独立预览控制、明暗主题、左右布局、选区、撤回与重新进入编辑 / Mode defaults, manual overrides, themes, orientations, selection, undo and reentry |
 | [browser-presentation-switch.mjs](../frontend/tests/browser-presentation-switch.mjs) | 模式切换器、键盘操作及布局 / Segmented switch, keyboard and layout |

@@ -1402,7 +1402,6 @@ func installingActionLabel(frame int, english bool) string {
 func runInstaller() {
 	view.RLock()
 	installDir := view.installDir
-	english := view.english
 	view.RUnlock()
 	if err := validateInstallDestination(installDir); err != nil {
 		setFailed(
@@ -1439,7 +1438,7 @@ func runInstaller() {
 		writeCancelMarker(cancelFile)
 	}
 
-	cmd := exec.Command(payload, installerCommandArguments(cancelFile, installDir, english)...)
+	cmd := exec.Command(payload, installerCommandArguments(cancelFile, installDir)...)
 	cmd.Env = installerCommandEnvironment(os.Environ(), installDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err := cmd.Start(); err != nil {
@@ -1504,12 +1503,8 @@ func runCompletionAutoClose() {
 	}
 }
 
-func installerCommandArguments(cancelFile, installDir string, english bool) []string {
-	language := "zh-CN"
-	if english {
-		language = "en"
-	}
-	arguments := []string{"/S", "/CANCELFILE=" + cancelFile, "/APP-LANGUAGE=" + language}
+func installerCommandArguments(cancelFile, installDir string) []string {
+	arguments := []string{"/S", "/CANCELFILE=" + cancelFile}
 	if normalized, err := normalizeInstallDirectory(installDir); err == nil {
 		arguments = append(arguments, "/INSTALLDIR="+normalized)
 	}

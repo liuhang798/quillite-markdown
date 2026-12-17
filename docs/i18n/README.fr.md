@@ -5,14 +5,14 @@
   <p><strong>Lisez, annotez et modifiez vos fichiers Markdown locaux dans une même fenêtre.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
   <p><a href="https://qm.ssssa.cn/#download">Télécharger</a> · <a href="../../CHANGELOG.md">Historique des versions</a> · <a href="../../screenshots/README.md">Captures d’écran</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Signaler un problème</a></p>
-  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
 Quillite est un lecteur et éditeur de bureau conçu avec Go et Wails. Ouvrez le dossier d’un projet, recherchez une note par son nom ou son contenu, puis appuyez sur `Ctrl / ⌘ + E` pour passer à l’édition. Aucun compte à créer ni document à transférer dans le cloud.
 
-## Nouveautés · v3.4.0
+## Nouveautés · v3.5.0
 
-Le retrait de première ligne et l’espacement des paragraphes ne changent que l’affichage local. L’alignement est enregistré dans le document. Le surlignage peut couvrir plusieurs paragraphes ou listes. Un clic droit dans un tableau permet d’insérer des lignes ou des colonnes. Le menu de lecture donne accès à la lecture côte à côte et la barre d’état indique si l’enregistrement d’un gros fichier TextPack est encore en cours.
+L’interface est disponible en 11 langues. Reprenez la lecture là où vous l’avez laissée, ajoutez des notes privées aux passages surlignés et exportez-les séparément. Épinglez le sommaire pendant la rédaction et accédez directement aux résultats de recherche. Le défilement des longs tableaux est plus fluide et un clic droit permet de supprimer des lignes ou des colonnes.
 
 ## Téléchargement
 
@@ -76,12 +76,20 @@ Le mode sombre est restauré avant la première peinture. Linux attend que la pa
 - [qm.ssssa.cn](https://qm.ssssa.cn/) est le site officiel et le seul canal de mise à jour/téléchargement de l'application. Le code source, l’historique des versions et les fichiers compilés sont disponibles sur GitHub.
 - L'installation de Windows affiche la destination finale avant confirmation. Un dossier ordinaire personnalisé est traité comme parent d'un répertoire produit dédié. Les mises à niveau réutilisent uniquement un répertoire d'installation validé ; la désinstallation préserve les documents utilisateur.
 - Les certificats formels Windows Authenticode / Apple Developer ID ne sont pas configurés. Le SmartScreen ou le Gatekeeper peuvent afficher des avertissements. Les mises à jour ou l'accès aux fichiers peuvent nécessiter une autorisation en fonction du système d'exploitation ; une expérience gratuite et rapide n’est pas garantie.
-- Windows et macOS prennent en charge le téléchargement, la vérification et les mises à jour via l'application. Les utilisateurs de V3.0.0 peuvent rechercher des mises à jour de V3.4.0 ; utilisez le programme d'installation officiel complet lorsqu'une mise à jour ne peut pas être appliquée en toute sécurité. Le remplacement d'une version sous la même version ne déclenche pas de notification de version plus récente.
+- Windows et macOS prennent en charge le téléchargement, la vérification et les mises à jour via l'application. Les utilisateurs de V3.0.0 peuvent rechercher des mises à jour de V3.5.0 ; utilisez le programme d'installation officiel complet lorsqu'une mise à jour ne peut pas être appliquée en toute sécurité. Le remplacement d'une version sous la même version ne déclenche pas de notification de version plus récente.
 - Les nouvelles versions apparaissent dans une bannière sans ouvrir automatiquement de boîte de dialogue. Fermez la bannière pour suspendre les rappels automatiques pendant sept jours ; des vérifications manuelles sont toujours disponibles. Ouvrez-le pour voir les notes de version manquée et utilisez Mettre à jour maintenant lorsqu'il est pris en charge, ou ouvrez le lien de téléchargement officiel.
 
 ### Édition et enregistrement
 
-Quitter l'éditeur restaure la position de lecture de pré-édition au lieu de sauter vers le haut. Les documents nouvellement ouverts commencent toujours par le haut.
+En quittant l’éditeur, vous retrouvez votre position de lecture. Quillite mémorise aussi sur cet appareil la position dans 100 documents au maximum et reprend la lecture si le fichier n’a pas changé. La position de lecture est également conservée si vous renommez le fichier dans l’éditeur.
+
+Dans la version 3.5.0, dans l’éditeur, ouvrez le plan avec la flèche en haut à droite, puis épinglez-le à droite. Faites glisser la séparation pour régler sa largeur. Le plan reste ouvert quand vous changez de section. Il se superpose au texte dans une fenêtre étroite et se fixe à nouveau quand vous l’élargissez.
+
+Cliquez sur un extrait dans la barre latérale pour accéder au résultat. Filtrez les surlignages par couleur et par texte pour retrouver un passage. Si la fenêtre est étroite, les outils courants restent visibles et les autres sont regroupés dans le menu de mise en forme.
+
+Dans la version 3.5.0, surlignez du texte dans les tableaux, le code et les liens. Vous pouvez aussi surligner les en-têtes, le texte de plusieurs cellules, le texte HTML et les sections dépliées. Les formules, les diagrammes et le contenu replié sont ignorés, mais le texte autour est conservé. Retrouvez vos surlignages par section, ajoutez des notes privées, copiez les extraits cochés ou exportez toutes les notes dans un fichier Markdown distinct. Les annotations sont exclues de l’impression et des exports ordinaires. La recherche latérale tient compte des modifications non enregistrées du fichier actif. Cliquez sur « … » pour voir les autres résultats. En lecture, utilisez `Alt + ← / →` pour reculer ou avancer.
+
+Avant de renommer un fichier, l’application vérifie les liens relatifs courants du dossier ouvert sans les modifier. La section de sécurité du document permet de consulter l’espace de récupération des paquets et d’enregistrer les copies valides avec leurs pièces jointes.
 
 1. Choisissez Ouvrir le document pour lire un fichier ou Nouveau document pour commencer l'édition. Ctrl / ⌘ + S enregistre directement à l'emplacement affiché, y compris les documents nouveaux et enregistrés automatiquement. Utilisez Enregistrer sous ou Ctrl / ⌘ + Shift + S pour choisir un nom ou un dossier différent.
 2. Utilisez Édition Live / Source en bas à droite de l’en-tête de l’éditeur. Le tableau ci-dessous décrit les actions en mode explicite.
@@ -157,7 +165,8 @@ La reconstruction du 2026-10-29 de v3.0.2 corrige le parcours des vignettes de l
 ### Tableaux, images et pièces jointes
 
 - Le concepteur de tableaux visuels prend en charge les modifications et l'ordre des lignes/colonnes, l'alignement et les largeurs des colonnes. Les cellules sur place peuvent être vidées et modifiées à nouveau.
-- En édition en direct, cliquez avec le bouton droit sur une cellule pour insérer une ligne au-dessus ou en dessous, ou une colonne de chaque côté. L'en-tête reste en premier.
+- En édition en direct, faites un clic droit sur une cellule pour insérer une ligne au-dessus ou en dessous, ajouter une colonne à gauche ou à droite, ou supprimer la ligne ou la colonne active. La ligne d’en-tête et la dernière colonne restante sont protégées. Chaque opération s’annule en une étape.
+- Dans les longs tableaux, l’en-tête reste visible et la ligne et la colonne actives sont mises en évidence. Un clic droit sur une ligne de données permet de la dupliquer ou de la déplacer vers le haut ou le bas. Chaque action peut être annulée.
 - Mettez en surbrillance plusieurs lignes de prose en une seule modification à l'aide du HTML `<mark>` portable, ou désactivez un ancien `==highlight==`. Les annotations de lecture personnelles restent privées et ne modifient pas le document.
 - L'édition en direct affiche également une seule paire `<mark>…</mark>` sur les lignes du même paragraphe. Le mode source conserve les balises et les sauts de ligne d'origine.
 - La mise en surbrillance laisse les formules, le code, les éléments préliminaires et les identifiants de notes de bas de page intacts. Sélectionnez l’étiquette complète pour mettre en surbrillance un lien de référence de raccourci. Pour supprimer seulement une partie d'un surlignage, sélectionnez ces mots et cliquez à nouveau sur Surligner ; les surbrillances restantes et la mise en forme en gras sont conservées.

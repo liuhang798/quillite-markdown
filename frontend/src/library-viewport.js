@@ -55,7 +55,10 @@ export function createLibraryViewport(list, renderRow, changed) {
   }
   return {
     rows, paint,
-    reset(scale) { groups = []; step = Math.max(55, Math.ceil(25 + 30 * scale)); },
+    reset(scale, snippets = false) {
+      groups = [];
+      step = Math.max(55, Math.ceil(25 + 30 * scale)) + (snippets ? Math.ceil(5 + 15 * scale) : 0);
+    },
     attach() { for (const el of list.querySelectorAll('[data-library-window]')) groups[Number(el.dataset.libraryWindow)].el = el; paint(false); },
     get active() { return groups.length > 0; },
     restore(path, offset) {

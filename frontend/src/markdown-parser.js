@@ -32,7 +32,10 @@ export const tableWhitespace = {
   }]
 };
 
-export const markdownExtensions = [tableWhitespace, cjkStrongSyntax(markdownLanguage.parser)];
+// The toolbar writes <sub>…</sub>. Lezer's optional ~subscript~ consumes
+// range separators and even half of a neighbouring ~~strike~~ delimiter.
+const literalTilde = { remove: ['Subscript'] };
+export const markdownExtensions = [tableWhitespace, literalTilde, cjkStrongSyntax(markdownLanguage.parser.configure(literalTilde))];
 export const markdownParser = markdownLanguage.parser.configure(markdownExtensions);
 
 // Marked 15 also rejects a terminal tab on the delimiter row. Convert tabs

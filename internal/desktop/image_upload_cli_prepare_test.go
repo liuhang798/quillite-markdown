@@ -235,9 +235,16 @@ func TestPicGoOfficialForeignArchives(t *testing.T) {
 }
 
 func TestPicGoManagedRuntimeNeverUsesSystemNode(t *testing.T) {
-	dir := t.TempDir()
-	entry := filepath.Join(dir, managedPicGoEntry)
-	os.WriteFile(entry, []byte("// fixture"), 0600)
+	entry := managedPicGoFixture(t, testApp(t), "private-node")
+	dir := filepath.Dir(entry)
+	nodeName := "node"
+	if runtime.GOOS == "windows" {
+		nodeName = "node.exe"
+	}
+	// Move the harmless fixture executable aside to verify missing-runtime handling.
+	if err := os.Rename(filepath.Join(dir, nodeName), filepath.Join(dir, "fixture-node")); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := resolvePicGoCLI(entry); err == nil {
 		t.Fatal("fell back to system Node")
 	}

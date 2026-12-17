@@ -25,6 +25,7 @@ func managedPicGoFixture(t *testing.T, a *App, name string) string {
 		node = "node.exe"
 	}
 	files := map[string][]byte{
+		"runtime/quillite-node-version":       []byte(picGoNodeVersion),
 		"runtime/" + managedPicGoEntry:        []byte(managedPicGoBootstrap),
 		"runtime/" + node:                     []byte("not executed by discovery"),
 		"cli/package.json":                    picGoPackage,
@@ -226,4 +227,38 @@ func TestPicGoExistingComponentsReadOnly(t *testing.T) {
 		t.Fatal("no complete managed component found")
 	}
 	t.Log("Recognized component:", entry)
+}
+
+func TestPicGoOldManagedInputsCannotRunThroughExplicitSavedPath(t *testing.T) {
+	for _, file := range []string{"cli/package-lock.json", "runtime/quillite-node-version"} {
+		t.Run(file, func(t *testing.T) {
+			a := testApp(t)
+			entry := managedPicGoFixture(t, a, "outdated")
+			if err := a.rememberPreparedPicGoCLI(entry); err != nil {
+				t.Fatal(err)
+			}
+			stale := filepath.Join(filepath.Dir(filepath.Dir(entry)), filepath.FromSlash(file))
+			data := []byte("previous component revision")
+			if err := os.WriteFile(stale, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if a.validManagedPicGoCLI(entry) || a.managedPicGoCLI(Preferences{PicGoManagedCLIPath: entry}) != "" {
+				t.Fatal("old component discovered")
+			}
+			if _, _, err := resolvePicGoCLI(a.effectivePicGoCLIPath(entry)); err == nil || err.Error() != "PICGO_CLI_COMPONENT_OUTDATED" {
+				t.Fatalf("saved path bypassed revision check: %v", err)
+			}
+			if _, err := a.TestPicGoCLI(entry); err == nil || err.Error() != "PICGO_CLI_COMPONENT_OUTDATED" {
+				t.Fatalf("detection tried to execute stale runtime: %v", err)
+			}
+			actual, err := os.ReadFile(stale)
+			if err != nil || string(actual) != string(data) {
+				t.Fatal("old component was modified")
+			}
+			prefs, err := a.readPreferences()
+			if err != nil || prefs.PicGoManagedCLIPath != entry {
+				t.Fatal("stored settings were replaced")
+			}
+		})
+	}
 }

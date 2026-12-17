@@ -11,7 +11,7 @@ import { decodeHTML } from 'entities';
 import { scanMarkdownFormulas } from './formula-editing.js';
 import { editorImageItems } from './image-layout.js';
 import { scanTextColorSpans } from './text-colors.js';
-import { EditableBlockWidget, lightweightTableCell, tableCellRanges, safeCellInsertion, tableFollowingBlank, editableFieldContains, focusEditableBlock, keepVisibleBlockStable, forwardEditableEffects, syncEditableSelections, syncEditableSearch, syncEditableSpelling, extendEditableSelection, editableClipboardMode, editableSearchSelection } from './live-editable-block.js';
+import { EditableBlockWidget, projectedTableEditor, lightweightTableCell, tableCellRanges, safeCellInsertion, tableFollowingBlank, editableFieldContains, focusEditableBlock, keepVisibleBlockStable, forwardEditableEffects, syncEditableSelections, syncEditableSearch, syncEditableSpelling, extendEditableSelection, editableClipboardMode, editableSearchSelection } from './live-editable-block.js';
 import { editableForwardedChange, editableProjectionSync, resolveEditableOwner } from './editable-owner.js';
 import { protectedBlockReplacement, crossSelection, crossSelectionField } from './editable-cross-selection.js';
 import { structuredHtmlBlocks } from './html-block-editing.js';
@@ -89,6 +89,10 @@ export function buildLivePlan(source, footnotes = null, inFootnote = false, defi
   }
 }
 
+// CodeMirror measures every mounted cell editor as its parent scrolls. Bound
+// eager editors across adjacent tables, independently of grid dialog limits.
+const EAGER_CELL_BUDGET = 16;
+
 function parseLivePlan(source, footnotes, inFootnote, definitions, fragments) {
   const plan = { marks: [], hides: [], lines: [], widgets: [], oversized: source.length > LIVE_PREVIEW_LIMIT };
   if (plan.oversized) {
@@ -155,6 +159,7 @@ function parseLivePlan(source, footnotes, inFootnote, definitions, fragments) {
   let originalTree = parsedSource === source ? tree : null;
   const references = new Set(definitions?.keys()), headings = [], imageRanges = [];
   const tableLayouts = findMarkdownTables(source,tree);
+  let eagerCellsLeft = EAGER_CELL_BUDGET;
   const layoutsByStart = new Map(tableLayouts.map(table => [table.tableFrom, table]));
   const tableMetadata = new Set(tableLayouts.filter(table => table.hasWidthMetadata).map(table => table.from));
   const images = editorImageItems(source);
@@ -329,9 +334,12 @@ function parseLivePlan(source, footnotes, inFootnote, definitions, fragments) {
       // Partial selection protects it with the table skeleton; whole-block
       // moves/deletes include it, and source-return exposes one coherent range.
       const from=layout?.hasWidthMetadata?layout.from:node.from;
+      const lightweight = !!cells && usesLightweightTable(cells.length, cells.at(-1)?.row + 1, layout?.model.alignments.length);
+      const deferCells = lightweight || cells?.length > eagerCellsLeft;
+      if (cells && !deferCells) eagerCellsLeft -= cells.length;
       plan.widgets.push({ from, to: node.to, kind: name === 'Table' ? 'table' : 'html', raw:source.slice(from,node.to), cells, projection,
         ...(projection ? {
-          lightweight: usesLightweightTable(cells.length, cells.at(-1)?.row + 1, layout?.model.alignments.length),
+          lightweight, deferCells,
           renderSource: tableRenderSource(projection.text),
           alignments: layout?.model.alignments,
           widths: layout?.hasWidthMetadata ? layout.model.widths : undefined
@@ -1730,7 +1738,7 @@ export const editorLivePreview = [editorCompositionState, imageDefinitionsField,
     return { effects: crossSelection.of(crossing) };
   }),
   Prec.highest(EditorView.domEventHandlers({ beforeinput: handleCrossBlockTextInput })),
-  ViewPlugin.define(view => { const disposeDrag = installCrossBlockDrag(view), disposeTextDrag = installEditableTextDrag(view, () => renderedEditableBlocks(view.state)); return { destroy() { disposeDrag(); disposeTextDrag(); }, update(update) {
+  ViewPlugin.define(view => { const disposeDrag = installCrossBlockDrag(view, projectedTableEditor), disposeTextDrag = installEditableTextDrag(view, () => renderedEditableBlocks(view.state)); return { destroy() { disposeDrag(); disposeTextDrag(); }, update(update) {
     const types = update.state.facet(livePreviewContext).nestedEffects || [];
     const effects = update.transactions.flatMap(transaction => transaction.effects.filter(effect => types.some(type => effect.is(type))));
     if (effects.length) forwardEditableEffects(view, effects);

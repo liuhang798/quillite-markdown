@@ -13,7 +13,8 @@ import { nestedSourcePanel, revealSourceReturnCaret, preserveSourceBlockPosition
 import {getSearchQuery, searchPanelOpen} from '@codemirror/search';
 import {projectedSearchMatches, updateProjectedSearch, projectSearchMatches, sameSearchMatches} from './projected-search.js';
 import {tableGridEdit} from './table-clipboard.js';
-import {insertTableStructure} from './table-structure.js';
+import {editTableStructure} from './table-structure.js';
+import {installTableGuides} from './table-guides.js';
 import {liveSelectionDisplay} from './live-selection-layer.js';
 import {emptyCodeSeparator} from './code-fence-editing.js';
 import {spellingDecorations, setSpellingDecorations, projectSpellingDecorations} from './spelling-decorations.js';
@@ -130,6 +131,13 @@ export function retainFootnoteCaretPadding(source, item, selection) {
 }
 
 const controllers = new WeakMap();
+// A drag may enter an unvisited cell. Resolve its real text coordinates,
+// not the start/end of the outer CodeMirror block replacement.
+export function projectedTableEditor(cell) {
+  const controller = controllers.get(cell?.closest('.cm-live-table'));
+  if (!controller?.projectCell || !controller.ownsCell(cell)) return null;
+  return controller.projectCell(controller.cellIndex(cell));
+}
 export function lightweightTableCell(root, item, index) {
   const controller = controllers.get(root);
   return controller?.widget.item.from === item.from && controller.widget.item.raw === item.raw
@@ -159,10 +167,11 @@ export function tableContextAt(target) {
   if (!controller || !controller.ownsCell?.(cell) || !controller.valid()) return null;
   const {view, widget} = controller, doc = view.state.doc;
   const row = cell.parentElement.rowIndex;
-  const index = row * (widget.item.cells.at(-1).column + 1) + cell.cellIndex;
-  return {row, apply(action) {
-    if (view.state.doc !== doc || !controller.valid() || editorHasComposition(view)) return false;
-    const edit = insertTableStructure(doc, controller.widget.item, index, action);
+  const columns = widget.item.cells.at(-1).column + 1;
+  const index = row * columns + cell.cellIndex;
+  return {row, columns, lastRow:widget.item.cells.at(-1).row, apply(action) {
+    if (view.state.readOnly || view.state.doc !== doc || !controller.valid() || editorHasComposition(view)) return false;
+    const edit = editTableStructure(doc, controller.widget.item, index, action);
     if (!edit) return false;
     view.dispatch({...edit, userEvent:'input.table', annotations:isolateHistory.of('full'), scrollIntoView:true});
     view.focus(); focusEditableBlock(view);
@@ -216,6 +225,37 @@ const projectedSearchSelections = new WeakMap();
 const sourceSearchCache = new WeakMap();
 const viewsWithProjectedSearch = new WeakSet();
 const viewsWithProjectedSpelling = new WeakSet();
+// Keep passive matches out of CodeMirror. Only split text when source and
+// visible offsets coincide; don't replace sanitized links, images or math.
+const staticSearch = new WeakMap();
+function paintStaticSearch(cell, matches, doc, range) {
+  if (!cell) return;
+  const previous = staticSearch.get(cell);
+  if (previous ? sameSearchMatches(previous.matches, matches) : !matches.length) return;
+  if (previous?.text != null) cell.textContent = previous.text;
+  cell.classList.remove('cm-live-cell-match');
+  staticSearch.delete(cell);
+  if (!matches.length) return;
+  const text = cell.childElementCount === 0 ? cell.textContent : null;
+  if (text == null || text !== doc.sliceString(range.from, range.to)) {
+    cell.classList.add('cm-live-cell-match');
+    staticSearch.set(cell, { matches });
+    return;
+  }
+  const fragment = cell.ownerDocument.createDocumentFragment();
+  let offset = 0;
+  for (const {from, to, selected} of matches) {
+    const span = cell.ownerDocument.createElement('span');
+    span.className = selected ? 'cm-searchMatch cm-searchMatch-selected' : 'cm-searchMatch';
+    span.textContent = text.slice(from, to);
+    fragment.append(text.slice(offset, from), span);
+    offset = to;
+  }
+  fragment.append(text.slice(offset));
+  cell.replaceChildren(fragment);
+  staticSearch.set(cell, { matches, text });
+}
+
 export function syncEditableSearch(view) {
   if (view.destroyed || editorComposing(view)) return;
   let matches = view.state.field(projectedSearchMatches,false);
@@ -252,10 +292,16 @@ export function syncEditableSearch(view) {
   for (const controller of children) {
     controller.syncing=true;
     try {controller.ranges().forEach((range,index)=>{
-      const inner=controller.editors[index];if(!inner || inner.destroyed)return;
+      if (!controller.editors[index] && !controller.projectCell) return;
       const projected=projectSearchMatches(matches,range);
-      const previous=inner.state.field(projectedSearchMatches);
+      const inner = controller.editors[index];
       if (projected.length) hasMatches = true;
+      if (!inner) {
+        paintStaticSearch(controller.cellElement(index), projected, view.state.doc, range);
+        return;
+      }
+      if (inner.destroyed) return;
+      const previous=inner.state.field(projectedSearchMatches);
       if ((projected.length || previous?.length) && !sameSearchMatches(previous,projected)) inner.dispatch({effects:updateProjectedSearch.of(projected)});
     });} finally {controller.syncing=false;}
   }
@@ -270,7 +316,18 @@ export function syncEditableSelections(view, searchSelection = false) {
     if (controller?.view !== view || !controller.valid()) continue;
     controller.syncing = true;
     try { controller.ranges().forEach((range, index) => {
-      const inner = controller.editors[index];
+      let inner = controller.editors[index];
+      if (!inner && controller.projectCell) {
+        // Drag events can jump over entire rows. Paint the real source
+        // selection even in cells that the pointer never passed through.
+        const selected = view.state.selection.ranges.some(r => !r.empty && r.to > range.from && r.from < range.to);
+        const endpoint = selection.from > range.from && selection.from < range.to
+          || selection.to > range.from && selection.to < range.to;
+        if (selected && view.state.selection.ranges.length === 1 && (endpoint || searchSelection && selection.from >= range.from && selection.to <= range.to)) {
+          inner = controller.projectCell(index);
+        }
+        if (!inner) controller.cellElement(index)?.classList.toggle('cm-live-cell-selected', selected);
+      }
       // Pointer selection is dispatched before focus leaves the inner editor.
       // A cross-field range must paint its inner portion during that handoff.
       if (!inner || inner.destroyed || (inner.hasFocus && !view.state.field(crossSelectionField, false))) return;
@@ -296,10 +353,11 @@ export function syncEditableSpelling(view) {
     if (controller?.view !== view || !controller.valid()) continue;
     controller.syncing = true;
     try { controller.ranges().forEach((range,index) => {
-      const inner = controller.editors[index];
-      if (!inner || inner.destroyed) return;
+      if (!controller.editors[index] && !controller.projectCell) return;
       const next = ['code','comment'].includes(controller.widget.item.kind)
         ? Decoration.none : projectSpellingDecorations(marks,range);
+      const inner = controller.editors[index] || (next.size && controller.projectCell?.(index));
+      if (!inner || inner.destroyed) return;
       if (next.size) hasMarks = true;
       if (!RangeSet.eq([inner.state.field(spellingDecorations)],[next])) inner.dispatch({effects:setSpellingDecorations.of(next)});
       syncEditableSpelling(inner);
@@ -454,6 +512,7 @@ export class EditableBlockWidget extends WidgetType {
     // A document revision is not a visual change to every widget. Retaining
     // unchanged widgets also retains their measured heights in CodeMirror.
     return this.item.kind === other.item.kind && this.item.from === other.item.from && this.item.to === other.item.to && this.item.raw === other.item.raw
+      && this.item.deferCells === other.item.deferCells
       && this.item.widths?.join() === other.item.widths?.join()
       && this.references === other.references && sameFootnotePresentation(this.footnotes, other.footnotes) && this.options.context === other.options.context && this.readOnly === other.readOnly && this.labels.join() === other.labels.join();
   }
@@ -476,11 +535,12 @@ export class EditableBlockWidget extends WidgetType {
     const controller = controllers.get(root);
     if (!controller || controller.widget.item.kind !== this.item.kind || controller.widget.readOnly !== this.readOnly || controller.widget.labels.join() !== this.labels.join()
       || controller.widget.options.context !== this.options.context) return false;
-    if (controller.widget.item.lightweight !== this.item.lightweight || this.item.cells && controller.cellCount !== this.item.cells.length) return false;
+    if (controller.widget.item.lightweight !== this.item.lightweight || controller.widget.item.deferCells !== this.item.deferCells
+      || this.item.cells && controller.cellCount !== this.item.cells.length) return false;
     const previous = controller.widget.item;
     const previousWidget = controller.widget;
     controller.widget = this;
-    if (this.item.lightweight && !controller.refreshTable(previousWidget)) {
+    if (controller.refreshTable && !controller.refreshTable(previousWidget)) {
       controller.widget = previousWidget;
       return false;
     }
@@ -494,16 +554,18 @@ export class EditableBlockWidget extends WidgetType {
     const controller = controllers.get(root);
     controller?.cancelSync?.();
     controller?.stopPointer?.();
+    controller?.guides?.destroy();
     controller?.pendingEffects.forEach(pending => pending.cancel());
     controller?.unregister.forEach(remove => remove?.());
     controller?.editors.forEach(editor => { if (editor) {clearNativeCodeInputScroll(editor);editor.destroy();} });
-    if (this.item.lightweight) this.options.context.releaseTable?.(root);
+    if (controller?.refreshTable) this.options.context.releaseTable?.(root);
     controllers.delete(root);
   }
   toDOM(view) {
     const root = document.createElement('div');
     root.className = `cm-live-widget cm-live-${this.item.kind} cm-live-editable-block`;
-    if (this.item.lightweight) root.classList.add('cm-live-table-lightweight');
+    const lazy = this.item.deferCells && !!this.options.context.renderTable;
+    if (lazy) root.classList.add('cm-live-table-lightweight');
     root.contentEditable = 'false';
     for (const type of ['mousedown', 'mouseup', 'click', 'dblclick', 'paste', 'copy', 'cut', 'compositionstart', 'compositionupdate', 'compositionend']) root.addEventListener(type, event => event.stopPropagation());
     const controller = {
@@ -576,14 +638,13 @@ export class EditableBlockWidget extends WidgetType {
     };
     controllers.set(root, controller);
     const isTable = this.item.kind === 'table', isDetails = this.item.kind === 'details', isFootnote=this.item.kind==='footnote-definition';
-    const lazy = !!this.item.lightweight;
     const isProse = isDetails || isFootnote || this.item.kind === 'html-content';
     if(isFootnote){const number=document.createElement('span');number.className='cm-live-footnote-number';number.textContent=String(this.item.number);number.title=`${this.labels[10]} ${this.item.number} [${this.item.label}]`;root.append(number);}
     const content = document.createElement('div'); content.className = 'cm-live-block-content'; root.append(content);
     let mounts = [];
     if (isTable) {
       // Use the safe renderer for alignment and table structure, not editable HTML.
-      if (lazy && this.options.context.renderTable) this.options.context.renderTable(content, this.item.renderSource, this.references);
+      if (lazy) this.options.context.renderTable(content, this.item.renderSource, this.references);
       else content.innerHTML = this.options.context.render?.(this.item.renderSource ?? this.item.raw, this.item) || '';
       // Only this table owns the source cells. A generated image row (or other
       // nested HTML table) belongs to its cell editor, not to this mapping.
@@ -629,6 +690,10 @@ export class EditableBlockWidget extends WidgetType {
       view.focus(); return true;
     };
     const mountEditor = (mount, index) => {
+      if (controller.projectCell) {
+        staticSearch.delete(mount);
+        mount.classList.remove('cm-live-cell-selected', 'cm-live-cell-match');
+      }
       mount.replaceChildren();
       const range = controller.range(index);
       const isSummary = range.role === 'summary';
@@ -802,13 +867,21 @@ export class EditableBlockWidget extends WidgetType {
     };
     if (!lazy) mounts.forEach(mountEditor);
     else {
-      // There is one projected cell editor, not an editor per row. Keep
-      // rendered content in the other cells, including media and alignment.
+      // Large tables recycle one editor. Grid-sized tables keep visited
+      // cells until the widget leaves the viewport, so a drag or search
+      // can project a selection into multiple cells at the same time.
       let active = -1, stale = false, savedCell = null, originalPlainCell = false;
       const indexOf = new WeakMap();
       controller.cellElement = index => mounts[index];
       const indexMounts = () => mounts.forEach((cell, index) => indexOf.set(cell, index));
       indexMounts();
+      if (!this.item.lightweight) {
+        controller.cellIndex = cell => indexOf.get(cell);
+        controller.projectCell = index => {
+          if (!mounts[index] || !controller.valid()) return null;
+          return controller.editors[index] || mountEditor(mounts[index], index);
+        };
+      }
       const repaint = () => {
         const widget = controller.widget, item = widget.item;
         if (!widget.options.context.renderTable) return false;
@@ -821,6 +894,7 @@ export class EditableBlockWidget extends WidgetType {
         mounts = exact ? cells : [];
         indexMounts();
         applyTablePresentation(root, item);
+        controller.guides?.bind();
         stale = false;
         return exact;
       };
@@ -852,6 +926,7 @@ export class EditableBlockWidget extends WidgetType {
         return true;
       };
       controller.activate = index => {
+        if (controller.projectCell) return controller.projectCell(index);
         if (!mounts[index] || !controller.valid()) return null;
         if (active === index) return controller.editors[index];
         if (active >= 0 && editorHasComposition(controller.editors[active])) return null;
@@ -872,6 +947,15 @@ export class EditableBlockWidget extends WidgetType {
       controller.refreshTable = previous => {
         const item = controller.widget.item, old = previous.item;
         if (previous.references === controller.widget.references && item.raw === old.raw && item.renderSource === old.renderSource) return true;
+        if (controller.projectCell) {
+          // Mounted cells are synchronized by controller.sync(). A changed
+          // static cell (e.g. undo or grid paste) needs fresh sanitized DOM.
+          return previous.references === controller.widget.references && item.cells.every((after, i) => {
+            const before = old.cells[i];
+            return before.row === after.row && before.column === after.column && (controller.editors[i]
+              || old.raw.slice(before.from - old.from, before.to - old.from) === item.raw.slice(after.from - item.from, after.to - item.from));
+          });
+        }
         if (active < 0) { repaint(); return true; }
         const before = old.cells[active], after = item.cells[active];
         // For a normal keystroke in the active cell, do not rebuild the
@@ -911,6 +995,7 @@ export class EditableBlockWidget extends WidgetType {
         const inner = controller.activate(index);
         if (!inner) return;
         event.preventDefault();
+        if (controller.projectCell && extendPointerSelection(event, inner)) return;
         const point = next => inner.posAtCoords({x:next.clientX, y:next.clientY}, false);
         const position = hit ?? point(event);
         if (!Number.isInteger(position)) return;
@@ -954,18 +1039,21 @@ export class EditableBlockWidget extends WidgetType {
     }
     const actions = document.createElement('div'); actions.className = 'cm-live-block-actions';
     const action = (label, callback) => { const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.onmousedown = event => event.preventDefault(); button.onclick = event => { event.stopPropagation(); if (controller.valid()) callback(event); }; actions.append(button); };
-    if (isTable && !lazy && this.options.context.editTable) action(this.labels[1], () => controller.widget.options.context.editTable(controller.widget.item, view));
-    action(lazy ? view.state.phrase('Edit table source') : this.labels[0], event => {
+    // Deferred mounting must not remove the designer or change the source
+    // toggle for tables that still fit the ordinary grid.
+    const large = this.item.lightweight;
+    if (isTable && !large && this.options.context.editTable) action(this.labels[1], () => controller.widget.options.context.editTable(controller.widget.item, view));
+    action(large ? view.state.phrase('Edit table source') : this.labels[0], event => {
       const position = Math.max(controller.widget.item.from, Math.min(view.state.selection.main.head, controller.widget.item.to));
       const open=()=>{controller.widget.options.source(view, position);view.focus();};
-      if(lazy) {
+      if(large) {
         open();
         view.dispatch({effects:EditorView.scrollIntoView(position,{y:'nearest'})});
       }
       else if(event.detail>0)preserveSourceBlockPosition(view,controller.widget.item.from,root.getBoundingClientRect().top,open);
       else {open();revealSourceReturnCaret(view);}
     });
-    if (lazy) {
+    if (large) {
       actions.className = 'cm-live-large-table-header';
       const hint = document.createElement('span');
       hint.textContent = view.state.phrase('Large table · click a cell to edit');
@@ -973,6 +1061,7 @@ export class EditableBlockWidget extends WidgetType {
       root.prepend(actions);
     } else root.append(actions);
     applyTablePresentation(root,this.item);
+    if (isTable && mounts.length) controller.guides = installTableGuides(view, content);
     return root;
   }
 }

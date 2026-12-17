@@ -104,7 +104,10 @@ try {
   await input.fill('body'); await page.waitForFunction(()=>batches.length===1);
   await page.evaluate(()=>batches[0].batch(notes.slice(300,420).map(f=>f.path)));
   await page.waitForFunction(()=>ui.state.librarySearch.pending && ui.state.librarySearch.visible.length===120);
-  await page.locator('#fileList').evaluate(el=>el.scrollTop=2500);
+  await page.locator('#fileList').evaluate(el=>{
+    const step=parseFloat(getComputedStyle(el.querySelector('.library-row-window')).getPropertyValue('--library-step'));
+    el.scrollTop=50*step;
+  });
   await page.waitForFunction(()=>document.querySelector('.file-row[data-path="%2Fbench%2Fnote-350.md"]'));
   const anchor=await page.evaluate(()=>{
     const list=document.querySelector('#fileList'),top=list.getBoundingClientRect().top;

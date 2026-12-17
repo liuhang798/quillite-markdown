@@ -5,14 +5,14 @@
   <p><strong>Read, annotate and edit local Markdown files in one window.</strong></p>
   <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.ru.md">Русский</a></p>
   <p><a href="https://qm.ssssa.cn/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="screenshots/README.md">Screenshots</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Report an issue</a></p>
-  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
 Quillite is a desktop reader and editor built with Go and Wails. Open a project folder, find notes by filename or content, then press `Ctrl / ⌘ + E` to edit what you’re reading. No account or cloud import required.
 
-## What’s new · v3.4.0
+## What’s new · v3.5.0
 
-First-line indents and paragraph spacing affect only your local view. Paragraph alignment is saved in the document. You can highlight across paragraphs and lists, right-click a table to insert rows or columns, and open a second document from the More menu. The status bar shows when a large TextPack is still saving.
+Choose from 11 interface languages. Resume reading where you left off, add private notes to highlights and export them separately. Pin the outline while editing, jump straight to search matches and right-click to delete rows or columns in smoother-scrolling tables.
 
 ## Download
 
@@ -76,12 +76,20 @@ Dark mode is restored before first paint. Linux waits for page readiness before 
 - **[qm.ssssa.cn](https://qm.ssssa.cn/)** is the official website and the app's only update/download channel. GitHub retains source code, release records and build assets.
 - Windows installation shows the final destination before confirmation. A custom ordinary folder is treated as a parent for a dedicated product directory. Upgrades reuse only a validated installation directory; uninstalling preserves user documents.
 - Formal Windows Authenticode / Apple Developer ID certificates are not configured. SmartScreen or Gatekeeper may display warnings. Updates or file access may require authorization depending on the operating system; a prompt-free experience is not guaranteed.
-- Windows and macOS support in-app downloading, verification and updates. V3.0.0 users can check for updates to V3.4.0; use the full official installer when an update cannot be applied safely. **Replacing a release under the same version does not trigger a newer-version notification**.
+- Windows and macOS support in-app downloading, verification and updates. V3.0.0 users can check for updates to V3.5.0; use the full official installer when an update cannot be applied safely. **Replacing a release under the same version does not trigger a newer-version notification**.
 - New releases appear in a banner without opening a dialog automatically. Dismiss the banner to pause automatic reminders for seven days; manual checks are still available. Open it to see missed-version notes and use **Update now** when supported, or open the official download link.
 
 ### Editing and saving
 
-Leaving the editor restores the pre-edit reading position instead of jumping to the top. Newly opened documents still start at the top.
+Leaving the editor restores your earlier reading position. Quillite also remembers positions locally for up to 100 documents and resumes unchanged files. Renaming a file in the editor also preserves its reading position.
+
+Open the outline with the top-right arrow and click the pin to keep it on the right. Drag the divider to resize it. The outline stays open after jumps, switches to a drawer in narrow windows and docks again when widened.
+
+Click a sidebar excerpt to jump to the match. Filter Highlights by color or text to revisit a passage. Narrow windows keep common tools visible and group other commands under More formats.
+
+Highlight text in tables, code and links. You can also highlight table headers, text across cells, HTML prose and expanded details. Mixed selections skip formulas, diagrams and collapsed content but keep the surrounding text. Review highlights by section, add private notes, copy selected excerpts or export all notes to a separate Markdown file. Regular exports and printing omit annotations. Sidebar search includes unsaved edits to the current file. Click “…” for more matches. Use `Alt + ← / →` to go back or forward while reading.
+
+Before renaming, Quillite checks common relative links in the open Explorer folder without rewriting them. Document safety shows package recovery storage and lets you save valid recovery copies with their attachments.
 
 1. Choose Open document to read a file, or New document to start editing. Ctrl / ⌘ + S saves directly to the displayed location, including new and autosaved documents. Use Save As or Ctrl / ⌘ + Shift + S to choose a different name or folder.
 2. Use Live editing / Source at the lower right of the editor header. The table below describes explicit mode actions.
@@ -130,7 +138,9 @@ V3.1.0 preserves `\(...\)`, `\[...\]`, `$...$`, and `$$...$$` formulas pasted fr
 
 Mixed rich-text paste avoids nested math delimiters and can use verified alternate Markdown from the clipboard without rewriting existing files.
 
-Large tables stay rendered in live mode. Click a cell to edit inline; Edit table source opens the Markdown explicitly.
+Live mode loads cell editors on demand when scrolling through larger or consecutive tables. Click a cell to edit inline. Regular tables retain **Edit table**; **Edit table source** opens the Markdown for large tables. Drag selections include cells skipped by the pointer. Search highlights matching text in inactive plain cells and marks the whole cell for rich content.
+
+On Windows, refreshing a locked file retries once after a short delay and keeps the open content if the lock persists. Startup flags non-file paths. When applying an update, a version check that times out retries once and is reported separately from a download timeout.
 
 Other occurrences of selected text use a subtle underline and are not part of the selection.
 
@@ -157,7 +167,8 @@ The 2026-10-29 rebuild of v3.0.2 fixes editor tile traversal when rendered widge
 ### Tables, images and attachments
 
 - The visual table designer supports row/column changes and ordering, column alignment and widths. In-place cells can be emptied and edited again.
-- In live editing, right-click a cell to insert a row above or below, or a column on either side. The header stays first.
+- In live editing, right-click a cell to insert a row above or below, insert a column on either side, or delete the current row or column. The header row and the last remaining column cannot be deleted. Each action can be undone in one step.
+- Long tables keep the header visible and highlight the active row and column. Right-click a body row to duplicate it or move it up or down. Each action is undoable.
 - Highlight multiple lines of prose in one edit using portable HTML `<mark>`, or toggle off a legacy `==highlight==`. Personal reading annotations remain private and do not change the document.
 - Live editing also displays a single `<mark>…</mark>` pair across lines of the same paragraph. Source mode keeps the original tags and line breaks.
 - Highlighting leaves formulas, code, front matter and footnote identifiers untouched. Select the full label to highlight a shortcut reference link. To remove only part of a highlight, select those words and click Highlight again; the remaining highlights and bold formatting are preserved.
@@ -197,7 +208,8 @@ Choose from eight reading highlight colors: yellow, green, violet, cobalt, orang
 
 The sidebar automatically remembers its last expanded or collapsed state and restores it before first paint, without extra settings or a collapse animation. Split preview follows the caret at a similar relative height; manual preview scrolling pauses following until the next editor interaction.
 
-- Searchable, collapsible document outlines, document search, zoom, eight accent colors, light/dark themes and Chinese/English interfaces.
+- Searchable, collapsible document outlines, document search, zoom, eight accent colors and light/dark themes.
+- More → Interface language offers Simplified and Traditional Chinese, English, Japanese, Korean, Spanish, French, German, Brazilian Portuguese, Italian and Russian. When the window is tall enough, all options are visible without scrolling. New installations follow the system; existing selections are preserved. Search all 95 formula and 41 diagram templates by localized name. Diagrams also support English names and technical IDs. Some specialized parameter hints fall back to English. Changing the interface does not translate documents or change the AI translation target or spelling dictionary.
 - Body & math settings independently control body style, equation size and four body line-spacing presets. Preview before saving or cancel to restore; inline code uses a theme-aware neutral background in reading and live editing.
 - The same panel offers first-line indent (none or two characters) and paragraph spacing (compact, standard or loose). These local preferences never insert spaces or blank lines into the file.
 - To save alignment in the file, place the cursor in prose or select multiple paragraphs. Open **Paragraph alignment** after **Charts** on the toolbar to align left, center, right, or clear alignment. When the toolbar is too narrow, the same actions appear in **More formats**. Undo in one step. Headings, lists, quotes, tables and code blocks are skipped. Other Markdown readers may ignore the alignment marker; the prose, emphasis and links remain regular Markdown.
@@ -244,7 +256,7 @@ The sidebar automatically remembers its last expanded or collapsed state and res
 
 | Category | Main formats |
 |---|---|
-| Text | Bold, italic, strikethrough, highlight, text color, underline, superscript/subscript, inline code |
+| Text | Bold, italic, strikethrough (`~~text~~`; single tildes stay literal in ranges like `0~200`), highlight, text color, underline, superscript/subscript, inline code |
 | Structure | H1–H6, lists, tasks, quotes, rules, code blocks, tables, HTML/collapsible blocks |
 | References | Links, reference links, images, footnotes, standalone `[TOC]` |
 | Equations and charts | LaTeX, mhchem chemistry, `\tag{…}` numbering, Mermaid, ECharts |
@@ -287,7 +299,7 @@ See Quick start for mode and preview behavior. The [full screenshot gallery and 
 
 ## Development
 
-Requires Go 1.25, Node.js 22, Wails 2.13 and the platform dependencies for Wails. From the repository root:
+Requires Go 1.26.11, Node.js 22, Wails 2.13 and the platform dependencies for Wails. From the repository root:
 
 ```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
@@ -309,3 +321,5 @@ wails dev
 - [Development-branch memory optimization, print-image readiness and validation](docs/resource-lifecycle.md)
 - [Website source](https://github.com/liuhang798/quillite-markdown-website)
 - [MIT License](LICENSE)
+
+Security maintenance: after upgrading, prepare, verify and save an older app-managed PicGo CLI component again. Hosting configuration and local images are preserved. Update custom CLI installations separately. Windows installers still lack Authenticode signing; patched dependencies do not certify antivirus detections as false positives.

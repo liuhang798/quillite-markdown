@@ -28,7 +28,7 @@
 !define INFO_PROJECTNAME    "quillite-markdown"
 !define INFO_COMPANYNAME    "Quillite Open Source"
 !define INFO_PRODUCTNAME    "轻阅 Markdown"
-!define INFO_PRODUCTVERSION "3.4.0"
+!define INFO_PRODUCTVERSION "3.5.0"
 !define INFO_COPYRIGHT      "Copyright © 2026 柳航"
 !define PRODUCT_EXECUTABLE  "QuilliteMarkdown.exe"
 !define LEGACY_PRODUCTNAME  "MD阅读助手"
@@ -100,7 +100,6 @@ LangString CloseRunningAppFailed ${LANG_SIMPCHINESE} "无法关闭正在运行�
 
 Var ExternalCancelFile
 Var ExternalInstallDir
-Var ExternalAppLanguage
 Var PreviousInstallDir
 Var InstallOwned
 
@@ -144,7 +143,6 @@ Function .onInit
    StrCmp $ExternalInstallDir "" 0 externalInstallDirRead
    ${GetOptions} $CMDLINE "/INSTALLDIR=" $ExternalInstallDir
    externalInstallDirRead:
-   ${GetOptions} $CMDLINE "/APP-LANGUAGE=" $ExternalAppLanguage
    !insertmacro wails.checkArchitecture
    Call ResolvePreviousInstallDir
    StrCmp $ExternalInstallDir "" externalInstallDirDone
@@ -391,8 +389,8 @@ Section
     SetFileAttributes "$INSTDIR\${INSTALL_MARKER}" HIDDEN
 
     # Preserve preferences written by MD阅读助手 during the product rename.
-    # Only a genuinely fresh installation receives the language currently
-    # selected in the bilingual launcher. Upgrades keep the user's preference.
+    # The launcher's own display language is independent of the app.
+    # Fresh installations follow the system; upgrades retain existing settings.
     CreateDirectory "$APPDATA\${INFO_PRODUCTNAME}"
     Delete "$APPDATA\${INFO_PRODUCTNAME}\first-run-language.flag"
     IfFileExists "$APPDATA\${INFO_PRODUCTNAME}\preferences.json" installerLanguageDone
@@ -400,14 +398,11 @@ Section
     CopyFiles /SILENT "$APPDATA\${LEGACY_PRODUCTNAME}\preferences.json" "$APPDATA\${INFO_PRODUCTNAME}\preferences.json"
     Goto installerLanguageDone
     installerFreshPreferences:
-    StrCmp $ExternalAppLanguage "en" installerFreshPreferencesEnglish
+    # Leave the source file untouched. Desktop startup handles the old English
+    # product directory as well; a new seed here would mask that migration.
+    IfFileExists "$APPDATA\MD Reader Assistant\preferences.json" installerLanguageDone
     FileOpen $0 "$APPDATA\${INFO_PRODUCTNAME}\preferences.json" w
-    FileWrite $0 "{$\"recentFiles$\":[],$\"favoriteFiles$\":[],$\"draftFiles$\":[],$\"language$\":$\"zh-CN$\"}"
-    FileClose $0
-    Goto installerLanguageDone
-    installerFreshPreferencesEnglish:
-    FileOpen $0 "$APPDATA\${INFO_PRODUCTNAME}\preferences.json" w
-    FileWrite $0 "{$\"recentFiles$\":[],$\"favoriteFiles$\":[],$\"draftFiles$\":[],$\"language$\":$\"en$\"}"
+    FileWrite $0 "{$\"recentFiles$\":[],$\"favoriteFiles$\":[],$\"draftFiles$\":[],$\"language$\":$\"system$\"}"
     FileClose $0
     installerLanguageDone:
 

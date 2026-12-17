@@ -40,6 +40,74 @@ test('disk refresh explains access refusal once, resets after recovery and prese
   assert.equal(ctx.state.currentFile,doc);assert.deepEqual(reports,['document.refresh']);
 });
 
+test('a successful retry displays the external change and keeps the reading position', async () => {
+  let reads=0, rendered=0;
+  const reader={scrollTop:123}, doc={path:'a.md',content:'old'};
+  const state={currentFile:doc,documentSession:1};
+  const ctx=vm.createContext({state,externalRefreshInProgress:false,refreshAccessNoticeSession:null,
+    missingCurrentFilePath:'',sameDocumentPath:(a,b)=>a===b,setTimeout:fn=>fn(),$:()=>reader,
+    els:{editorFileName:{},searchBar:{classList:{contains:()=>true}}},
+    renderCurrentDocument(){rendered++;reader.scrollTop=0;},setDirty:value=>{state.dirty=value;},
+    window:{quilliteMarkdown:{async readFile(){
+      if(++reads===1) throw 'DOCUMENT_READ_BUSY: locked';
+      return {...doc,content:'from disk'};
+    }}}
+  });
+  for(const name of ['diagnosticErrorMessage','refreshCurrentFileFromDisk']) load(name,ctx);
+  await ctx.refreshCurrentFileFromDisk();
+  assert.deepEqual([reads,rendered,reader.scrollTop],[2,1,123]);
+  assert.equal(state.currentFile.content,'from disk'); assert.equal(state.savedContent,'from disk');
+  assert.equal(state.dirty,false);
+});
+
+test('a busy file gets one delayed retry without overwriting changes or repeating warnings', async () => {
+  const doc={path:'a.md',content:'original',revision:'1'};
+  const notices=[], reports=[], state={documentSession:1,currentFile:doc};
+  let reads=0, delays=0, locked=true, duringWait=()=>{}, duringRetry=()=>{};
+  const ctx=vm.createContext({state,externalRefreshInProgress:false,refreshAccessNoticeSession:null,
+    missingCurrentFilePath:'',sameDocumentPath:(a,b)=>a===b,t:k=>k,showToast:k=>notices.push(k),
+    reportSilentError:(_e,k)=>reports.push(k),console:{warn(){}},
+    setTimeout(fn,ms){assert.ok(ms>0); delays++; duringWait(); fn();},
+    window:{quilliteMarkdown:{async readFile(){
+      reads++;
+      if(reads%2===1 || locked) throw Error('DOCUMENT_READ_BUSY: locked');
+      duringRetry();
+      return {...doc};
+    }}}
+  });
+  for(const name of ['diagnosticErrorMessage','refreshCurrentFileFromDisk']) load(name,ctx);
+  const refresh=ctx.refreshCurrentFileFromDisk;
+  await refresh(); await refresh();
+  assert.deepEqual([reads,delays],[4,2]);
+  assert.deepEqual(notices,['refreshBusyHint']); assert.deepEqual(reports,['document.refresh']);
+  assert.equal(ctx.missingCurrentFilePath,''); assert.equal(state.currentFile,doc);
+  locked=false;
+  await refresh();
+  assert.equal(reads,6); assert.equal(notices.length,1); assert.equal(ctx.refreshAccessNoticeSession,null);
+  duringRetry=()=>{state.currentFile={...doc,content:'new edits'};state.editorRevision=1;};
+  await refresh();
+  assert.equal(state.currentFile.content,'new edits'); assert.equal(reports.length,1);
+  for (const change of [()=>state.documentSession++,()=>state.currentFile.revision++,()=>{state.dirty=true;}]) {
+    reads=0; duringWait=change;
+    await refresh();
+    assert.equal(reads,1); assert.equal(notices.length,1); assert.equal(ctx.externalRefreshInProgress,false);
+  }
+});
+
+test('update failure distinguishes catalog timeouts from download timeouts and restores controls', async () => {
+  const controls={'#applyUpdate':{},'#openUpdatePage':{},'#updateProgress':{classList:{remove(){},add(){}}}};
+  const notices=[];
+  const ctx=vm.createContext({state:{},applyingUpdate:false,$:id=>controls[id],window:{quilliteMarkdown:{}},
+    t:k=>k,showToast:k=>notices.push(k),reportSilentError(){},renderUpdateBanner(){},setUpdateProgress(){},console:{warn(){}}});
+  load('startDownloadAndUpdate',ctx);
+  for (const [code,key] of [['UPDATE_CATALOG_TIMEOUT','updateCatalogTimedOut'],['UPDATE_DOWNLOAD_TIMEOUT','updateTimedOut']]) {
+    ctx.window.quilliteMarkdown.downloadAndApplyUpdate=async()=>{throw Error(code+': context deadline exceeded');};
+    await ctx.startDownloadAndUpdate();
+    assert.equal(notices.pop(),key); assert.equal(ctx.applyingUpdate,false);
+    assert.equal(controls['#applyUpdate'].disabled,false); assert.equal(controls['#openUpdatePage'].disabled,false);
+  }
+});
+
 test('queued focus refresh collapses to the latest session and never overwrites dirty edits', async () => {
   for (const dirty of [false,true]) {
     let release;

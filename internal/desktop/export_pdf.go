@@ -47,7 +47,7 @@ func (a *App) ExportPDF(sourcePath, title, renderedHTML, header, footer string) 
 	if !strings.EqualFold(filepath.Ext(outputPath), ".pdf") {
 		outputPath += ".pdf"
 	}
-	htmlData, err := buildPDFHTML(renderedHTML, title, a.language, header, footer)
+	htmlData, err := buildPDFHTML(renderedHTML, title, a.uiLanguage(), header, footer)
 	if err != nil {
 		return "", err
 	}

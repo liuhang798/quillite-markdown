@@ -1,5 +1,6 @@
 import {fitDiagram, constrainDiagram, zoomDiagram} from './diagram-viewer-geometry.js';
 import './diagram-viewer.css';
+import { traditionalLabel } from './locales/zh-TW.js';
 
 const selector = '.mermaid-diagram[data-mermaid-rendered="true"], .echarts-diagram[data-echarts-rendered="true"]';
 const messages = {
@@ -8,6 +9,18 @@ const messages = {
   en: {open:'Enlarge chart', title:'Chart viewer', minus:'Zoom out', plus:'Zoom in', fit:'Fit to window', actual:'Actual size', close:'Close',
     hint:'Scroll to zoom · Drag to pan · +/− zoom · 0 actual size · F fit · Esc close', error:'Unable to display this chart. Close and try again.'},
 };
+
+messages['zh-TW'] = Object.fromEntries(Object.entries({...messages['zh-CN'],image:'图片查看'}).map(([k,v])=>[k,traditionalLabel(v)]));
+for (const [locale, values] of Object.entries({
+  'pt-BR':['Ampliar diagrama','Visualizador de diagramas','Reduzir','Ampliar','Ajustar à janela','Tamanho real','Fechar','Roda do mouse: zoom · Arrastar: mover · +/−: zoom · 0: tamanho real · F: ajustar · Esc: fechar','Não foi possível exibir o diagrama. Feche e tente novamente.','Visualizador de imagens'],
+  it:['Ingrandisci diagramma','Visualizzatore di diagrammi','Riduci','Ingrandisci','Adatta alla finestra','Dimensioni originali','Chiudi','Rotella: zoom · Trascina per spostare · +/−: zoom · 0: dimensioni originali · F: adatta · Esc: chiudi','Impossibile visualizzare il diagramma. Chiudi e riprova.','Visualizzatore di immagini'],
+  ru:['Увеличить диаграмму','Просмотр диаграммы','Уменьшить','Увеличить','По размеру окна','Исходный размер','Закрыть','Колесо мыши и +/−: масштаб · Перетаскивание: перемещение · 0: исходный размер · F: по размеру окна · Esc: закрыть','Не удалось отобразить диаграмму. Закройте окно и попробуйте ещё раз.','Просмотр изображения'],
+  ja: ['図を拡大','図の表示','縮小','拡大','ウィンドウに合わせる','原寸大','閉じる','ホイールで拡大・縮小 · ドラッグで移動 · Esc で閉じる','図を表示できません。閉じて再試行してください。','画像ビューアー'],
+  ko: ['차트 확대','차트 보기','축소','확대','창에 맞춤','실제 크기','닫기','휠로 확대/축소 · 드래그하여 이동 · Esc로 닫기','차트를 표시할 수 없습니다. 닫은 후 다시 시도하세요.','이미지 보기'],
+  es: ['Ampliar gráfico','Visor de gráficos','Reducir','Ampliar','Ajustar a la ventana','Tamaño real','Cerrar','Rueda para ampliar · Arrastra para mover · Esc para cerrar','No se puede mostrar el gráfico. Cierra y vuelve a intentarlo.','Visor de imágenes'],
+  fr: ['Agrandir le graphique','Visionneuse de graphiques','Réduire','Agrandir','Adapter à la fenêtre','Taille réelle','Fermer','Molette pour zoomer · Glisser pour déplacer · Échap pour fermer','Impossible d’afficher ce graphique. Fermez puis réessayez.','Visionneuse d’images'],
+  de: ['Diagramm vergrößern','Diagrammansicht','Verkleinern','Vergrößern','An Fenster anpassen','Originalgröße','Schließen','Mausrad zum Zoomen · Ziehen zum Verschieben · Esc zum Schließen','Diagramm kann nicht angezeigt werden. Schließen und erneut versuchen.','Bildansicht'],
+})) messages[locale] = Object.fromEntries([...Object.keys(messages.en),'image'].map((k,i)=>[k,values[i]]));
 
 // A passive SVG image is isolated from the original chart's DOM, identifiers,
 // events and ECharts instance. Zoom/pan never alters document/export geometry.
@@ -26,7 +39,7 @@ export function diagramSnapshot(svg) {
 }
 
 export function createDiagramViewer({roots, language = () => 'zh-CN', canOpen = () => true}) {
-  const text = () => messages[language()] || messages['zh-CN'];
+  const text = () => messages[language()] || messages.en;
   let dialog, stage, image, canvas, output, hint, buttons, active = null, drag = null, resizeObserver, sourceObserver;
   const readingRoots=new WeakSet();
   const inRoots = element => roots.some(root => root.contains(element));
@@ -119,7 +132,7 @@ export function createDiagramViewer({roots, language = () => 'zh-CN', canOpen = 
   };
   const present = (element, trigger, snapshot, photo=false) => {
     if (!dialog) build(); if (dialog.open) close();
-    const labels = text(),title=photo?(language()==='en'?'Image viewer':'图片查看'):labels.title;
+    const labels = text(),title=photo?(labels.image || (language()==='zh-CN'?'图片查看':'Image viewer')):labels.title;
     dialog.querySelector('h2').textContent=title;hint.textContent=labels.hint;image.alt=photo?(element.alt||title):title;
     for(const key of Object.keys(buttons)){
       buttons[key].textContent=key==='minus'?'−':key==='plus'?'+':labels[key];buttons[key].setAttribute('aria-label',labels[key]);buttons[key].title=labels[key];

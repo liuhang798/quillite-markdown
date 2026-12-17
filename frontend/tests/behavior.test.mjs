@@ -46,14 +46,14 @@ test('missing recent and favorite documents stay visible but cannot be opened', 
 
 test('documents removed outside the app become unavailable without software-error reporting loops', () => {
   assert.match(renderer, /import \{[^}]*isMissingDocumentError[^}]*\} from '\.\/library-state\.js'/);
-  assert.match(renderer, /async function loadFile\(filePath, \{ fragment = '' \} = \{\}\)[\s\S]*if \(isMissingDocumentError\(error\)\) \{[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.open'\)/);
+  assert.match(renderer, /async function loadFile\(filePath, \{ fragment = '', destination = null \} = \{\}\)[\s\S]*if \(isMissingDocumentError\(error\)\) \{[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.open'\)/);
   assert.match(renderer, /async function editRecentDocument\(filePath\)[\s\S]*if \(isMissingDocumentError\(error\)\) \{[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.open-recent'\)/);
   assert.match(renderer, /missingCurrentFilePath = requestedPath;[\s\S]*await refreshLibraryFileStatuses\(\);[\s\S]*if \(stillCurrent\(\) && firstMissingNotice\) showToast\(t\('currentDocumentMissing'\), 'warning'\);[\s\S]*return;[\s\S]*reportSilentError\(error, 'document\.refresh'\)/);
 });
 
 test('macOS recent documents recover protected-folder access through a user-authorized open panel', () => {
   assert.match(mainSource, /openRecentFile: filePath => desktopRuntime \? Backend\.OpenRecentFile\(filePath\)/);
-  assert.match(renderer, /async function loadFile\(filePath, \{ fragment = '' \} = \{\}\)[\s\S]*window\.quilliteMarkdown\.openRecentFile\(filePath\)/);
+  assert.match(renderer, /async function loadFile\(filePath, \{ fragment = '', destination = null \} = \{\}\)[\s\S]*window\.quilliteMarkdown\.openRecentFile\(filePath\)/);
   assert.match(renderer, /async function editRecentDocument\(filePath\)[\s\S]*window\.quilliteMarkdown\.openRecentFile\(filePath\)/);
   assert.match(renderer, /if \(isMacAccessNotGrantedError\(error\)\) \{[\s\S]*showToast\(t\('macAccessNotGranted'\), 'warning'\);[\s\S]*return;/);
 });
@@ -208,8 +208,8 @@ test('reader search includes Markdown inline code and fenced code text', () => {
 test('returning to the app reloads an externally changed document without overwriting local edits', () => {
   assert.match(renderer, /async function refreshCurrentFileFromDisk\(\)/);
   assert.match(renderer, /if \(!state\.currentFile\?\.path \|\| state\.documentConflict \|\| state\.dirty \|\| state\.saving\) return/);
-  assert.match(renderer, /const refreshed = await window\.quilliteMarkdown\.readFile\(requestedPath\)/);
-  assert.match(renderer, /readFile\(requestedPath\);\s*readingFile = false;\s*if \(!stillCurrent\(\)\) return/);
+  assert.match(renderer, /let refreshed;\s*try \{\s*refreshed = await window\.quilliteMarkdown\.readFile\(requestedPath\)/);
+  assert.match(renderer, /if \(!stillCurrent\(\)\) return;\s*refreshed = await window\.quilliteMarkdown\.readFile\(requestedPath\);\s*\}\s*readingFile = false;\s*if \(!stillCurrent\(\)\) return/);
   assert.match(renderer, /window\.addEventListener\('focus', \(\) => \{[\s\S]*scheduleMacWindowModeSync\(\);[\s\S]*refreshCurrentFileFromDisk\(\);[\s\S]*\}\)/);
 });
 
@@ -310,7 +310,8 @@ test('large settings use adaptive cascading submenus without removing their exis
   assert.match(styles, /\.settings-submenu\.popover \{[^}]*position:/);
   assert.match(styles, /\.popover \.settings-submenu-trigger\[aria-expanded="true"\]/);
   assert.match(renderer, /function syncInterfaceLanguageOptions\(\)/);
-  assert.match(renderer, /current\.textContent = state\.language === 'en' \? 'English' : '简体中文'/);
+  assert.match(renderer, /button\.dataset\.language === state\.languagePreference/);
+  assert.match(renderer, /state\.languagePreference === 'system' \? systemName : interfaceLanguages\[state\.language\]/);
 });
 
 test('the More settings menu aligns to the three-dot button on every platform', () => {
@@ -323,10 +324,11 @@ test('the More settings menu aligns to the three-dot button on every platform', 
 });
 
 test('English settings menu uses larger readable type and extra width', () => {
-  assert.match(styles, /html\[lang="en"\] #moreMenu \{ width: 238px; \}/);
-  assert.match(styles, /html\[lang="en"\] #moreMenu button \{[^}]*font-size: 13px;[^}]*line-height: 1\.35;/);
-  assert.match(styles, /html\[lang="en"\] #moreMenu \.menu-label \{ font-size: 13px; \}/);
-  assert.match(styles, /html\[lang="en"\] #moreMenu \.popover-label \{ font-size: 10\.5px; \}/);
+  const wideMenu = styles.replaceAll('html:is([lang="en"], [lang="fr"], [lang="de"], [lang="es"], [lang="pt-BR"], [lang="it"], [lang="ru"])', 'html[lang="en"]');
+  assert.match(wideMenu, /html\[lang="en"\] #moreMenu \{ width: 238px; \}/);
+  assert.match(wideMenu, /html\[lang="en"\] #moreMenu button \{[^}]*font-size: 13px;[^}]*line-height: 1\.35;/);
+  assert.match(wideMenu, /html\[lang="en"\] #moreMenu \.menu-label \{ font-size: 13px; \}/);
+  assert.match(wideMenu, /html\[lang="en"\] #moreMenu \.popover-label \{ font-size: 10\.5px; \}/);
 });
 
 test('More Formats uses an immediate in-app menu instead of the delayed native macOS selector', () => {

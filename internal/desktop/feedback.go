@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -22,6 +21,13 @@ var feedbackEndpoint = "https://qm.ssssa.cn/api/v1/feedback"
 const (
 	maxFeedbackImages    = 5
 	maxFeedbackImageSize = 5 << 20
+	maxFeedbackTotalSize = 15 << 20
+)
+
+// Stable local error codes: the Wails caller renders them in the active UI language.
+var (
+	errFeedbackImageLimits = errors.New("FEEDBACK_IMAGE_LIMITS")
+	errFeedbackImageRead   = errors.New("FEEDBACK_IMAGE_READ")
 )
 
 type FeedbackSystemInfo struct {
@@ -53,29 +59,87 @@ func (a *App) SelectFeedbackImages() ([]FeedbackImageSelection, error) {
 	ctx := a.ctx
 	a.mu.RUnlock()
 	paths, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title: "选择反馈截图",
+		Title: a.text("selectFeedbackImages"),
 		Filters: []wailsruntime.FileFilter{
-			{DisplayName: "图片文件 (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+			{DisplayName: a.text("imageFile") + " (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
 		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) > maxFeedbackImages {
-		return nil, errors.New("最多只能选择 5 张图片")
-	}
+	return feedbackImageSelections(paths)
+}
+
+func feedbackImageSelections(paths []string) ([]FeedbackImageSelection, error) {
+	seen := make(map[string]bool)
+	var total int64
 	result := make([]FeedbackImageSelection, 0, len(paths))
 	for _, selectedPath := range paths {
-		info, err := os.Stat(selectedPath)
-		if err != nil {
-			return nil, fmt.Errorf("无法读取图片 %s", filepath.Base(selectedPath))
+		cleanPath, err := filepath.Abs(filepath.Clean(selectedPath))
+		if err != nil || selectedPath == "" {
+			return nil, errFeedbackImageRead
 		}
-		if info.Size() <= 0 || info.Size() > maxFeedbackImageSize {
-			return nil, fmt.Errorf("图片 %s 超过 5 MB", filepath.Base(selectedPath))
+		if seen[cleanPath] {
+			continue
 		}
-		result = append(result, FeedbackImageSelection{Path: selectedPath, Name: filepath.Base(selectedPath), Size: info.Size()})
+		if len(result) == maxFeedbackImages {
+			return nil, errFeedbackImageLimits
+		}
+		seen[cleanPath] = true
+		info, err := os.Stat(cleanPath)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errFeedbackImageRead
+		}
+		if !validFeedbackSize(info.Size(), total) {
+			return nil, errFeedbackImageLimits
+		}
+		total += info.Size()
+		result = append(result, FeedbackImageSelection{Path: cleanPath, Name: filepath.Base(cleanPath), Size: info.Size()})
 	}
 	return result, nil
+}
+
+func validFeedbackSize(size, total int64) bool {
+	return size > 0 && size <= maxFeedbackImageSize && size <= maxFeedbackTotalSize-total
+}
+
+func writeFeedbackImage(writer *multipart.Writer, name string, input io.Reader, total int64) (int64, error) {
+	// Never trust metadata alone: the selected file can grow or shrink before it is read.
+	// Read at most one byte beyond the tighter remaining limit. No HTTP request exists yet.
+	limit := min(int64(maxFeedbackImageSize), int64(maxFeedbackTotalSize)-total)
+	if limit <= 0 {
+		return 0, errFeedbackImageLimits
+	}
+	reader := io.LimitReader(input, limit+1)
+	var prefix [512]byte
+	n, err := io.ReadFull(reader, prefix[:])
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return 0, errFeedbackImageRead
+	}
+	if n == 0 || int64(n) > limit {
+		return 0, errFeedbackImageLimits
+	}
+	switch http.DetectContentType(prefix[:n]) {
+	case "image/png", "image/jpeg", "image/webp":
+	default:
+		return 0, errFeedbackImageLimits
+	}
+	part, err := writer.CreateFormFile("images", name)
+	if err != nil {
+		return 0, errFeedbackImageRead
+	}
+	if _, err := part.Write(prefix[:n]); err != nil {
+		return 0, errFeedbackImageRead
+	}
+	tail, err := io.Copy(part, reader)
+	if err != nil {
+		return 0, errFeedbackImageRead
+	}
+	size := int64(n) + tail
+	if !validFeedbackSize(size, total) {
+		return 0, errFeedbackImageLimits
+	}
+	return size, nil
 }
 
 func (a *App) SubmitFeedback(input FeedbackSubmission) error {
@@ -88,9 +152,6 @@ func (a *App) SubmitFeedback(input FeedbackSubmission) error {
 	}
 	if len([]rune(input.Message)) < 5 {
 		return errors.New("请至少填写 5 个字的反馈说明")
-	}
-	if len(input.ImagePaths) > maxFeedbackImages {
-		return errors.New("最多只能上传 5 张图片")
 	}
 	info := a.GetFeedbackSystemInfo()
 	return submitFeedback(feedbackEndpoint, input, info, &http.Client{Timeout: 30 * time.Second})
@@ -112,34 +173,26 @@ func submitFeedback(endpoint string, input FeedbackSubmission, info FeedbackSyst
 		}
 	}
 	var total int64
-	for _, imagePath := range input.ImagePaths {
-		cleanPath, err := filepath.Abs(filepath.Clean(imagePath))
+	selections, err := feedbackImageSelections(input.ImagePaths)
+	if err != nil {
+		return err
+	}
+	for _, selection := range selections {
+		file, err := os.Open(selection.Path)
 		if err != nil {
-			return errors.New("图片路径无效")
+			return errFeedbackImageRead
 		}
-		info, err := os.Stat(cleanPath)
+		info, err := file.Stat()
 		if err != nil || !info.Mode().IsRegular() {
-			return fmt.Errorf("无法读取图片 %s", filepath.Base(cleanPath))
+			file.Close()
+			return errFeedbackImageRead
 		}
-		if info.Size() <= 0 || info.Size() > maxFeedbackImageSize {
-			return fmt.Errorf("图片 %s 超过 5 MB", filepath.Base(cleanPath))
-		}
-		total += info.Size()
-		if total > 15<<20 {
-			return errors.New("图片总大小不能超过 15 MB")
-		}
-		file, err := os.Open(cleanPath)
-		if err != nil {
-			return fmt.Errorf("无法读取图片 %s", filepath.Base(cleanPath))
-		}
-		part, err := writer.CreateFormFile("images", filepath.Base(cleanPath))
-		if err == nil {
-			_, err = io.Copy(part, io.LimitReader(file, maxFeedbackImageSize+1))
-		}
+		size, err := writeFeedbackImage(writer, selection.Name, file, total)
 		file.Close()
 		if err != nil {
-			return fmt.Errorf("无法添加图片 %s", filepath.Base(cleanPath))
+			return err
 		}
+		total += size
 	}
 	if err := writer.Close(); err != nil {
 		return err

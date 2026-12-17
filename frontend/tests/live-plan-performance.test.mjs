@@ -9,6 +9,20 @@ const prose = Array.from({ length: 500 }, (_, i) => `## Chapter ${i}\n\nParagrap
 const makeState = doc => EditorState.create({ doc, extensions: editorLivePreview });
 const live = state => state.field(livePreviewField);
 
+test('adjacent tables share an eager cell budget without losing the grid designer', () => {
+  const tables = source => buildLivePlan(source).widgets.filter(item => item.kind === 'table');
+  const many = tables(Array(12).fill(table).join('\n\n'));
+  assert.equal(many.length, 12);
+  assert.ok(many.every(item => !item.lightweight && item.cells.length === 4));
+  assert.equal(many.filter(item => !item.deferCells).length, 4);
+  const medium = table + '\n| x | y |'.repeat(10);
+  const large = table + '\n| x | y |'.repeat(20);
+  const [a,b,c] = tables([medium, large, table].join('\n\n'));
+  assert.ok(a.deferCells && !a.lightweight);
+  assert.ok(b.deferCells && b.lightweight);
+  assert.ok(!c.deferCells && !c.lightweight);
+});
+
 test('caret movement in a long rendered document reuses the decorations', () => {
   let state = makeState(`${table}\n\n${prose}`);
   const { plan, decorations } = live(state);

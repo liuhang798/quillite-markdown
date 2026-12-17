@@ -51,7 +51,9 @@ test('accent menu contains exactly eight accessible radio options', () => {
 
 test('all in-app brand images participate in runtime accent switching', () => {
   const brandImages = [...html.matchAll(/<img\s+[^>]*src="\/src\/assets\/images\/app-logo\.png"[^>]*>/g)];
-  assert.ok(brandImages.length >= 3);
+  // The old first-run language picker no longer blocks startup. The About
+  // and Update dialogs still carry brand images; all present images must be themed.
+  assert.ok(brandImages.length >= 2);
   for (const [image] of brandImages) assert.match(image, /data-themed-logo/);
 });
 

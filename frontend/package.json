@@ -1,7 +1,7 @@
 {
   "name": "quillite-markdown-wails-frontend",
   "private": true,
-  "version": "3.4.0",
+  "version": "3.5.0",
   "type": "module",
   "scripts": {
     "prepare:mermaid": "node scripts/prepare-mermaid.mjs",
@@ -27,26 +27,31 @@
     "codemirror": "^6.0.2",
     "dictionary-en": "^4.0.0",
     "dictionary-en-gb": "^3.0.0",
-    "dompurify": "^3.4.15",
+    "dompurify": "^3.5.1",
     "echarts": "^6.1.0",
     "echarts-wordcloud": "^2.1.0",
     "entities": "^8.1.0",
     "highlight.js": "^11.11.1",
     "html-to-image": "^1.11.13",
-    "katex": "^0.16.47",
+    "katex": "^0.19.1",
     "marked": "^15.0.12",
     "mathlive": "0.111.0",
-    "mermaid": "^11.17.2",
+    "mermaid": "11.17.2",
     "nspell": "^2.1.5",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2"
   },
   "devDependencies": {
-    "vite": "^7.3.6"
+    "vite": "^7.3.8",
+    "esbuild": "0.28.1"
   },
   "overrides": {
     "echarts-wordcloud": {
       "echarts": "$echarts"
+    },
+    "mermaid": {
+      "katex": "$katex",
+      "dompurify": "$dompurify"
     }
   }
 }

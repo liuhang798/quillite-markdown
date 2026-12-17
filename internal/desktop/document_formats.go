@@ -40,7 +40,7 @@ func documentFormatFromPath(name string) string {
 
 func (a *App) documentFormatSaveOptions(source, format string) wailsruntime.SaveDialogOptions {
 	options := a.documentSaveDialogOptions(source)
-	options.Title = a.textPackLabel("另存为", "Save As")
+	options.Title = a.text("saveAs")
 	explicitFormat := format != ""
 	if format == "" {
 		format = documentFormatFromPath(source)
@@ -50,7 +50,7 @@ func (a *App) documentFormatSaveOptions(source, format string) wailsruntime.Save
 	}
 	filters := map[string]wailsruntime.FileFilter{
 		"text":       {DisplayName: a.text("textFile"), Pattern: "*.txt"},
-		"markdown":   {DisplayName: a.textPackLabel("Markdown（含图片）", "Markdown with images"), Pattern: "*.md"},
+		"markdown":   {DisplayName: a.text("markdownImages"), Pattern: "*.md"},
 		"textbundle": {DisplayName: "TextBundle", Pattern: "*.textbundle"},
 		"textpack":   {DisplayName: "TextPack", Pattern: "*.textpack"},
 	}
@@ -499,7 +499,7 @@ func writeMarkdownAssetsCopy(source, target, content string, files map[string][]
 
 func (a *App) ExportMarkdownWithAssets(source, content, sessionID string, images []TextPackImage) (*TextPackExportResult, error) {
 	options := a.documentFormatSaveOptions(source, "markdown")
-	options.Title = a.textPackLabel("导出 Markdown（含图片）", "Export Markdown with images")
+	options.Title = a.text("exportMarkdownImages")
 	options.Filters = options.Filters[:1]
 	target, err := wailsruntime.SaveFileDialog(a.ctx, options)
 	if err != nil || target == "" {

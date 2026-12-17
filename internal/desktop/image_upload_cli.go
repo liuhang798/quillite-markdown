@@ -73,6 +73,9 @@ func resolvePicGoCLI(configured string) (string, []string, error) {
 		if info, err := os.Lstat(node); err != nil || !info.Mode().IsRegular() {
 			return "", nil, errors.New("PICGO_CLI_NODE_MISSING")
 		}
+		if !currentManagedPicGoInputs(path) {
+			return "", nil, errors.New("PICGO_CLI_COMPONENT_OUTDATED")
+		}
 		return node, []string{path}, nil
 	}
 	ext := strings.ToLower(filepath.Ext(path))

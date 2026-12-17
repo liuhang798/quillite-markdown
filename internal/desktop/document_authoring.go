@@ -42,7 +42,7 @@ func (a *App) documentSaveDialogOptions(currentPath string) wailsruntime.SaveDia
 		name = a.text("newDocument")
 	}
 	if strings.EqualFold(filepath.Ext(currentPath), ".txt") {
-		return wailsruntime.SaveDialogOptions{Title: a.textPackLabel("另存为文本", "Save text as"), DefaultFilename: name, DefaultDirectory: directory,
+		return wailsruntime.SaveDialogOptions{Title: a.text("saveTextAs"), DefaultFilename: name, DefaultDirectory: directory,
 			Filters: []wailsruntime.FileFilter{{DisplayName: a.text("textFile"), Pattern: "*.txt"}}}
 	}
 	return wailsruntime.SaveDialogOptions{Title: a.text("saveAsMarkdown"), DefaultFilename: name, DefaultDirectory: directory,

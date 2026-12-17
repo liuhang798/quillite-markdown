@@ -521,7 +521,21 @@ func (a *App) TestPicGoCloud() (PicGoCloudStatus, error) {
 	defer cancel()
 	client := picGoCloudHTTPClient(15 * time.Second)
 	defer client.CloseIdleConnections()
-	return a.checkPicGoCloudConnection(ctx, client, picGoCloudAPIBaseURL)
+	status, err := a.checkPicGoCloudConnection(ctx, client, picGoCloudAPIBaseURL)
+	return status, picGoCloudCheckError(err)
+}
+
+// Only a 401 from the identity endpoint justifies requesting a new login.
+// Do not send arbitrary provider messages to the UI as status codes.
+func picGoCloudCheckError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var apiErr *picGoCloudAPIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized {
+		return errors.New("PICGO_CLOUD_AUTH_REQUIRED")
+	}
+	return errors.New("PICGO_CLOUD_CHECK_FAILED")
 }
 
 func (a *App) checkPicGoCloudConnection(ctx context.Context, client *http.Client, apiBase string) (PicGoCloudStatus, error) {

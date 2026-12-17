@@ -5,14 +5,14 @@
   <p><strong>在同一個視窗閱讀、標註與編輯本機的 Markdown 檔案。</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <strong>繁體中文</strong> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
   <p><a href="https://qm.ssssa.cn/#download">官網下載</a> · <a href="../../CHANGELOG.md">更新紀錄</a> · <a href="../../screenshots/README.md">介面截圖</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">回報問題</a></p>
-  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
 輕閱是以 Go 和 Wails 開發的桌面閱讀器與編輯器。開啟專案資料夾後，可以依檔名或內文搜尋筆記。讀到需要修改的地方，按 `Ctrl / ⌘ + E` 就能編輯。無須註冊帳號，也不用將文件匯入雲端。
 
-## 本版新功能 · v3.4.0
+## 本版新功能 · v3.5.0
 
-首行縮排和段落間距只影響本機顯示，段落對齊則會儲存在文件中。螢光標記可以橫跨段落和清單，在表格上按右鍵即可插入列或欄。閱讀時可從「更多」選單開啟另一份文件對照，儲存大型 TextPack 時也能查看儲存狀態。
+介面支援 11 種語言。重新開啟文件可從上次的位置繼續閱讀，標註可加私人備註並單獨匯出。編輯時可固定目錄，搜尋內文可直接跳到相符位置。長表格捲動更順暢，按右鍵即可刪除列或欄。
 
 ## 下載
 
@@ -76,12 +76,20 @@ Windows 和 macOS 安裝程式尚未使用正式憑證簽署，首次開啟時�
 - 官方網站為 **[qm.ssssa.cn](https://qm.ssssa.cn/)**；軟體檢查更新和下載安裝包僅使用該站。GitHub 保留原始碼、版本記錄與建置產物。
 - Windows 安裝前會顯示最終安裝路徑；普通自訂目錄作為父目錄，程式使用獨立的產品子目錄。升級沿用經過歸屬校驗的安裝位置；解除安裝保留使用者文件。
 - 目前未設定正式 Windows Authenticode / Apple Developer ID 證書，首次安裝可能觸發 SmartScreen 或 Gatekeeper 提示。更新、檔案訪問是否需要再次授權取決于系統狀態，不能保證完全免提示。
-- Windows、macOS 支援應用內下載、校驗和更新；V3.0.0 使用者可檢查更新升級至 V3.4.0，無法安全應用時請從官網下載完整安裝包。**同版本覆蓋不會觸發更高版本的升級提示**。
+- Windows、macOS 支援應用內下載、校驗和更新；V3.0.0 使用者可檢查更新升級至 V3.5.0，無法安全應用時請從官網下載完整安裝包。**同版本覆蓋不會觸發更高版本的升級提示**。
 - 發現新版本時頂部顯示摘要，不自動彈窗。關閉橫條後 7 天內不再自動提醒；手動檢查不受影響。點選橫條“更新”可查看跨版本記錄；支援應用內更新時可“一鍵更新”，也可以開啟官網下載連結。
 
 ### 編輯和儲存
 
-退出編輯會復原進入編輯前的閱讀位置，不再強制回到頂部；新開啟的文件仍從頂部開始。
+退出編輯會回到先前的閱讀位置。輕閱也會在本機記住最多 100 份文件的閱讀進度，重新開啟未變更的文件時自動接續閱讀。在編輯器中重新命名檔案也會保留閱讀進度。
+
+編輯時點右上角箭頭展開目錄，再點圖釘固定在右側。拖曳分隔線可調整寬度，跳轉章節後目錄仍會保留。視窗變窄時改用浮層，拉寬後自動恢復固定。
+
+按一下側邊欄的內文片段可跳至相符處；右側標註可依顏色或文字篩選及定位。窄視窗優先顯示常用工具，其餘操作在「更多格式」中分類顯示。
+
+可標註表格、程式碼和連結中的文字。也能標註表頭、跨儲存格的文字、HTML 內文與展開的摺疊區。混合選取時會略過公式、圖表和收合的內文，保留其餘文字。依章節檢視標註、新增私人備註、複製勾選的摘錄，或將所有筆記另存為 Markdown。一般匯出和列印不含標註。側邊欄搜尋包含目前文件尚未儲存的修改，按「…」查看更多結果。閱讀時可用 `Alt + ← / →` 返回或前進。
+
+重新命名前，會檢查檔案總管目前資料夾內的常見相對連結，只提示、不改寫。可在文件安全查看文件包的復原空間，並將有效復原副本連同附件另存。
 
 1. 點選“開啟文件”閱讀檔案，或點選“新建文件”直接開始編輯；Ctrl / ⌘ + S 直接儲存到目前顯示的位置，包括新文件及自動儲存後的文件。需要更換名稱或目錄時，使用“另存新檔”或 Ctrl / ⌘ + Shift + S。
 2. 在編輯標題列右下方切換“即時渲染／原始碼”。下表說明點選後的行為。
@@ -157,7 +165,8 @@ v3.0.2 的 2026-10-29 重建置修復了渲染塊長度變化引發的編輯器�
 ### 表格、圖片與附件
 
 - 視覺化表格設計器支援增刪及排序列欄、列對齊和欄寬；原位儲存格編輯可刪空後繼續輸入。
-- 即時渲染時，在儲存格上按右鍵，即可在上方或下方插入列，或在左右兩側插入欄。表頭始終保留在第一列。
+- 即時渲染時，在儲存格上按右鍵，可在上方或下方插入列、在左側或右側插入欄，也可刪除目前列或欄。標題列和僅剩的一欄無法刪除。每次操作皆可一步復原。
+- 捲動長表格時固定標題列，編輯時標示目前的列與欄。在內文列按右鍵可複製、上移或下移一列，皆可一步復原。
 - 編輯器的「醒目標示」可一次標記多行內文，寫入可分享的 `<mark>`，也可取消舊式 `==高亮==`。閱讀模式的彩色標註仍僅自己可見，不修改文件。
 - 同一段落內用一對 `<mark>…</mark>` 標記多行時，即時渲染會顯示整段醒目標示；切換到原始碼仍保留原來的標簽和換行。
 - 醒目標示不會改寫公式、程式碼、文件頭部中繼資料或腳注標識。要醒目標示簡寫引用連結，請選中完整連結文字；要取消部分醒目標示，只需選中那部分文字再點「醒目標示」，其他文字和粗體會保留。

@@ -640,12 +640,6 @@ func readTextBundleSnapshot(source string) (*textBundleSnapshot, error) {
 	return parseTextBundleFiles(files)
 }
 
-func (a *App) textPackLabel(zh, en string) string {
-	if a.language == "en" {
-		return en
-	}
-	return zh
-}
 func (a *App) textPackSnapshot(source string) (*textBundleSnapshot, string, error) {
 	var snapshot *textBundleSnapshot
 	read := func(accessible string) (err error) { snapshot, err = readTextBundleSnapshot(accessible); return err }
@@ -662,9 +656,9 @@ func (a *App) ChooseTextBundleSource(kind string) (*TextBundleSource, error) {
 	var err error
 	switch kind {
 	case "textpack":
-		source, err = wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.textPackLabel("导入 TextPack", "Import TextPack"), Filters: []wailsruntime.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}}})
+		source, err = wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.text("importTextPack"), Filters: []wailsruntime.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}}})
 	case "textbundle":
-		source, err = wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.textPackLabel("选择 .textbundle 目录", "Choose a .textbundle directory"), TreatPackagesAsDirectories: true})
+		source, err = wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.text("chooseTextBundleDir"), TreatPackagesAsDirectories: true})
 	default:
 		return nil, textPackError("TEXTPACK_INVALID")
 	}
@@ -801,7 +795,7 @@ func materializeTextBundle(parent, source, revision, content string, snapshot *t
 }
 
 func (a *App) ImportTextBundle(sourcePath, revision, content string) (*TextBundleImportResult, error) {
-	parent, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.textPackLabel("选择导入位置（创建新目录，不回写原包）", "Choose import location (new folder; original package unchanged)")})
+	parent, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: a.text("importDestination")})
 	if err != nil || parent == "" {
 		return nil, err
 	}
@@ -1070,7 +1064,7 @@ func writeTextPackCopy(source, target string, data []byte) error {
 func (a *App) ExportTextPack(sourcePath, content string, images []TextPackImage) (*TextPackExportResult, error) {
 	origin := a.bundleResourceOrigin(sourcePath)
 	options := a.documentSaveDialogOptions(origin)
-	options.Title = a.textPackLabel("打包文档（含图片）", "Package document with images")
+	options.Title = a.text("packageImages")
 	options.DefaultFilename = strings.TrimSuffix(filepath.Base(origin), filepath.Ext(origin)) + ".textpack"
 	options.Filters = []wailsruntime.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}}
 	target, err := wailsruntime.SaveFileDialog(a.ctx, options)

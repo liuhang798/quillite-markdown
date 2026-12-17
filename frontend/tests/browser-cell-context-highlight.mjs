@@ -54,6 +54,28 @@ try{
   const pathTable='<!-- quillite-table-widths: 180 -->\nA | B\n--- | ---\nrow | C:\\';
   await root('set',pathTable);
   const pathRow=editor.locator('.cm-live-table table tbody tr').first();
+  const rows=pathTable+'\nfoo | bar';
+  await root('set',rows);
+  for(const [name,expected] of [['复制当前行',pathTable+'\nrow | C:\\\nfoo | bar'],['下移一行',rows.replace('row | C:\\\nfoo | bar','foo | bar\nrow | C:\\')]]){
+    await pathRow.locator('td').first().click({button:'right'});
+    assert.ok(await app.getByRole('menuitem',{name:'上移一行'}).isDisabled());
+    await app.getByRole('menuitem',{name}).click();
+    assert.equal(await root('read'),expected);
+    await page.keyboard.press('Control+z');
+    assert.equal(await root('read'),rows);
+  }
+  await root('set',pathTable);
+  await pathRow.locator('td').first().click({button:'right'});
+  await app.getByRole('menuitem',{name:'删除当前行'}).click();
+  assert.equal(await root('read'),pathTable.slice(0,pathTable.lastIndexOf('\n')));
+  await editor.locator('.cm-live-table table th').first().waitFor();
+  await page.keyboard.press('Control+z');
+  assert.equal(await root('read'),pathTable);
+  await pathRow.locator('td').first().click({button:'right'});
+  await app.getByRole('menuitem',{name:'删除当前列'}).click();
+  assert.equal(await root('read'),'<!-- quillite-table-widths: 220 -->\n| B|\n| ---|\n| C:\\ |');
+  await page.keyboard.press('Control+z');
+  assert.equal(await root('read'),pathTable);
   await pathRow.locator('td').last().click({button:'right'});
   await app.getByRole('menuitem',{name:'在右侧插入列'}).click();
   assert.equal(await pathRow.locator('td').count(),3);
@@ -73,8 +95,24 @@ try{
     await table.locator('th').first().click({button:'right'});
     await app.getByRole('menuitem',{name:'在上方插入行'}).waitFor();
     assert.ok(await app.getByRole('menuitem',{name:'在上方插入行'}).isDisabled());
+    assert.ok(await app.getByRole('menuitem',{name:'删除当前行'}).isDisabled());
     await page.keyboard.press('Escape');
     const row=Math.floor(n/2);
+    for(const command of ['删除当前行','删除当前列']){
+      await table.locator('tbody tr').nth(row).locator('td').last().click({button:'right'});
+      await app.getByRole('menuitem',{name:command}).click();
+      const expected=command==='删除当前行'
+        ? original.split('\n').filter((_,i)=>i!==row+2).join('\n')
+        : original.split('\n').map(s=>s.slice(0,s.indexOf('|',1)+1)).join('\n');
+      assert.equal(await root('read'),expected);
+      if(command==='删除当前列'){
+        await table.locator('tbody tr').nth(row).locator('td').first().click({button:'right'});
+        assert.ok(await app.getByRole('menuitem',{name:'删除当前列'}).isDisabled());
+        await page.keyboard.press('Escape');
+      }
+      await page.keyboard.press('Control+z');
+      assert.equal(await root('read'),original);
+    }
     for(const [command,expected] of [['在下方插入行',`| x${row} | y${row} |\n|  |  |`],['在左侧插入列',`| x${row} |  | y${row} |`]]){
       await table.locator('tbody tr').nth(row).locator('td').nth(1).click({button:'right'});
       await app.getByRole('menuitem',{name:command}).click();

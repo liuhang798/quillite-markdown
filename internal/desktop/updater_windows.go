@@ -438,11 +438,47 @@ func processAlive(pid string) bool {
 }
 
 func replaceFile(source, target string) error {
+	return replaceFileWithWait(source, target, time.Sleep)
+}
+
+func updateTargetInfo(path string) (os.FileInfo, error) {
+	// File.Stat captures the Windows file ID while the original is still open.
+	// Close it before the rename, otherwise our own handle blocks replacement.
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return file.Stat()
+}
+
+func replaceFileWithWait(source, target string, wait func(time.Duration)) error {
 	data, err := os.ReadFile(source)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomically(target, data)
+	original, err := updateTargetInfo(target)
+	if err != nil {
+		return err
+	}
+	// The process can be gone while Windows still holds the executable open.
+	// Only a failed final rename permits restaging the same in-memory payload.
+	err = writeFileAtomically(target, data)
+	for _, delay := range []time.Duration{100 * time.Millisecond, 300 * time.Millisecond, 700 * time.Millisecond, 1500 * time.Millisecond} {
+		var rename *os.LinkError
+		if !errors.As(err, &rename) || rename.Op != "rename" ||
+			(!errors.Is(err, windowsSharingViolation) && !errors.Is(err, windowsLockViolation) && !errors.Is(err, syscall.ERROR_ACCESS_DENIED)) {
+			break
+		}
+		wait(delay)
+		current, statErr := updateTargetInfo(target)
+		if statErr != nil || !os.SameFile(original, current) || original.Size() != current.Size() ||
+			!original.ModTime().Equal(current.ModTime()) {
+			return fmt.Errorf("update target changed or unavailable during retry: %w", err)
+		}
+		err = writeFileAtomically(target, data)
+	}
+	return err
 }
 
 func copyExecutable(source, target string) error {

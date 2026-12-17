@@ -5,14 +5,14 @@
   <p><strong>Lokale Markdown-Dateien in einem Fenster lesen, markieren und bearbeiten.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <strong>Deutsch</strong> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
   <p><a href="https://qm.ssssa.cn/#download">Herunterladen</a> · <a href="../../CHANGELOG.md">Änderungsprotokoll</a> · <a href="../../screenshots/README.md">Screenshots</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Problem melden</a></p>
-  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
 Quillite ist eine Desktop-App zum Lesen und Bearbeiten von Markdown, entwickelt mit Go und Wails. Öffne einen Projektordner, suche Notizen nach Dateinamen oder Inhalt und drücke `Ctrl / ⌘ + E`, um den Text direkt zu bearbeiten. Dafür brauchst du weder ein Konto noch einen Cloud-Import.
 
-## Neuerungen · v3.4.0
+## Neuerungen · v3.5.0
 
-Erstzeileneinzug und Absatzabstand ändern nur die lokale Ansicht. Die Absatzausrichtung wird im Dokument gespeichert. Hervorhebungen können sich über mehrere Absätze und Listen erstrecken. Per Rechtsklick fügst du Tabellenzeilen oder Spalten ein. Im Lesemenü lässt sich ein zweites Dokument daneben öffnen. Die Statusleiste zeigt an, ob eine große TextPack-Datei noch gespeichert wird.
+Die Oberfläche ist in 11 Sprachen verfügbar. Lies an der letzten Stelle weiter, ergänze Markierungen um private Notizen und exportiere diese separat. Beim Bearbeiten kannst du die Gliederung anheften und direkt zu Suchtreffern springen. Lange Tabellen scrollen flüssiger, Zeilen und Spalten lassen sich per Rechtsklick löschen.
 
 ## Download
 
@@ -76,12 +76,20 @@ Der Dunkelmodus wird vor dem ersten Lackieren wiederhergestellt. Linux wartet au
 - [qm.ssssa.cn](https://qm.ssssa.cn/) ist die offizielle Website und der einzige Update-/Download-Kanal der App. Auf GitHub finden Sie den Quellcode, den Versionsverlauf und die Build-Artefakte.
 - Bei der Windows-Installation wird vor der Bestätigung das endgültige Ziel angezeigt. Ein benutzerdefinierter gewöhnlicher Ordner wird als übergeordneter Ordner für ein dediziertes Produktverzeichnis behandelt. Bei Upgrades wird nur ein validiertes Installationsverzeichnis wiederverwendet. Bei der Deinstallation bleiben Benutzerdokumente erhalten.
 - Formale Windows Authenticode-/Apple Developer ID-Zertifikate sind nicht konfiguriert. SmartScreen oder Gatekeeper zeigen möglicherweise Warnungen an. Für Updates oder Dateizugriffe kann je nach Betriebssystem eine Autorisierung erforderlich sein; Ein reibungsloses Erlebnis kann nicht garantiert werden.
-- Windows und macOS unterstützen In-App-Downloads, -Überprüfungen und -Updates. V3.0.0-Benutzer können nach Updates für V3.4.0 suchen; Verwenden Sie das vollständige offizielle Installationsprogramm, wenn ein Update nicht sicher angewendet werden kann. Das Ersetzen einer Version unter derselben Version löst keine Benachrichtigung über eine neuere Version aus.
+- Windows und macOS unterstützen In-App-Downloads, -Überprüfungen und -Updates. V3.0.0-Benutzer können nach Updates für V3.5.0 suchen; Verwenden Sie das vollständige offizielle Installationsprogramm, wenn ein Update nicht sicher angewendet werden kann. Das Ersetzen einer Version unter derselben Version löst keine Benachrichtigung über eine neuere Version aus.
 - Neuerscheinungen werden in einem Banner angezeigt, ohne dass automatisch ein Dialog geöffnet wird. Schließen Sie das Banner, um die automatischen Erinnerungen für sieben Tage zu pausieren. Manuelle Prüfungen sind weiterhin möglich. Öffnen Sie es, um Hinweise zu verpassten Versionen anzuzeigen und verwenden Sie „Jetzt aktualisieren“, wenn dies unterstützt wird, oder öffnen Sie den offiziellen Download-Link.
 
 ### Bearbeiten und Speichern
 
-Wenn Sie den Editor verlassen, wird die Leseposition vor der Bearbeitung wiederhergestellt, anstatt an den Anfang zu springen. Neu geöffnete Dokumente beginnen weiterhin oben.
+Nach dem Bearbeiten kehren Sie zur bisherigen Leseposition zurück. Quillite speichert die Position für bis zu 100 Dokumente lokal und setzt die Lektüre fort, wenn die Datei unverändert ist. Auch beim Umbenennen der Datei im Editor bleibt die Leseposition erhalten.
+
+Im Editor öffnen Sie die Gliederung über den Pfeil oben rechts und heften sie mit der Stecknadel rechts an. Ziehen Sie die Trennlinie, um die Breite anzupassen. Beim Abschnittswechsel bleibt die Gliederung offen. In schmalen Fenstern erscheint sie als Einblendung, beim Verbreitern wird sie wieder angeheftet.
+
+Ein Klick auf einen Textauszug in der Seitenleiste führt zum Treffer. Markierungen lassen sich nach Farbe und Text filtern und direkt aufrufen. In schmalen Fenstern bleiben häufig verwendete Werkzeuge sichtbar, die übrigen sind im Formatmenü gruppiert.
+
+Markiere Text in Tabellen, Code und Links. Auch Tabellenköpfe, Text über mehrere Zellen hinweg, HTML-Text und aufgeklappte Abschnitte lassen sich markieren. Formeln, Diagramme und eingeklappte Inhalte werden übersprungen, der übrige Text bleibt markiert. Sieh dir Markierungen nach Abschnitt an, füge private Notizen hinzu, kopiere ausgewählte Auszüge oder exportiere alle Notizen als separate Markdown-Datei. Im normalen Export und beim Drucken bleiben Anmerkungen ausgeblendet. Die Suche in der Seitenleiste berücksichtigt ungespeicherte Änderungen der aktuellen Datei. Klicke auf „…“ für weitere Treffer. Mit `Alt + ← / →` springst du beim Lesen zurück oder vor.
+
+Vor dem Umbenennen prüft die App gängige relative Links im geöffneten Ordner, ohne sie zu ändern. Unter Dokumentsicherheit sehen Sie den Speicherbedarf der Paketwiederherstellung und können gültige Kopien mit Anhängen separat speichern.
 
 1. Wählen Sie „Dokument öffnen“, um eine Datei zu lesen, oder „Neues Dokument“, um mit der Bearbeitung zu beginnen. Ctrl / ⌘ + S speichert direkt am angezeigten Ort, einschließlich neuer und automatisch gespeicherter Dokumente. Verwenden Sie Speichern unter oder Ctrl / ⌘ + Shift + S, um einen anderen Namen oder Ordner auszuwählen.
 2. Verwenden Sie „Live-Bearbeitung/Quelle“ unten rechts in der Kopfzeile des Editors. In der folgenden Tabelle werden Aktionen im expliziten Modus beschrieben.
@@ -157,7 +165,8 @@ Der Neuaufbau von v3.0.2 vom 29.10.2026 behebt das Durchlaufen von Editorkacheln
 ### Tabellen, Bilder und Anhänge
 
 - Der visuelle Tabellendesigner unterstützt Zeilen-/Spaltenänderungen und -reihenfolge, Spaltenausrichtung und -breiten. Vorhandene Zellen können geleert und erneut bearbeitet werden.
-- Klicken Sie in der Live-Bearbeitung mit der rechten Maustaste auf eine Zelle, um darüber oder darunter eine Zeile oder auf beiden Seiten eine Spalte einzufügen. Der Header bleibt zuerst.
+- Per Rechtsklick auf eine Zelle können Sie in der Live-Bearbeitung eine Zeile darüber oder darunter bzw. eine Spalte links oder rechts einfügen oder die aktuelle Zeile oder Spalte löschen. Die Kopfzeile und die einzige verbleibende Spalte sind geschützt. Jede Aktion lässt sich in einem Schritt rückgängig machen.
+- In langen Tabellen bleibt die Kopfzeile sichtbar. Die aktive Zeile und Spalte werden hervorgehoben. Per Rechtsklick können Sie Datenzeilen duplizieren oder nach oben oder unten verschieben. Jeder Schritt lässt sich rückgängig machen.
 - Markieren Sie mehrere Prosazeilen in einer Bearbeitung mit dem tragbaren HTML-`<mark>` oder schalten Sie ein älteres `==highlight==` aus. Persönliche Leseanmerkungen bleiben privat und verändern das Dokument nicht.
 - Bei der Live-Bearbeitung wird auch ein einzelnes `<mark>…</mark>`-Paar über mehrere Zeilen desselben Absatzes hinweg angezeigt. Der Quellmodus behält die ursprünglichen Tags und Zeilenumbrüche bei.
 - Durch die Hervorhebung bleiben Formeln, Code, Titeltext und Fußnotenkennungen unberührt. Wählen Sie die vollständige Beschriftung aus, um einen Verknüpfungsreferenzlink hervorzuheben. Um nur einen Teil einer Hervorhebung zu entfernen, wählen Sie diese Wörter aus und klicken Sie erneut auf Hervorheben. Die übrigen Hervorhebungen und Fettformatierungen bleiben erhalten.

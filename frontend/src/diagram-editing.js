@@ -1,4 +1,4 @@
-import { DIAGRAM_TEMPLATES, diagramTemplateById } from './diagram-templates.js';
+import { DIAGRAM_TEMPLATES, diagramTemplateById, diagramLabel } from './diagram-templates.js';
 import { sourceLines } from './source-lines.js';
 
 function diagramKeyword(source) {
@@ -16,7 +16,10 @@ export function diagramDisplayName(source, engine = 'mermaid', locale = 'zh') {
     c4deployment: ['C4 部署图', 'C4 deployment'],
   };
   const c4 = engine === 'mermaid' && names[diagramKeyword(source)];
-  return c4 ? c4[locale === 'en' ? 1 : 0] : diagramTemplateById(identifyDiagramTemplate(source, engine)).name[locale === 'en' ? 'en' : 'zh'];
+  if (c4 && (diagramKeyword(source) !== 'c4context' || ['zh', 'zh-CN', 'en'].includes(locale))) {
+    return c4[locale.startsWith('zh') ? 0 : 1];
+  }
+  return diagramLabel(diagramTemplateById(identifyDiagramTemplate(source, engine)), locale).name;
 }
 
 export function identifyDiagramTemplate(source, engine = 'mermaid') {

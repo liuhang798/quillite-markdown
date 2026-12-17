@@ -5,14 +5,14 @@
   <p><strong>Leggi, annota e modifica i file Markdown locali in un’unica finestra.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <strong>Italiano</strong> · <a href="README.ru.md">Русский</a></p>
   <p><a href="https://qm.ssssa.cn/#download">Scarica</a> · <a href="../../CHANGELOG.md">Cronologia delle modifiche</a> · <a href="../../screenshots/README.md">Schermate</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Segnala un problema</a></p>
-  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
 Quillite è un’applicazione desktop sviluppata con Go e Wails per leggere e modificare file Markdown. Apri la cartella di un progetto, cerca gli appunti per nome o contenuto e premi `Ctrl / ⌘ + E` per modificare il testo che stai leggendo. Non serve un account e non devi caricare i documenti sul cloud.
 
-## Novità · v3.4.0
+## Novità · v3.5.0
 
-Il rientro della prima riga e la spaziatura tra paragrafi cambiano solo la visualizzazione locale. L’allineamento viene salvato nel documento. Ora puoi evidenziare il testo anche su più paragrafi ed elenchi e inserire righe o colonne con un clic destro sulla tabella. Il menu di lettura permette di affiancare un secondo documento. La barra di stato indica se il salvataggio di un file TextPack di grandi dimensioni è ancora in corso.
+L’interfaccia è disponibile in 11 lingue. Riprendi la lettura da dove l’avevi interrotta, aggiungi note private alle evidenziazioni ed esportale separatamente. Fissa l’indice durante la modifica e passa direttamente ai risultati della ricerca. Le tabelle lunghe scorrono più fluidamente e puoi eliminare righe o colonne con un clic destro.
 
 ## Download
 
@@ -76,12 +76,20 @@ La modalità oscura viene ripristinata prima della prima verniciatura. Linux att
 - [qm.ssssa.cn](https://qm.ssssa.cn/) è il sito Web ufficiale e l'unico canale di aggiornamento/download dell'app. Il codice sorgente, la cronologia delle versioni e i file di compilazione sono disponibili su GitHub.
 - L'installazione di Windows mostra la destinazione finale prima della conferma. Una cartella ordinaria personalizzata viene trattata come padre per una directory di prodotto dedicata. Gli aggiornamenti riutilizzano solo una directory di installazione convalidata; la disinstallazione preserva i documenti dell'utente.
 - I certificati formali Windows Authenticode/Apple Developer ID non sono configurati. SmartScreen o Gatekeeper potrebbero visualizzare avvisi. Gli aggiornamenti o l'accesso ai file potrebbero richiedere l'autorizzazione a seconda del sistema operativo; non è garantita un'esperienza immediata.
-- Windows e macOS supportano il download, la verifica e gli aggiornamenti in-app. Gli utenti V3.0.0 possono verificare la disponibilità di aggiornamenti per V3.4.0; utilizzare il programma di installazione ufficiale completo quando non è possibile applicare un aggiornamento in modo sicuro. La sostituzione di una versione con la stessa versione non attiva una notifica di versione più recente.
+- Windows e macOS supportano il download, la verifica e gli aggiornamenti in-app. Gli utenti V3.0.0 possono verificare la disponibilità di aggiornamenti per V3.5.0; utilizzare il programma di installazione ufficiale completo quando non è possibile applicare un aggiornamento in modo sicuro. La sostituzione di una versione con la stessa versione non attiva una notifica di versione più recente.
 - Le nuove versioni vengono visualizzate in un banner senza aprire automaticamente una finestra di dialogo. Ignora il banner per mettere in pausa i promemoria automatici per sette giorni; i controlli manuali sono ancora disponibili. Aprilo per visualizzare le note sulla versione persa e utilizza Aggiorna ora quando supportato oppure apri il collegamento di download ufficiale.
 
 ### Modifica e salvataggio
 
-Uscendo dall'editor si ripristina la posizione di lettura precedente alla modifica invece di saltare all'inizio. I documenti appena aperti iniziano ancora dall'alto.
+All’uscita dall’editor si torna alla posizione di lettura precedente. Quillite ricorda sul dispositivo le posizioni di 100 documenti e riprende la lettura se il file non è cambiato. La posizione di lettura viene mantenuta anche se si rinomina il file nell’editor.
+
+In questa versione, nell’editor apri l’indice con la freccia in alto a destra e fissalo a destra con la puntina. Trascina il divisore per regolarne la larghezza. L’indice resta aperto quando cambi sezione. Nelle finestre strette si sovrappone al testo e torna fisso quando allarghi la finestra.
+
+Fai clic su un estratto nella barra laterale per andare al risultato. Filtra le evidenziazioni per colore e testo per ritrovare un passaggio. Nelle finestre strette restano visibili gli strumenti più usati e gli altri sono raggruppati nel menu di formattazione.
+
+In questa versione puoi evidenziare testo in tabelle, codice e link. Puoi anche evidenziare intestazioni, testo su più celle, testo HTML e sezioni espanse. Formule, diagrammi e contenuti compressi vengono ignorati, mantenendo il testo circostante. Rivedi le evidenziazioni per sezione, aggiungi note private, copia gli estratti selezionati o esporta tutte le note in un file Markdown separato. La stampa e l’esportazione normale escludono le annotazioni. La ricerca laterale include le modifiche non salvate del file corrente. Fai clic su «…» per altri risultati. In lettura usa `Alt + ← / →` per tornare indietro o andare avanti.
+
+Prima di rinominare, l’app controlla i comuni link relativi nella cartella aperta senza modificarli. Nella sezione sicurezza del documento puoi verificare lo spazio di recupero dei pacchetti e salvare le copie valide con gli allegati.
 
 1. Scegli Apri documento per leggere un file o Nuovo documento per iniziare a modificarlo. Ctrl / ⌘ + S salva direttamente nella posizione visualizzata, inclusi i documenti nuovi e salvati automaticamente. Utilizzare Salva con nome o Ctrl / ⌘ + Shift + S per scegliere un nome o una cartella diversa.
 2. Utilizza Modifica dal vivo/Sorgente in basso a destra nell'intestazione dell'editor. La tabella seguente descrive le azioni in modalità esplicita.
@@ -157,7 +165,8 @@ La ricostruzione del 29-10-2026 di v3.0.2 corregge l'attraversamento dei riquadr
 ### Tabelle, immagini e allegati
 
 - Il progettista visivo della tabella supporta modifiche e ordinamento di righe/colonne, allineamento e larghezze delle colonne. Le celle sul posto possono essere svuotate e modificate nuovamente.
-- Nella modifica in tempo reale, fai clic con il pulsante destro del mouse su una cella per inserire una riga sopra o sotto o una colonna su entrambi i lati. L'intestazione rimane per prima.
+- Nella modifica in tempo reale, fai clic con il pulsante destro su una cella per inserire una riga sopra o sotto, aggiungere una colonna a sinistra o a destra oppure eliminare la riga o la colonna corrente. Non puoi eliminare la riga di intestazione né l’unica colonna rimasta. Puoi annullare ogni operazione in un solo passaggio.
+- Nelle tabelle lunghe l’intestazione resta visibile e la riga e la colonna attive sono evidenziate. Fai clic destro su una riga di dati per duplicarla o spostarla in alto o in basso. Ogni azione può essere annullata.
 - Evidenzia più righe di prosa in una sola modifica utilizzando HTML portatile `<mark>` o disattiva un `==highlight==` legacy. Le annotazioni di lettura personali rimangono private e non modificano il documento.
 - La modifica dal vivo visualizza anche una singola coppia `<mark>…</mark>` su righe dello stesso paragrafo. La modalità sorgente mantiene i tag e le interruzioni di riga originali.
 - L'evidenziazione lascia intatti le formule, il codice, la parte introduttiva e gli identificatori delle note a piè di pagina. Seleziona l'etichetta completa per evidenziare un collegamento di riferimento rapido. Per rimuovere solo parte di un'evidenziazione, seleziona quelle parole e fai nuovamente clic su Evidenzia; le restanti evidenziazioni e la formattazione in grassetto vengono preservate.

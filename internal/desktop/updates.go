@@ -178,37 +178,27 @@ func (a *App) mapOfficialRelease(item officialRelease) (*updateRelease, error) {
 	if strings.TrimSpace(item.Version) == "" {
 		return nil, errors.New("official release catalog returned an empty version")
 	}
-	name, notes := item.TitleZH, item.NotesZH
-	if a.language == "en" {
-		name, notes = item.TitleEN, item.NotesEN
-	}
-	if strings.TrimSpace(name) == "" {
-		name = item.TitleEN
-	}
-	if strings.TrimSpace(notes) == "" {
-		notes = item.NotesEN
+	useEnglish := !chineseUI(a.uiLanguage())
+	localized := func(zh, en string) string {
+		if useEnglish {
+			zh, en = en, zh
+		}
+		if value := strings.TrimSpace(zh); value != "" {
+			return value
+		}
+		return strings.TrimSpace(en)
 	}
 	mapped := &updateRelease{
 		TagName:     "v" + normaliseVersion(item.Version),
-		Name:        strings.TrimSpace(name),
-		Body:        strings.TrimSpace(notes),
+		Name:        localized(item.TitleZH, item.TitleEN),
+		Body:        localized(item.NotesZH, item.NotesEN),
 		HTMLURL:     officialDownloadPage,
 		PublishedAt: item.PublishedAt,
 		Assets:      make([]updateReleaseAsset, 0, len(item.Assets)),
 		SummaryZH:   boundedUpdateSummary(item.SummaryZH),
 		SummaryEN:   boundedUpdateSummary(item.SummaryEN),
 	}
-	mapped.Summary = mapped.SummaryZH
-	if a.language == "en" {
-		mapped.Summary = mapped.SummaryEN
-	}
-	if mapped.Summary == "" {
-		if mapped.SummaryZH != "" {
-			mapped.Summary = mapped.SummaryZH
-		} else {
-			mapped.Summary = mapped.SummaryEN
-		}
-	}
+	mapped.Summary = localized(mapped.SummaryZH, mapped.SummaryEN)
 	seen := map[string]bool{}
 	for _, update := range item.Updates {
 		if !validUpdateNotesVersion(update.Version) || seen[update.Version] || compareVersions(update.Version, appVersion) <= 0 || compareVersions(update.Version, item.Version) > 0 {

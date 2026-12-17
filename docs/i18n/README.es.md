@@ -5,14 +5,14 @@
   <p><strong>Lee, anota y edita archivos Markdown locales en una sola ventana.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <strong>Español</strong> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
   <p><a href="https://qm.ssssa.cn/#download">Descargar</a> · <a href="../../CHANGELOG.md">Historial de cambios</a> · <a href="../../screenshots/README.md">Capturas</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Informar de un problema</a></p>
-  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.4.0"><img src="https://img.shields.io/badge/Quillite-v3.4.0-159A63" alt="v3.4.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
+  <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
 Quillite es un lector y editor de escritorio desarrollado con Go y Wails. Abre la carpeta de un proyecto, busca notas por nombre o contenido y pulsa `Ctrl / ⌘ + E` para editar lo que estás leyendo. No necesitas una cuenta ni subir tus documentos a la nube.
 
-## Novedades · v3.4.0
+## Novedades · v3.5.0
 
-La sangría de primera línea y el espacio entre párrafos solo afectan a la vista local. La alineación se guarda en el documento. Ahora puedes resaltar texto que abarque varios párrafos o listas e insertar filas o columnas con un clic derecho. El menú de lectura permite abrir otro documento en paralelo y la barra de estado indica si aún se está guardando un TextPack grande.
+Elige entre 11 idiomas para la interfaz. Retoma la lectura donde la dejaste, añade notas privadas a los resaltados y expórtalas por separado. Fija el índice al editar y salta a las coincidencias de búsqueda. Las tablas largas se desplazan con mayor fluidez y puedes eliminar filas o columnas con el botón derecho.
 
 ## Descarga
 
@@ -76,12 +76,20 @@ El modo oscuro se restaura antes de pintar por primera vez. Linux espera a que l
 - [qm.ssssa.cn](https://qm.ssssa.cn/) es el sitio web oficial y el único canal de actualización/descarga de la aplicación. GitHub aloja el código fuente, el historial de versiones y los archivos de cada compilación.
 - La instalación de Windows muestra el destino final antes de la confirmación. Una carpeta ordinaria personalizada se trata como carpeta principal de un directorio de producto dedicado. Las actualizaciones reutilizan sólo un directorio de instalación validado; la desinstalación conserva los documentos del usuario.
 - Los certificados formales de Windows Authenticode/Apple Developer ID no están configurados. SmartScreen o Gatekeeper pueden mostrar advertencias. Las actualizaciones o el acceso a archivos pueden requerir autorización según el sistema operativo; No se garantiza una experiencia sin problemas.
-- Windows y macOS admiten descargas, verificación y actualizaciones dentro de la aplicación. Los usuarios de V3.0.0 pueden buscar actualizaciones para V3.4.0; utilice el instalador oficial completo cuando no se pueda aplicar una actualización de forma segura. Reemplazar una versión con la misma versión no activa una notificación de versión más nueva.
+- Windows y macOS admiten descargas, verificación y actualizaciones dentro de la aplicación. Los usuarios de V3.0.0 pueden buscar actualizaciones para V3.5.0; utilice el instalador oficial completo cuando no se pueda aplicar una actualización de forma segura. Reemplazar una versión con la misma versión no activa una notificación de versión más nueva.
 - Los nuevos lanzamientos aparecen en un banner sin abrir un cuadro de diálogo automáticamente. Descarte el banner para pausar los recordatorios automáticos durante siete días; Las comprobaciones manuales todavía están disponibles. Ábralo para ver las notas de las versiones perdidas y use Actualizar ahora cuando sea compatible, o abra el enlace de descarga oficial.
 
 ### Edición y guardado
 
-Al salir del editor se restaura la posición de lectura previa a la edición en lugar de saltar a la parte superior. Los documentos recién abiertos todavía comienzan en la parte superior.
+Al salir del editor se recupera la posición de lectura anterior. Quillite también recuerda en el dispositivo la posición de hasta 100 documentos y reanuda la lectura si el archivo no ha cambiado. También se conserva la posición al cambiar el nombre del archivo en el editor.
+
+En esta versión, al editar, abre el esquema con la flecha superior derecha y fíjalo a la derecha con la chincheta. Arrastra el separador para ajustar el ancho. El esquema permanece abierto al cambiar de sección. En ventanas estrechas se superpone al texto y al ampliar la ventana vuelve a quedar fijo.
+
+Haz clic en un fragmento de la barra lateral para ir a la coincidencia. Filtra los resaltados por color y texto para volver al pasaje. En ventanas estrechas se muestran las herramientas habituales y las demás se agrupan en el menú de formato.
+
+En esta versión, resalta texto en tablas, código y enlaces. También puedes resaltar encabezados de tabla, texto de varias celdas, texto HTML y secciones desplegadas. Se omiten las fórmulas, los diagramas y el contenido contraído, pero se conserva el texto que los rodea. Revisa los resaltados por sección, añade notas privadas, copia los extractos seleccionados o exporta todas las notas a un archivo Markdown aparte. Las anotaciones no aparecen al imprimir ni en las exportaciones habituales. La búsqueda lateral incluye los cambios sin guardar del archivo actual. Haz clic en «…» para ver más coincidencias. En la vista de lectura usa `Alt + ← / →` para retroceder o avanzar.
+
+Antes de cambiar el nombre se comprueban los enlaces relativos habituales de la carpeta abierta sin modificarlos. En seguridad del documento puedes ver el espacio de recuperación de los paquetes y guardar las copias válidas con sus adjuntos.
 
 1. Elija Abrir documento para leer un archivo o Nuevo documento para comenzar a editar. Ctrl / ⌘ + S guarda directamente en la ubicación mostrada, incluidos los documentos nuevos y guardados automáticamente. Utilice Guardar como o Ctrl / ⌘ + Shift + S para elegir un nombre o carpeta diferente.
 2. Utilice Edición en vivo/Fuente en la parte inferior derecha del encabezado del editor. La siguiente tabla describe acciones de modo explícito.
@@ -157,7 +165,8 @@ La reconstrucción del 29 de octubre de 2026 de v3.0.2 corrige el recorrido de m
 ### Tablas, imágenes y archivos adjuntos
 
 - El diseñador visual de tablas admite cambios y ordenamiento de filas/columnas, alineación y anchos de columnas. Las celdas in situ se pueden vaciar y editar nuevamente.
-- En la edición en vivo, haga clic derecho en una celda para insertar una fila arriba o abajo, o una columna a cada lado. El cabezazo se queda primero.
+- En la edición en vivo, haz clic derecho en una celda para insertar una fila arriba o abajo, añadir una columna a la izquierda o a la derecha, o eliminar la fila o columna actual. No se puede eliminar la fila de encabezado ni la única columna restante. Cada acción se puede deshacer en un paso.
+- En las tablas largas el encabezado permanece visible y se resaltan la fila y la columna activas. Haz clic derecho en una fila de datos para duplicarla o moverla hacia arriba o abajo. Puedes deshacer cada acción.
 - Resalte varias líneas de prosa en una edición utilizando HTML portátil `<mark>` o desactive un `==highlight==` heredado. Las anotaciones de lectura personales permanecen privadas y no modifican el documento.
 - La edición en vivo también muestra un único par `<mark>…</mark>` en líneas del mismo párrafo. El modo fuente mantiene las etiquetas y los saltos de línea originales.
 - El resaltado deja intactos las fórmulas, el código, el texto inicial y los identificadores de notas al pie. Seleccione la etiqueta completa para resaltar un enlace de referencia de acceso directo. Para eliminar solo una parte de un resaltado, seleccione esas palabras y haga clic en Resaltar nuevamente; se conservan los aspectos destacados restantes y el formato en negrita.

@@ -14,12 +14,12 @@ export function dragScrollStep(y, top, bottom) {
 
 // Bridge a mouse selection across independent contenteditables while retaining
 // native selection within one editor. All positions belong to the main source.
-export function installCrossBlockDrag(view) {
+export function installCrossBlockDrag(view, tableEditor = () => null) {
   const doc = view.dom.ownerDocument;
   const win = doc.defaultView;
   let stop = null;
-  const point = (target, x, y) => {
-    const editor = target && EditorView.findFromDOM(target);
+  const point = (target, x, y, dragging = false) => {
+    const editor = target && ((dragging && tableEditor(target.closest?.('td,th'))) || EditorView.findFromDOM(target));
     if (!editor || editor.destroyed || editorHasComposition(editor)) return null;
     const local = editor.posAtCoords({ x, y }, false);
     if (!Number.isInteger(local)) return null;
@@ -31,11 +31,13 @@ export function installCrossBlockDrag(view) {
     if (event.button !== 0 || event.detail !== 1 || event.ctrlKey || event.metaKey || event.altKey || editorHasComposition(view) || view.state.readOnly
       || resolveEditableOwner(view)?.view !== view || !event.target.closest?.('.cm-content')
       || event.target.closest('button, input, a, select, textarea')) return;
-    const start = point(event.target, event.clientX, event.clientY);
-    if (!start) return;
+    let start = point(event.target, event.clientX, event.clientY);
+    // The first click can mount a cell editor after this capture handler.
+    let startCell = event.target.closest('td,th');
+    if (!start && !startCell) return;
     const original = view.state.doc, initial = view.state.selection.main;
     // Preserve native dragging of an existing text selection.
-    if (!event.shiftKey && !initial.empty && start.position >= initial.from && start.position <= initial.to) return;
+    if (start && !event.shiftKey && !initial.empty && start.position >= initial.from && start.position <= initial.to) return;
     let crossed = false, anchor = event.shiftKey ? initial.anchor : null;
     let pointer = null, frame = 0, previousTime = 0;
     const valid = () => !view.destroyed && view.state.doc === original && !editorHasComposition(view) && !view.state.readOnly;
@@ -50,7 +52,7 @@ export function installCrossBlockDrag(view) {
       if (rect.bottom <= rect.top || rect.right <= rect.left) return null;
       const x = Math.max(rect.left + 2, Math.min(rect.right - 2, pointer.x));
       const y = Math.max(rect.top + 2, Math.min(rect.bottom - 2, pointer.y));
-      return point(doc.elementFromPoint(x, y), x, y);
+      return point(doc.elementFromPoint(x, y), x, y, true);
     };
     const select = end => {
       if (!end) return;
@@ -74,6 +76,12 @@ export function installCrossBlockDrag(view) {
     };
     const move = next => {
       if (!valid() || !next.buttons) return stop?.();
+      if (startCell) {
+        const mounted = tableEditor(startCell);
+        if (mounted) start = { editor: mounted, position: view.state.selection.main.anchor };
+        if (!start) return stop?.();
+        startCell = null;
+      }
       pointer = { x: next.clientX, y: next.clientY };
       const end = hit();
       if (!end || (!crossed && end.editor === start.editor)) return;

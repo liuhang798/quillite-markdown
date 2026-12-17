@@ -121,7 +121,7 @@ func (a *App) SaveReadingTranslation(source, content string) (string, error) {
 	}
 	options := a.documentSaveDialogOptions(source)
 	options.DefaultFilename = strings.TrimSuffix(filepath.Base(source), filepath.Ext(source)) + ".zh-CN.md"
-	options.Title = a.textPackLabel("另存译文（新文件）", "Save translation as a new file")
+	options.Title = a.text("saveTranslationCopy")
 	options.Filters = []wailsruntime.FileFilter{{DisplayName: "Markdown", Pattern: "*.md"}}
 	path, err := wailsruntime.SaveFileDialog(a.ctx, options)
 	if err != nil || path == "" {

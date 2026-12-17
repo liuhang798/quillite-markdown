@@ -235,6 +235,61 @@ export namespace desktop {
 	        this.paragraphSpacing = source["paragraphSpacing"];
 	    }
 	}
+	export class BundleStorageItem {
+	    source: string;
+	    size: number;
+	    updated: string;
+
+	    static createFrom(source: any = {}) {
+	        return new BundleStorageItem(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.size = source["size"];
+	        this.updated = source["updated"];
+	    }
+	}
+	export class BundleStorage {
+	    used: number;
+	    limit: number;
+	    count: number;
+	    max: number;
+	    workspaces: BundleStorageItem[];
+
+	    static createFrom(source: any = {}) {
+	        return new BundleStorage(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.used = source["used"];
+	        this.limit = source["limit"];
+	        this.count = source["count"];
+	        this.max = source["max"];
+	        this.workspaces = this.convertValues(source["workspaces"], BundleStorageItem);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
 	export class DiagnosticFlags {
 	    documentOpen: boolean;
 	    unsaved: boolean;
@@ -655,9 +710,58 @@ export namespace desktop {
 	        this.clearSecret = source["clearSecret"];
 	    }
 	}
+	export class LibraryHit {
+	    line: number;
+	    text: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LibraryHit(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.line = source["line"];
+	        this.text = source["text"];
+	    }
+	}
+	export class LibraryDocumentHits {
+	    path: string;
+	    rows: LibraryHit[];
+
+	    static createFrom(source: any = {}) {
+	        return new LibraryDocumentHits(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.rows = this.convertValues(source["rows"], LibraryHit);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
 	export class LibrarySearchResult {
 	    paths: string[];
 	    skipped: number;
+	    snippets: Record<string, string>;
+	    hits?: LibraryDocumentHits[];
 
 	    static createFrom(source: any = {}) {
 	        return new LibrarySearchResult(source);
@@ -667,7 +771,27 @@ export namespace desktop {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.paths = source["paths"];
 	        this.skipped = source["skipped"];
+	        this.snippets = source["snippets"];
+	        this.hits = this.convertValues(source["hits"], LibraryDocumentHits);
 	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class LocalVideoFile {
 	    reference: string;
@@ -1065,6 +1189,53 @@ export namespace desktop {
 	        this.content = source["content"];
 	    }
 	}
+	export class RenameReference {
+	    file: string;
+	    line: number;
+
+	    static createFrom(source: any = {}) {
+	        return new RenameReference(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.file = source["file"];
+	        this.line = source["line"];
+	    }
+	}
+	export class RenameImpact {
+	    references: RenameReference[];
+	    partial: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new RenameImpact(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.references = this.convertValues(source["references"], RenameReference);
+	        this.partial = source["partial"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
 	export class TextBundleImportResult {
 	    document?: Document;
 	    directory: string;

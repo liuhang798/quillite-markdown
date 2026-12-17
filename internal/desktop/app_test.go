@@ -28,6 +28,28 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 )
 
+func TestInitialDocumentRejectsNonRegularPath(t *testing.T) {
+	a := testApp(t)
+	folder := filepath.Join(t.TempDir(), "example.md")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	a.initialFile = folder
+	if doc, err := a.GetInitialFile(); doc != nil || !errors.Is(err, errNonRegularDocument) {
+		t.Fatalf("directory as initial document: doc=%v err=%v", doc, err)
+	}
+	if doc, err := a.GetInitialFile(); doc != nil || err != nil {
+		t.Fatalf("failed startup request repeated: doc=%v err=%v", doc, err)
+	}
+	path := filepath.Join(folder, "valid.md")
+	if err := os.WriteFile(path, []byte("Valid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if doc, err := a.OpenRecentFile(path); err != nil || doc == nil || doc.Content != "Valid" {
+		t.Fatalf("subsequent document: doc=%v err=%v", doc, err)
+	}
+}
+
 func TestDocumentReadBridgeErrorUsesNativeCause(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "permission denied - file does not exist.md")
 	doc, err := testApp(t).ReadFile(path)

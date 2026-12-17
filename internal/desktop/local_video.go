@@ -563,11 +563,11 @@ func (a *App) localVideoPicker(directory, filename string) (string, error) {
 		return "", errVideoAccess
 	}
 	return wailsruntime.OpenFileDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title:            a.textPackLabel("选择本地视频", "Choose a local video"),
+		Title:            a.text("selectVideo"),
 		DefaultDirectory: directory,
 		DefaultFilename:  filename,
 		Filters: []wailsruntime.FileFilter{{
-			DisplayName: a.textPackLabel("视频文件（MP4、WebM）", "Video files (MP4, WebM)"),
+			DisplayName: a.text("videoFiles"),
 			Pattern:     "*.mp4;*.webm",
 		}},
 	})

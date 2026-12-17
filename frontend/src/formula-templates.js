@@ -1,4 +1,5 @@
 import { formulaMatrixCell, formulaMatrixRow } from './formula-matrix.js';
+import { traditionalLabel } from './locales/zh-TW.js';
 
 const field = (key, zh, en, value, placeholder = value) => ({ key, label: { zh, en }, value, placeholder });
 
@@ -477,31 +478,48 @@ export function formulaTemplatesForDiscipline(discipline = 'all') {
 }
 
 const FORMULA_SEARCH_ALIASES = {
-  power: '平方 立方 指数 exponent square cube', root: '平方根 开方 sqrt radical',
-  fraction: '分式 frac', quadratic: '二次方程 判别式 quadratic discriminant',
+  power: '平方 立方 指数 exponent square cube', root: '平方根 开方 \\sqrt radical',
+  fraction: '分式 \\frac', quadratic: '二次方程 判别式 quadratic discriminant',
   pythagorean: '毕达哥拉斯 pythagoras', derivative: '求导 differentiation',
-  integral: '积分 integration', 'normal-distribution': '高斯 gaussian',
+  integral: '积分 integration \\int', 'indefinite-integral': '\\int',
+  'double-integral': '\\iint', 'normal-distribution': '高斯 gaussian',
   'newton-second-law': '牛顿 力 force newton', 'ohms-law': '欧姆 电阻 ohm',
   'chem-custom': '化学式 mhchem ce',
 };
-const searchText = value => String(value).normalize('NFKC').toLowerCase().replace(/[-_]/g, ' ').trim();
+// Fold Latin accents for keyboard searches, not Japanese voicing or Cyrillic letters.
+const searchText = value => String(value).toLowerCase().normalize('NFKD')
+  .replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC').replace(/[-_]/g, ' ').trim();
+const localizedNames = new Map();
 const formulaSearchIndex = new Map();
+export function registerFormulaNames(language, names) {
+  localizedNames.set(language, names);
+  formulaSearchIndex.delete(language);
+}
+export function formulaCatalogName(key, fallback, language) {
+  if (language === 'zh-TW') return traditionalLabel(fallback.zh);
+  if (language === 'zh' || language === 'zh-CN') return fallback.zh;
+  return localizedNames.get(language)?.[key] || fallback.en;
+}
 
-export function searchFormulaTemplates(discipline = 'all', query = '') {
+export function searchFormulaTemplates(discipline = 'all', query = '', language = 'en') {
   const terms = searchText(query).split(/\s+/).filter(Boolean);
   const templates = formulaTemplatesForDiscipline(discipline);
   if (!terms.length) return templates;
+  if (!formulaSearchIndex.has(language)) formulaSearchIndex.set(language, new Map());
+  const index = formulaSearchIndex.get(language);
   return templates.filter(template => {
-    if (!formulaSearchIndex.has(template.id)) {
+    if (!index.has(template.id)) {
       const group = FORMULA_GROUP_LABELS[template.group] || {};
-      formulaSearchIndex.set(template.id, searchText([
+      index.set(template.id, searchText([
         template.name.zh, template.name.en, template.id, group.zh, group.en,
+        formulaCatalogName(template.id, template.name, language),
+        formulaCatalogName(template.group, group, language),
         template.kind === 'chemistry' ? 'chemistry mhchem 化学' : 'math latex 数学',
         FORMULA_SEARCH_ALIASES[template.id] || '',
         ...template.fields.flatMap(item => [item.label.zh, item.label.en]),
       ].join(' ')));
     }
-    return terms.every(term => formulaSearchIndex.get(template.id).includes(term));
+    return terms.every(term => index.get(template.id).includes(term));
   });
 }
 

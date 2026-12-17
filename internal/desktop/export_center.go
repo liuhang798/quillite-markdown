@@ -308,7 +308,7 @@ func (a *App) ExportWithPandoc(input PandocExportInput) (string, error) {
 	}
 	defaultName := exportBaseName(input.SourcePath, input.Title) + definition.Extension
 	displayName := definition.DisplayZH
-	if a.language == "en" {
+	if !chineseUI(a.uiLanguage()) {
 		displayName = definition.DisplayEN
 	}
 	outputPath, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{

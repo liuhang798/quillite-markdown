@@ -2,5 +2,14 @@
   "name": "quillite-picgo-component",
   "version": "1.0.0",
   "private": true,
-  "dependencies": { "picgo": "3.2.0" }
+  "dependencies": {
+    "picgo": "3.2.0"
+  },
+  "overrides": {
+    "cross-spawn": "6.0.10",
+    "follow-redirects": "1.16.3",
+    "tmp": "0.2.7",
+    "hono": "4.13.24",
+    "@hono/node-server": "2.1.11"
+  }
 }

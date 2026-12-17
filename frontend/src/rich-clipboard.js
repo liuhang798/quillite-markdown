@@ -1,4 +1,4 @@
-import { marked } from 'marked';
+import { marked } from './document-markdown.js';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
 import { decodeHTML } from 'entities';

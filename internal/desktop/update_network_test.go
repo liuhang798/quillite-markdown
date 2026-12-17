@@ -14,6 +14,46 @@ import (
 	"time"
 )
 
+func TestReleaseForApplyRetriesOnlyTimeout(t *testing.T) {
+	timeout := fmt.Errorf("check official release catalog: %w", context.DeadlineExceeded)
+	invalid := errors.New("invalid release catalog")
+	for _, tc := range []struct {
+		name   string
+		first  error
+		second error
+		calls  int
+		want   error
+	}{
+		{"success", nil, nil, 1, nil},
+		{"transient timeout", timeout, nil, 2, nil},
+		{"persistent timeout", timeout, timeout, 2, context.DeadlineExceeded},
+		{"canceled", context.Canceled, nil, 1, context.Canceled},
+		{"invalid", invalid, nil, 1, invalid},
+		{"invalid after timeout", timeout, invalid, 2, invalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			release := &updateRelease{}
+			got, err := releaseForApply(func() (*updateRelease, error) {
+				calls++
+				if calls > tc.calls {
+					t.Fatal("unexpected retry")
+				}
+				if cause := []error{tc.first, tc.second}[calls-1]; cause != nil {
+					return nil, cause
+				}
+				return release, nil
+			})
+			if calls != tc.calls || !errors.Is(err, tc.want) || (got == release) != (tc.want == nil) {
+				t.Fatalf("calls=%d got=%v err=%v", calls, got, err)
+			}
+			if (err != nil && strings.HasPrefix(err.Error(), "UPDATE_CATALOG_TIMEOUT:")) != (tc.want == context.DeadlineExceeded) {
+				t.Fatalf("incorrect catalog timeout classification: %v", err)
+			}
+		})
+	}
+}
+
 func TestUpdateRetriesTruncatedDownloadFromStart(t *testing.T) {
 	var calls atomic.Int32
 	content := "verified complete update"

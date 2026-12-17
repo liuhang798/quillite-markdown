@@ -1,5 +1,5 @@
 import katex from 'katex';
-import { Marked } from 'marked';
+import { createDocumentMarkdown } from './document-markdown.js';
 import 'katex/contrib/mhchem';
 import { mathBlockSyntax, mathInlineSyntax } from './math-syntax.js';
 export { isInlineDollarOpen, isInlineDollarClose } from './math-delimiters.js';
@@ -68,7 +68,7 @@ export const mathInlineExtension = {
 
 export const mathExtensions = [mathBlockExtension, mathInlineExtension];
 
-const formulaOutputLexer = new Marked({ gfm: true, breaks: false, extensions: mathExtensions });
+const formulaOutputLexer = createDocumentMarkdown({ gfm: true, breaks: false, extensions: mathExtensions });
 
 // KaTeX accepts nested dollars in text, but Markdown can split the surrounding
 // $...$ first. Validate the actual document grammar, not just the inner LaTeX.

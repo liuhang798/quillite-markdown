@@ -1,13 +1,30 @@
 import { annotationColors, annotationKey, captureAnchor, decodeAnnotations, findAnchor, maxAnnotations, maxQuote } from './reading-anchors.js';
+import { editNote, groupMarks, markdownNotes } from './reading-notes.js';
 
-const blocksSelector = 'p,li,h1,h2,h3,h4,h5,h6,.plain-text';
-const excluded = 'pre,code,a,button,input,textarea,select,svg,math,img,br,video,audio,[hidden],[contenteditable=true],[data-dynamic-toc],.katex,.math-inline,.math-block,.mermaid-diagram,.echarts-diagram,.reference-new-badge';
+const legacyBlocks = 'p,li,h1,h2,h3,h4,h5,h6,.plain-text';
+const blocksSelector = legacyBlocks+',td,th,pre,figcaption,summary,dt,dd,caption';
+const excluded = 'button,input,textarea,select,svg,math,img,br,video,audio,[hidden],[contenteditable=true],[data-dynamic-toc],.katex,.math-inline,.math-block,.mermaid-diagram,.echarts-diagram,.reference-new-badge,.code-toolbar,.code-actions';
+const legacyExcluded = 'pre,code,a,button,input,textarea,select,svg,math,img,br,video,audio,[hidden],[contenteditable=true],[data-dynamic-toc],.katex,.math-inline,.math-block,.mermaid-diagram,.echarts-diagram,.reference-new-badge';
+// Each stored anchor uses the block order and boundaries from its own model.
+// HTML wrappers may contain prose directly, without a paragraph child.
+const model = 3;
+const containers = blocksSelector+',div,section,article,aside,blockquote,details,header,footer,main,address,figure,center';
+const ignored = excluded+',script,style,noscript,template,iframe,object,canvas,[aria-hidden=true],.code-header,.imported-network-notice,.qm-local-video,.qm-video-static';
+const models = new Map([
+  [1, [legacyBlocks,legacyExcluded]],
+  [2, [blocksSelector,excluded]],
+  [model, [containers,ignored]],
+]);
 const elementOf = node => node?.nodeType === 1 ? node : node?.parentElement;
 
 // Lazily index paragraphs. A sentinel prevents a quote from crossing an
 // excluded inline object (e.g. a formula) or a nested list item.
-function documentBlocks(root) {
-  return [...root.querySelectorAll(blocksSelector)].filter(el => !el.closest(excluded)).map(el => {
+function documentBlocks(root, version=model) {
+  const [selector,skip]=models.get(version);
+  const elements=[...root.querySelectorAll(selector)];
+  // The article itself owns bare inline HTML outside any other block.
+  if (version===model) elements.push(root);
+  return elements.filter(el => !el.closest(skip)).map(el => {
     let text, pieces;
     function index() {
       if (pieces) return;
@@ -16,7 +33,7 @@ function documentBlocks(root) {
         if (node.nodeType===3) {
           if (node.length) { pieces.push({node,from:text.length,to:text.length+node.length}); text+=node.data; }
         } else if (node.nodeType===1) {
-          if (node.matches(excluded+','+blocksSelector)) text+='\0';
+          if (node.matches(skip+','+selector)) text+='\0';
           else for (const child of node.childNodes) walk(child);
         }
       };
@@ -33,27 +50,36 @@ function domRange(b, at, n) {
   r.setStart(start.node,at-start.from); r.setEnd(end.node,at+n-end.from); return r;
 }
 
-// Project the selected DOM text onto its nearest paragraph/list item. Inline
-// formatting stays together; an outer list item never owns its children's text.
+// Do not capture the hidden body of closed details crossed by a selection.
+// Do keep it in the index: existing marks must survive opening/closing it.
+function inFoldedBody(node) {
+  let child=node;
+  for (let el=node.parentElement; el; child=el, el=el.parentElement) {
+    if (el.tagName==='DETAILS' && !el.open && child!==el.querySelector(':scope > summary')) return true;
+  }
+  return false;
+}
+
+// Project selected text onto its nearest block. Inline formatting stays
+// together; objects and nested blocks always separate adjacent runs.
 function selectedParts(range, root) {
   const common=range.commonAncestorContainer, parts=[];
-  if (!root.contains(common) || elementOf(common)?.closest(excluded)) return null;
-  let problem='';
+  if (!root.contains(common) || elementOf(common)?.closest(ignored) || inFoldedBody(common)) return null;
+  let problem='', split=false;
   function visit(node) {
     if (node.nodeType===1) {
-      if (node.matches(excluded)) problem='annoMixed';
+      if (node.matches(containers)) split=true;
       return;
     }
     const from=node===range.startContainer?range.startOffset:0;
     const to=node===range.endContainer?range.endOffset:node.length;
     if (from>=to) return;
-    const el=node.parentElement?.closest(blocksSelector);
-    if (!el || !root.contains(el)) {
-      if (/\S/.test(node.substringData(from,to-from))) problem='annoMixed';
-      return;
-    }
+    const el=node.parentElement?.closest(containers) || root;
     let part=parts.at(-1);
-    if (!part || part.el!==el) {
+    if (split || !part || part.el!==el) {
+      // Formatting whitespace between rows/items is not another passage.
+      if (!/\S/.test(node.substringData(from,to-from))) return;
+      split=false;
       if (parts.length>=maxAnnotations) {problem='annoTooMany';return;}
       parts.push(part={el,node,from,quote:''});
     }
@@ -65,14 +91,23 @@ function selectedParts(range, root) {
     // nextNode yields elements as well as text so a rejected/oversized
     // selection can stop immediately, without walking the rest of the tree.
     const walker=document.createTreeWalker(common,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
-      acceptNode:n=>range.intersectsNode(n)?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT
+      acceptNode(n) {
+        if (!range.intersectsNode(n)) return NodeFilter.FILTER_REJECT;
+        if ((n.nodeType===1 && n.matches(ignored)) ||
+            (n.parentElement?.tagName==='DETAILS' && inFoldedBody(n))) {
+          split=true;
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
     });
     for (let n; !problem && (n=walker.nextNode());) visit(n);
   }
-  return problem?{problem}:{parts:parts.filter(p=>p.quote.trim())};
+  const kept=parts.filter(p=>p.quote.trim());
+  return problem || !kept.length ? {problem:problem || 'annoMixed'} : {parts:kept};
 }
 
-export function installReadingAnnotations({root,toc,view,panel,menu,current,t,notify,translate}) {
+export function installReadingAnnotations({root,toc,view,panel,menu,current,t,notify,translate,onMarksChange,beforeJump}) {
   const supported=!!(globalThis.CSS?.highlights && typeof Highlight==='function');
   let key='', revision='', snapshot=null, items=[], storageError=false;
   let ranges=[], orphans=[], target=null, relocating='', printing=false;
@@ -104,6 +139,7 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
       close(); read(); paint(); notify(t('annoStoreError'),'warning'); return;
     }
     items=next; snapshot=raw; relocating=''; close(); paint();
+    return true;
   }
   function syncDots() {
     const colors=new Map();
@@ -132,13 +168,141 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
       body.append(row);
     }
   }
+  const sidebar = toc.closest('aside');
+  const tab = sidebar.querySelector('#showMarks'), outline = sidebar.querySelector('#showOutline');
+  const list = sidebar.querySelector('#readerMarks'), filter = list.querySelector('input');
+  const colors = list.querySelector('select'), results = list.querySelector('#markResults');
+  const copy=list.querySelector('#copyExcerpts'), exportButton=list.querySelector('#exportNotes');
+  const checked=new Set();
+  const entries=()=>groupMarks(root,ranges,orphans,t);
+  function note(item) {
+    const identity=key, session=current()?.session, before=snapshot;
+    close();
+    editNote(item,t,value=>{
+      if (identity!==key || session!==current()?.session || before!==snapshot) {
+        notify(t('annoStoreError'),'warning');
+        return false;
+      }
+      return write(items.map(saved=>saved.id===item.id ? {...saved,note:value} : saved));
+    });
+  }
+  copy.onclick=async()=>{
+    const quotes=entries().filter(e=>checked.has(e.item.id)).map(e=>e.item.quote);
+    if (!quotes.length) return;
+    try { await navigator.clipboard.writeText(quotes.join('\n\n')); notify(t('copied'),'success'); }
+    catch { notify(t('clipboardCopyFailed'),'warning'); }
+  };
+  exportButton.onclick=async()=>{
+    const path=current()?.path;
+    if (!path || key!==localKey(current()) || !items.length) return;
+    exportButton.disabled=true;
+    try {
+      const notes=markdownNotes(path.split(/[\\/]/).at(-1),entries(),t);
+      const file=await window.quilliteMarkdown.saveReadingNotes(path,notes);
+      if (file?.path) notify(t('saveDone')+' · '+file.path,'success');
+    } catch { notify(t('exportFailed'),'error'); }
+    finally { exportButton.disabled=false; }
+  };
+  function selectList(open) {
+    sidebar.classList.toggle('show-marks',open);
+    list.hidden = !open;
+    tab.setAttribute('aria-pressed', String(open));
+    outline.setAttribute('aria-pressed', String(!open));
+    if (open) drawList();
+    else results.replaceChildren();
+  }
+  function drawList() {
+    const query = filter.value.trim().toLowerCase();
+    let previous;
+    for (const id of checked) if (!items.some(item=>item.id===id)) checked.delete(id);
+    copy.disabled=!checked.size;
+    results.replaceChildren();
+    for (const {item,range,title,group} of entries()) {
+      if ((colors.value && item.color!==colors.value) ||
+          ![item.quote,item.note || '',title].some(value=>value.toLowerCase().includes(query))) continue;
+      if (group!==previous) {
+        const heading=document.createElement('h4');
+        heading.textContent=title;
+        results.append(heading);
+        previous=group;
+      }
+      const row = button('', () => {
+        if (!range) {
+          beforeJump();
+          panel.open = true;
+          (panel.querySelectorAll('p')[orphans.indexOf(item)] || panel).scrollIntoView({block:'center'});
+          return;
+        }
+        if (!root.contains(range.startContainer)) { refresh(); return; }
+        beforeJump();
+        const reader = root.closest('.reader-pane');
+        for (let el = elementOf(range.startContainer).closest('details'); el; el=el.parentElement.closest('details')) el.open=true;
+        elementOf(range.startContainer).scrollIntoView({block:'nearest',inline:'center',behavior:'instant'});
+        reader.scrollTo({top:reader.scrollTop+range.getBoundingClientRect().top-reader.getBoundingClientRect().top-reader.clientHeight/3,behavior:'instant'});
+        const flash = new Highlight(range);
+        CSS.highlights.set('mark-jump',flash);
+        setTimeout(()=>{ if (CSS.highlights.get('mark-jump')===flash) CSS.highlights.delete('mark-jump'); },1800);
+      });
+      row.dataset.readingDot = item.color;
+      row.className='mark-jump';
+      const label = document.createElement('small');
+      label.textContent = t('anno_'+item.color) + (range ? '' : ' · ' + t('annoRelocate'));
+      const quote = document.createElement('span');
+      quote.textContent = item.quote;
+      row.append(label,quote);
+      if (item.note) {
+        const remark=document.createElement('span');
+        remark.className='mark-remark';
+        remark.textContent=item.note;
+        row.append(remark);
+      }
+      const entry=document.createElement('div'), check=document.createElement('input');
+      entry.className='mark-entry';
+      check.type='checkbox';
+      check.checked=checked.has(item.id);
+      check.setAttribute('aria-label',t('copyExcerpts')+' · '+item.quote.slice(0,64));
+      check.onchange=()=>{
+        if (check.checked) checked.add(item.id); else checked.delete(item.id);
+        copy.disabled=!checked.size;
+      };
+      const edit=button('✎',()=>note(item));
+      edit.className='mark-note';
+      edit.title=t('noteLabel'); edit.setAttribute('aria-label',edit.title);
+      entry.append(check,row,edit);
+      results.append(entry);
+    }
+    if (!results.childElementCount) results.textContent=t('noMarks');
+  }
+  function updateList() {
+    const hidden = !items.length || !supported || !key;
+    const changed = tab.hidden !== hidden;
+    tab.hidden = hidden;
+    tab.textContent = t('markTab') + ' ' + items.length;
+    if (hidden) selectList(false);
+    else {
+      const previous = colors.value;
+      colors.replaceChildren(new Option(t('allColors'),''),
+        ...annotationColors.map(c=>new Option(t('anno_'+c),c)));
+      colors.value=previous;
+      if (!list.hidden) drawList();
+    }
+    if (changed) onMarksChange();
+  }
+  tab.onclick = () => selectList(true);
+  outline.onclick = () => selectList(false);
+  filter.oninput = colors.onchange = ()=>{ checked.clear(); drawList(); };
   function paint() {
     trackText(Boolean(key && supported && items.length));
     ranges=[]; orphans=[];
     if (supported) for (const c of annotationColors) CSS.highlights.delete(registryName(c));
     if (key && items.length && supported) {
-      const blocks=documentBlocks(root), groups=new Map();
+      const indexes=new Map();
+      const groups=new Map();
       for (const item of items) {
+        const version=item.model ?? 1;
+        if (!models.has(version)) {orphans.push(item);continue;}
+        if (!indexes.has(version)) indexes.set(version,documentBlocks(root,version));
+        const blocks=indexes.get(version);
         const pos=findAnchor(blocks,item,revision);
         const block=pos && blocks[pos.block], range=block && domRange(block,pos.at,item.quote.length);
         if (!range) {orphans.push(item);continue;}
@@ -148,11 +312,15 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
       }
       if (!printing) for (const [color,highlight] of groups) CSS.highlights.set(registryName(color),highlight);
     }
-    syncDots(); orphanPanel();
+    syncDots(); orphanPanel(); updateList();
   }
   function refresh() {
     const doc=current(), next=localKey(doc);
-    if (next!==key) {key=next;relocating='';transient={};panel.open=false;read();}
+    if (next!==key) {
+      key=next;relocating='';transient={};panel.open=false;read();
+      checked.clear(); filter.value=''; colors.value=''; selectList(false);
+      globalThis.CSS?.highlights?.delete('mark-jump');
+    }
     revision=version(doc);
     close(); paint();
   }
@@ -169,20 +337,23 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
       let quote=part.quote.slice(leading);
       if (index<result.parts.length-1) quote=quote.replace(/[\r\n]+$/,'');
       const block=indexes.get(el), p=blocks[block]?.pieces.find(p=>p.node===node);
-      if (!p || (el.matches('.plain-text') && /[\r\n]/.test(quote))) return {problem:'annoMixed'};
+      if (!p) return {problem:'annoMixed'};
       const at=p.from+from+leading;
-      const intersect=ranges.find(r=>r.el===el && r.at<at+quote.length && at<r.at+r.item.quote.length);
-      if (intersect && !(intersect.at===at && intersect.item.quote===quote)) return {problem:'annoOverlap'};
+      const selectedRange=domRange(blocks[block],at,quote.length);
+      if (!selectedRange) return {problem:'annoMixed'};
+      const intersect=ranges.find(r=>r.range.compareBoundaryPoints(Range.END_TO_START,selectedRange)<0 &&
+        r.range.compareBoundaryPoints(Range.START_TO_END,selectedRange)>0);
+      if (intersect && (intersect.range.compareBoundaryPoints(Range.START_TO_START,selectedRange)!==0 ||
+          intersect.range.compareBoundaryPoints(Range.END_TO_END,selectedRange)!==0)) return {problem:'annoOverlap'};
       const anchor=captureAnchor(blocks,block,at,quote,revision);
       if (!anchor) return {problem:'annoMixed'};
-      segments.push({anchor,item:intersect?.item});
+      segments.push({anchor:{...anchor,model},item:intersect?.item});
     }
     if (relocating && segments.length>1) return {problem:'annoRelocateSingle'};
     return {segments,item:segments.length===1?segments[0].item:null,range,text:window.getSelection().toString()};
   }
   function hit(e) {
-    const el=elementOf(e.target)?.closest(blocksSelector);
-    return el && ranges.find(r=>r.el===el && [...r.range.getClientRects()].some(b=>e.clientX>=b.left && e.clientX<=b.right && e.clientY>=b.top && e.clientY<=b.bottom));
+    return ranges.find(r=>r.el.contains(e.target) && [...r.range.getClientRects()].some(b=>e.clientX>=b.left && e.clientX<=b.right && e.clientY>=b.top && e.clientY<=b.bottom));
   }
   function open(e,found,extra=null) {
     if (!found) return;
@@ -210,7 +381,8 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
       }));
       b.dataset.color=color; b.setAttribute('aria-pressed',String(found.item?.color===color)); controls.append(b);
     }
-    if (found.item) menu.append(button(t('annoRemove'),action(v=>write(items.filter(i=>i.id!==v.item.id)))));
+    if (found.item) menu.append(button(t('noteLabel'),action(v=>note(v.item))),
+      button(t('annoRemove'),action(v=>write(items.filter(i=>i.id!==v.item.id)))));
     menu.append(button(t('copyAsPlainText'),action(async v=>{
       const text=v.text ?? v.item.quote; close();
       try {await navigator.clipboard.writeText(text);} catch {notify(t('clipboardCopyFailed'),'warning');}
@@ -254,7 +426,14 @@ export function installReadingAnnotations({root,toc,view,panel,menu,current,t,no
   document.addEventListener('keydown',e=>{if(!menu.hidden && e.key==='Escape'){e.preventDefault();close();}},true);
   view.addEventListener('scroll',close,true);
   window.addEventListener('resize',close);
-  window.addEventListener('beforeprint',()=>{printing=true;close();if(supported) for(const c of annotationColors) CSS.highlights.delete(registryName(c));});
+  window.addEventListener('beforeprint',()=>{
+    printing=true;
+    close();
+    if (!supported) return;
+    CSS.highlights.delete('mark-jump');
+    CSS.highlights.delete('library-hit');
+    for (const c of annotationColors) CSS.highlights.delete(registryName(c));
+  });
   window.addEventListener('afterprint',()=>{printing=false;refresh();});
   window.addEventListener('storage',e=>{if(key && (e.key===key || e.key===null)){read();refresh();}});
   new MutationObserver(refresh).observe(root,{childList:true});

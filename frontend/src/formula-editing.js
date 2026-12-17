@@ -1,11 +1,11 @@
-import { Marked } from 'marked';
+import { createDocumentMarkdown } from './document-markdown.js';
 import { mathBlockSyntax, mathInlineSyntax } from './math-syntax.js';
 import { sourceLines } from './source-lines.js';
 import { maskFrontmatter } from './frontmatter.js';
 import { findMarkdownTableAt } from './table-designer.js';
 
 // Share preview's lexer. Unmappable/transformed runs are never editable.
-const lexer = new Marked({ gfm: true, breaks: false, extensions: [mathBlockSyntax, mathInlineSyntax] });
+const lexer = createDocumentMarkdown({ gfm: true, breaks: false, extensions: [mathBlockSyntax, mathInlineSyntax] });
 
 // Manual formula lookup also supports source-only documents beyond the widget
 // limit; retain the existing long-line behavior while bounding lexer allocation.

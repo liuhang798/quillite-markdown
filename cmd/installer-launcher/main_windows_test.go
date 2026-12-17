@@ -177,23 +177,18 @@ func TestInstallDestinationAllowsDocumentsAndOwnedUpgrade(t *testing.T) {
 func TestInstallerArgumentsKeepCustomDirectoryLastAndIntact(t *testing.T) {
 	cancelFile := filepath.Join(t.TempDir(), "install.cancel")
 	installDir := `D:\Markdown Apps\轻阅 Markdown`
-	arguments := installerCommandArguments(cancelFile, installDir, true)
-	if len(arguments) != 4 {
-		t.Fatalf("installer arguments = %#v, want 4 entries", arguments)
+	arguments := installerCommandArguments(cancelFile, installDir)
+	if len(arguments) != 3 {
+		t.Fatalf("installer arguments = %#v, want 3 entries", arguments)
 	}
 	if arguments[0] != "/S" || arguments[1] != "/CANCELFILE="+cancelFile {
 		t.Fatalf("installer arguments prefix = %#v", arguments[:2])
 	}
-	if arguments[2] != "/APP-LANGUAGE=en" {
-		t.Fatalf("English install language argument = %q", arguments[2])
+	if arguments[2] != "/INSTALLDIR="+installDir {
+		t.Fatalf("custom install argument = %q, want %q", arguments[2], "/INSTALLDIR="+installDir)
 	}
-	if arguments[3] != "/INSTALLDIR="+installDir {
-		t.Fatalf("custom install argument = %q, want %q", arguments[3], "/INSTALLDIR="+installDir)
-	}
-	if relative := installerCommandArguments(cancelFile, `relative\folder`, false); len(relative) != 3 {
+	if relative := installerCommandArguments(cancelFile, `relative\folder`); len(relative) != 2 {
 		t.Fatalf("relative install directory should be ignored: %#v", relative)
-	} else if relative[2] != "/APP-LANGUAGE=zh-CN" {
-		t.Fatalf("Chinese install language argument = %q", relative[2])
 	}
 }
 

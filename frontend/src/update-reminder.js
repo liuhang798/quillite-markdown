@@ -1,3 +1,4 @@
+import { prefersChinese } from './ui-languages.js';
 // Presentation-only release helpers. Update state stays in renderer.state and
 // network/install authority stays in the existing desktop bridge.
 export const UPDATE_REMINDER_DAY = 24 * 60 * 60 * 1000;
@@ -19,8 +20,8 @@ export function updateReminderText(value, limit = 180) {
 }
 
 export function updateReleaseSummary(info, language, fallback = '') {
-  const primary = language === 'en' ? info?.summaryEn : info?.summaryZh;
-  const other = language === 'en' ? info?.summaryZh : info?.summaryEn;
+  const primary = prefersChinese(language) ? info?.summaryZh : info?.summaryEn;
+  const other = prefersChinese(language) ? info?.summaryEn : info?.summaryZh;
   return updateReminderText(primary) || updateReminderText(info?.summary) || updateReminderText(other) || fallback;
 }
 
@@ -58,8 +59,8 @@ export function updateReleaseHistory(info, language) {
     const identity = parsed.version;
     if (seen.has(identity)) continue;
     seen.add(identity);
-    const primary = language === 'en' ? entry.notesEn : entry.notesZh;
-    const secondary = language === 'en' ? entry.notesZh : entry.notesEn;
+    const primary = prefersChinese(language) ? entry.notesZh : entry.notesEn;
+    const secondary = prefersChinese(language) ? entry.notesEn : entry.notesZh;
     const notes = typeof primary === 'string' && primary.trim() ? primary : secondary;
     const bounded = updateReleaseNotes(notes);
     entries.push({version: parsed.version, parts: parsed.parts, summary: updateReleaseSummary(entry, language),

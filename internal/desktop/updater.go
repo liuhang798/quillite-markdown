@@ -56,6 +56,20 @@ func pickUpdateAsset(assets []updateReleaseAsset, goos string) (*updateReleaseAs
 // updateMutex keeps a double-click from starting two downloads or installers.
 var updateMutex sync.Mutex
 
+// Refresh the official catalog before staging an update. Only a timeout
+// on this read-only request merits a second attempt; never replay installation.
+func releaseForApply(fetch func() (*updateRelease, error)) (*updateRelease, error) {
+	release, err := fetch()
+	if !isUpdateTimeout(err) {
+		return release, err
+	}
+	release, err = fetch()
+	if isUpdateTimeout(err) {
+		return nil, fmt.Errorf("UPDATE_CATALOG_TIMEOUT: %w", err)
+	}
+	return release, err
+}
+
 // DownloadAndApplyUpdate downloads the latest release asset for the current
 // platform, verifies its SHA-256 digest, then applies the update without
 // requiring the user to install anything manually. Progress is emitted through
@@ -68,7 +82,7 @@ func (a *App) DownloadAndApplyUpdate() error {
 		return err
 	}
 
-	release, err := a.fetchLatestRelease()
+	release, err := releaseForApply(a.fetchLatestRelease)
 	if err != nil {
 		return err
 	}
@@ -205,9 +219,13 @@ func (a *App) downloadFileAttempt(ctx context.Context, url, destination string, 
 	return nil
 }
 
-func updateDownloadError(err error) error {
+func isUpdateTimeout(err error) bool {
 	var networkError net.Error
-	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &networkError) && networkError.Timeout() {
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &networkError) && networkError.Timeout()
+}
+
+func updateDownloadError(err error) error {
+	if isUpdateTimeout(err) {
 		return fmt.Errorf("UPDATE_DOWNLOAD_TIMEOUT: %w", err)
 	}
 	var operationError *net.OpError

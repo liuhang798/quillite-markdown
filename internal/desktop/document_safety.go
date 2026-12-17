@@ -46,7 +46,18 @@ func (a *App) savedDocumentReceipt(path, content string, remember bool) (*Docume
 	return doc, nil
 }
 
+var errNonRegularDocument = errors.New("DOCUMENT_READ_NOT_REGULAR: document is not a regular file")
+
 func readDocumentBytes(path string) ([]byte, error) {
+	// Reject directories and special files before Open (opening a FIFO can
+	// block indefinitely). TextBundle directories use the bundle reader.
+	before, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, errNonRegularDocument
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -57,7 +68,7 @@ func readDocumentBytes(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("document is not a regular file")
+		return nil, errNonRegularDocument
 	}
 	if info.Size() > maxSupportedDocumentBytes {
 		return nil, errors.New("DOCUMENT_TOO_LARGE: maximum supported document size is 64 MiB")

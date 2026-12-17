@@ -221,12 +221,34 @@ export function addTableSeries(model, locale = 'en') {
   return true;
 }
 
-// TSV from Excel and quoted CSV. Parse atomically: a malformed cell never
-// partially replaces the user's table. Headers are explicitly optional.
-export function parsePastedTable(source, columns, skipHeader = false) {
-  if (source.length > 500000) throw new Error('data-limit');
-  const separator = source.includes('\t') ? '\t' : ',';
-  const records = []; let row = [], value = '', quoted = false, closed = false;
+// Clipboard import only. Never let the UI locale change a number in chart JSON,
+// and never interpret grouping punctuation as a decimal or thousands separator.
+function pastedNumber(value) {
+  const text = value.trim();
+  if (!text.includes(',')) return finiteNumber(text);
+  const m = /^([+-]?)(\d*),(\d+)([eE][+-]?\d+)?$/.exec(text);
+  // 1,234 may mean 1.234 or 1234. A leading zero (0,125), an omitted
+  // integer (,125), or a longer integer (1234,567) is not a grouped integer.
+  if (!m || (m[3].length === 3 && m[2].length <= 3 && Number(m[2]) !== 0)) throw new Error('invalid-number');
+  return finiteNumber(text.replace(',', '.'));
+}
+
+function unquotedSeparators(text) {
+  const seen = new Set();
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      if (quoted && text[i + 1] === '"') i++;
+      else quoted = !quoted;
+    } else if (!quoted && (c === '\t' || c === ';' || c === ',')) seen.add(c);
+  }
+  return seen;
+}
+
+function readPastedRows(source, columns, skipHeader, separator, probeHeader = false) {
+  const records = []; let row = [], value = '', quoted = false, closed = false, hasCommaInText = false;
+  let quotedCell = false, unquotedSemicolon = false, csvMixedRowsExplicit = true, recordStart = 0;
   for (let i = 0; i <= source.length; i++) {
     const c = source[i];
     if (quoted) {
@@ -235,16 +257,74 @@ export function parsePastedTable(source, columns, skipHeader = false) {
       else if (c === undefined) throw new Error('invalid-table');
       else value += c;
     } else if (c === separator || c === '\n' || c === '\r' || c === undefined) {
+      if (row.length >= columns.length) throw new Error('column-count');
+      const header = skipHeader && records.length === 0;
+      if (!closed && (header || columns[row.length].type !== 'number') && value.includes(',')) hasCommaInText = true;
+      if (separator === ',') {
+        quotedCell ||= closed;
+        unquotedSemicolon ||= !closed && value.includes(';');
+      }
       row.push(value); value = ''; closed = false;
-      if (c !== separator) { if (row.some(v => v !== '')) records.push(row); row = []; if (c === '\r' && source[i + 1] === '\n') i++; }
+      if (c !== separator) {
+        // Ignore physical blank lines, not explicit empty CSV records such as ","
+        // or '""'. Those must undergo the same width/number checks as other rows.
+        if (i > recordStart) {
+          if (row.length !== columns.length) throw new Error('column-count');
+          if (probeHeader) return true;
+          records.push(row);
+          if (unquotedSemicolon && !quotedCell) csvMixedRowsExplicit = false;
+        }
+        row = []; quotedCell = false; unquotedSemicolon = false;
+        if (c === '\r' && source[i + 1] === '\n') i++;
+        recordStart = i + 1;
+      }
     } else if (c === '"' && !value && !closed) quoted = true;
     else { if (closed || c === '"') throw new Error('invalid-table'); value += c; }
     if (records.length > 2001) throw new Error('data-limit');
   }
   if (skipHeader) records.shift();
   if (!records.length || records.length > 2000) throw new Error('empty-rows');
-  return records.map(record => {
-    if (record.length !== columns.length) throw new Error('column-count');
-    return Object.fromEntries(columns.map((col, i) => [col.key, col.type === 'number' ? finiteNumber(record[i]) : record[i]]));
-  });
+  const rows = records.map(record => Object.fromEntries(columns.map((col, i) => [
+    col.key, col.type === 'number' ? pastedNumber(record[i]) : record[i]
+  ])));
+  return { rows, hasCommaInText, csvMixedRowsExplicit };
+}
+
+// Unquoted tabs signal Excel TSV. In CSV with both punctuation marks, a
+// semicolon is structural; never fall back to splitting the decimal in A;1,5.
+// If a literal comma in unquoted text makes two valid tables, require quoting.
+export function parsePastedTable(source, columns, skipHeader = false) {
+  if (source.length > 500000) throw new Error('data-limit');
+  const seen = unquotedSeparators(source);
+  if (skipHeader && seen.size > 1 && columns.length > 1) {
+    // The caller explicitly marked a header. If only one dialect can read its
+    // complete first record, punctuation inside later labels is just text.
+    // Use the same CSV scanner so quoted separators/newlines never count.
+    const candidates = [...seen].filter(sep => {
+      try { return readPastedRows(source, columns, true, sep, true); }
+      catch { return false; }
+    });
+    if (candidates.length === 1) return readPastedRows(source, columns, true, candidates[0]).rows;
+  }
+  const separator = seen.has('\t') ? '\t' : seen.has(';') ? ';' : ',';
+  let primary;
+  try { primary = readPastedRows(source, columns, skipHeader, separator); }
+  catch (error) {
+    // A;West,"1.5" is explicitly comma-CSV, even though the text label
+    // contains a literal semicolon. Never use evidence on one quoted row to
+    // reinterpret a different, ambiguous or malformed row.
+    if (separator === ';' && seen.has(',') && source.includes('"')) {
+      try {
+        const csv = readPastedRows(source, columns, skipHeader, ',');
+        if (csv.csvMixedRowsExplicit) return csv.rows;
+      } catch { /* preserve the primary dialect error */ }
+    }
+    throw error;
+  }
+  if (separator === ';' && primary.hasCommaInText) {
+    try { readPastedRows(source, columns, skipHeader, ','); }
+    catch { return primary.rows; }
+    throw new Error('invalid-table');
+  }
+  return primary.rows;
 }

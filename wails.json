@@ -2,7 +2,7 @@
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "quillite-markdown",
   "outputfilename": "QuilliteMarkdown",
-  "frontend:install": "npm install",
+  "frontend:install": "npm ci",
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
@@ -13,7 +13,7 @@
   "info": {
     "companyName": "Quillite Open Source",
     "productName": "轻阅 Markdown",
-    "productVersion": "3.4.0",
+    "productVersion": "3.5.0",
     "copyright": "Copyright © 2026 柳航",
     "comments": "Quillite Markdown is a lightweight local-first Markdown reader and editor built with Go and Wails.",
     "fileAssociations": [

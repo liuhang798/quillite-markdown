@@ -209,7 +209,7 @@ func (a *App) ExportOfflineTextPack(r OfflinePictureRequest) (*OfflinePictureRes
 	}
 	defer offlineJobs.CompareAndDelete(a, j)
 	options := a.documentSaveDialogOptions(r.Source)
-	options.Title = a.textPackLabel("另存为离线 TextPack", "Save offline TextPack copy")
+	options.Title = a.text("saveOfflinePack")
 	options.DefaultFilename = strings.TrimSuffix(filepath.Base(r.Source), filepath.Ext(r.Source)) + "-offline.textpack"
 	options.Filters = []wr.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}}
 	target, err := wr.SaveFileDialog(a.ctx, options)

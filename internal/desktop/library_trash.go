@@ -20,23 +20,20 @@ func (a *App) TrashLibraryFile(mode, root, path string) (string, error) {
 
 func (a *App) confirmTrashLibraryFile(path string) (bool, error) {
 	a.mu.RLock()
-	ctx, lang := a.ctx, a.language
+	ctx := a.ctx
 	a.mu.RUnlock()
 	if ctx == nil {
 		return false, trash.ErrUnavailable
 	}
-	title, question := "删除本地文件", "将以下文件移到系统回收站？旁边的图片和附件不会被删除。"
-	if lang == "en" || strings.HasPrefix(lang, "en-") {
-		title, question = "Delete local file", "Move this file to the system Trash? Separate images and attachments will not be deleted."
-	}
+	title, question := a.text("trashTitle"), a.text("trashQuestion")
 	message := question + "\n\n" + path
 	// Wails 2's GTK backend passes the message as a printf format string.
 	if runtime.GOOS == "linux" {
 		message = strings.ReplaceAll(message, "%", "%%")
 	}
 	yes, no := "Yes", "No"
-	if runtime.GOOS == "darwin" && title == "删除本地文件" {
-		yes, no = "移到废纸篓", "取消"
+	if runtime.GOOS == "darwin" {
+		yes, no = a.text("trashConfirm"), a.text("cancel")
 	}
 	answer, err := wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
 		Type: wailsruntime.QuestionDialog, Title: title, Message: message,

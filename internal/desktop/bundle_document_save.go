@@ -200,7 +200,7 @@ func (a *App) SaveBundleCopy(source, content, sessionID string) (*Document, erro
 	}
 	name := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source)) + "-copy.textpack"
 	target, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-		Title: a.textPackLabel("另存完整文档包", "Save a complete package copy"), DefaultFilename: name,
+		Title: a.text("saveCompletePack"), DefaultFilename: name,
 		DefaultDirectory: filepath.Dir(source), Filters: []wailsruntime.FileFilter{{DisplayName: "TextPack", Pattern: "*.textpack"}},
 	})
 	if err != nil || target == "" {

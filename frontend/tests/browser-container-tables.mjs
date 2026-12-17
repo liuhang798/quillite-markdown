@@ -19,6 +19,8 @@ try {
     const source='开头\n\n'+intro+['| A | B |','| --- | ---: |','| C | D |'].map((line,index)=>(index?prefix:firstPrefix)+line+(process.env.AUDIT_TABLE_WHITESPACE?' \t':'' )).join('\n')+suffix+'\n\n后文';
     await app.getByRole('button',{name:'源码',exact:true}).click();await app.getByRole('textbox').fill(source);
     await page.keyboard.press('Control+Home');await app.getByRole('button',{name:'即时渲染',exact:true}).click();
+    // Live mode opens the editor alone. This test compares both panes.
+    await app.locator('#restoreLivePreviewButton').click();
     await app.getByRole('article').locator('td').getByText('D',{exact:true}).waitFor({state:'visible'});
     const cells=app.getByRole('textbox',{name:/^表格单元格/});
     if(process.env.AUDIT_OUTPUT)await page.screenshot({path:`${process.env.AUDIT_OUTPUT}/${name}.png`});

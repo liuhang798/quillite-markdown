@@ -49,6 +49,13 @@ function documentHarness(bridge) {
   return { context, notices, displayed, edits, supersede: () => { request++; context.state.documentSession++; } };
 }
 
+test('a directory passed as a startup document gives specific guidance instead of a missing-file warning', async () => {
+  const h = documentHarness({ getInitialFile: async () => { throw new Error('DOCUMENT_READ_NOT_REGULAR: not a file'); } });
+  await h.context.loadInitialDocument(h.context.beginDocumentOpen());
+  assert.deepEqual(h.notices, ['notRegularDocument']);
+  assert.equal(h.displayed.length, 0);
+});
+
 test('missing startup document is contained; a newer open request wins', async () => {
   const h = documentHarness({ getInitialFile: async () => { throw new Error('open file: The file does not exist.'); } });
   await h.context.loadInitialDocument(h.context.beginDocumentOpen());
@@ -82,6 +89,7 @@ test('failed editor mount clears the rejection and retries without changing docu
     static exceptionSink = { of() {} };
     static theme() {} static updateListener = { of() {} }; static decorations = { from() {} };
     constructor() { if (++mounts === 1) throw failure; this.contentDOM = { addEventListener() {} }; }
+    scrollDOM = new EventTarget();
   }
   const context = vm.createContext({
     runtimeDiagnostics: createRuntimeDiagnostics(''),
@@ -113,6 +121,7 @@ test('reported isEmpty mount failure falls back once to source editing without c
     static exceptionSink = { of() {} };
     static theme() {} static updateListener = { of() {} }; static decorations = { from() { return 'spelling-facet'; } };
     constructor() { if (++mounts === 1) throw new TypeError("Cannot read properties of undefined (reading 'isEmpty')"); this.contentDOM = { addEventListener() {} }; }
+    scrollDOM = new EventTarget();
   }
   const context = vm.createContext({
     runtimeDiagnostics: createRuntimeDiagnostics(''),

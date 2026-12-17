@@ -26,13 +26,27 @@ func (a *App) SaveConflictCopy(currentPath, content string) (*Document, error) {
 	}
 	name := filepath.Base(currentPath)
 	ext := filepath.Ext(name)
+	return a.saveSeparateMarkdown(currentPath, content, strings.TrimSuffix(name, ext)+"-copy"+ext, false)
+}
+
+// SaveReadingNotes always creates an independent Markdown file, even when the
+// original is a read-only package. It never routes through document save.
+func (a *App) SaveReadingNotes(source, notes string) (*Document, error) {
+	name := filepath.Base(source)
+	return a.saveSeparateMarkdown(source, notes, strings.TrimSuffix(name, filepath.Ext(name))+"-notes.md", true)
+}
+
+func (a *App) saveSeparateMarkdown(currentPath, content, filename string, notes bool) (*Document, error) {
 	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:           a.text("saveAsMarkdown"),
-		DefaultFilename: strings.TrimSuffix(name, ext) + "-copy" + ext,
+		DefaultFilename: filename,
 		Filters:         []wailsruntime.FileFilter{{DisplayName: a.text("markdownDocument"), Pattern: "*.md"}},
 	})
 	if err != nil || path == "" {
 		return nil, err
+	}
+	if notes && !strings.EqualFold(filepath.Ext(path), ".md") {
+		path += ".md"
 	}
 	if isEditableBundlePath(path) {
 		return nil, textPackError("BUNDLE_SESSION_REQUIRED")
@@ -42,7 +56,12 @@ func (a *App) SaveConflictCopy(currentPath, content string) (*Document, error) {
 	}
 	// The save picker grants access on macOS. Register it before scoped I/O.
 	_ = a.rememberMacSecurityScopedPath(path, false)
-	write := func(target string) error { return writeConflictCopy(currentPath, target, []byte(content)) }
+	write := func(target string) error {
+		if notes {
+			return a.writeReadingNotes(currentPath, target, []byte(content))
+		}
+		return writeConflictCopy(currentPath, target, []byte(content))
+	}
 	_, found, scopeErr := a.withMacSecurityScopedPath(path, write)
 	if found {
 		err = scopeErr
@@ -52,7 +71,21 @@ func (a *App) SaveConflictCopy(currentPath, content string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.savedDocumentReceipt(path, content, true)
+	return a.savedDocumentReceipt(path, content, !notes)
+}
+
+// Validate the actual path after any native bookmark resolution. Notes are
+// private even when the source document is itself a shareable package.
+func (a *App) writeReadingNotes(source, target string, content []byte) error {
+	if err := a.validateDocumentCopyTarget(source, target); err != nil {
+		return err
+	}
+	for dir := filepath.Dir(target); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if isEditableBundlePath(dir) {
+			return textPackError("BUNDLE_SESSION_REQUIRED")
+		}
+	}
+	return writeConflictCopy(source, target, content)
 }
 
 func writeConflictCopy(source, path string, content []byte) error {

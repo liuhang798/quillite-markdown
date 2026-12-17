@@ -12,7 +12,7 @@ test('the build plugin handles the actual minified CSS import', () => {
   assert.doesNotMatch(result.code, /\.(?:ttf|woff)\)/);
   const withoutSources = value => value.replace(/src:\s*[^;}]+;?/g, 'src:FONT');
   assert.equal(withoutSources(result.code), withoutSources(css), 'font optimization must preserve every non-src rule in minified CSS');
-  assert.match(result.code, /\.katex\{font:normal 1\.21em KaTeX_Main,Times New Roman,serif;/);
+  assert.match(result.code, /\.katex\{font:normal 1\.21em KaTeX_Main,math,Times New Roman,serif;/);
   assert.equal(plugin.transform(css, '/unrelated.css'), null);
 });
 

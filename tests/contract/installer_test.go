@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestWindowsInstallerKeepsSilentCoreChineseAndUsesLauncherLanguageForFreshPreferences(t *testing.T) {
+func TestWindowsInstallerKeepsSilentCoreChineseAndUsesSystemLanguageForFreshPreferences(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "build", "windows", "installer", "project.nsi"))
 	if err != nil {
 		t.Fatal(err)
@@ -20,13 +20,12 @@ func TestWindowsInstallerKeepsSilentCoreChineseAndUsesLauncherLanguageForFreshPr
 		`!insertmacro MUI_LANGUAGE "SimpChinese"`,
 		`StrCpy $LANGUAGE ${LANG_SIMPCHINESE}`,
 		`ShowInstDetails nevershow`,
-		`Var ExternalAppLanguage`,
-		`${GetOptions} $CMDLINE "/APP-LANGUAGE=" $ExternalAppLanguage`,
 		`Delete "$APPDATA\${INFO_PRODUCTNAME}\first-run-language.flag"`,
 		`IfFileExists "$APPDATA\${INFO_PRODUCTNAME}\preferences.json" installerLanguageDone`,
-		`StrCmp $ExternalAppLanguage "en" installerFreshPreferencesEnglish`,
-		`$\"language$\":$\"zh-CN$\"`,
-		`$\"language$\":$\"en$\"`,
+		`$\"language$\":$\"system$\"`,
+		`IfFileExists "$APPDATA\MD Reader Assistant\preferences.json" installerLanguageDone`,
+		`IfFileExists "$APPDATA\${LEGACY_PRODUCTNAME}\preferences.json" 0 installerFreshPreferences`,
+		`CopyFiles /SILENT "$APPDATA\${LEGACY_PRODUCTNAME}\preferences.json" "$APPDATA\${INFO_PRODUCTNAME}\preferences.json"`,
 		`"使用 ${INFO_PRODUCTNAME} 打开"`,
 	} {
 		if !strings.Contains(installer, required) {
@@ -37,6 +36,9 @@ func TestWindowsInstallerKeepsSilentCoreChineseAndUsesLauncherLanguageForFreshPr
 		t.Fatal("Windows installer must not create a marker that asks for language again in the application")
 	}
 	for _, forbidden := range []string{
+		`/APP-LANGUAGE=`,
+		`$\"language$\":$\"zh-CN$\"`,
+		`$\"language$\":$\"en$\"`,
 		`!insertmacro MUI_LANGUAGE "English"`,
 		`MUI_LANGDLL_DISPLAY`,
 		`MUI_UNGETLANGUAGE`,

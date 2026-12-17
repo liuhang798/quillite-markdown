@@ -23,7 +23,7 @@ try {
     await page.waitForFunction(()=>window.audit && window.quilliteMarkdown && document.querySelector('#fileList')?.childElementCount);
     await page.evaluate(([path,content,revision])=>audit.open({path,content,revision,name:'test',directory:'/test',readOnly:true,
       ...(path.endsWith('.textpack')?{bundleKind:'textpack',bundleSessionId:'audit'}:{})}),[p,content,revision]);
-    await page.waitForFunction(()=>document.querySelector('#markdownContent h1'));
+    await page.waitForFunction(()=>document.querySelector('#markdownContent h1, #markdownContent .plain-text'));
   };
   const markCount=color=>page.evaluate(c=>CSS.highlights.get('quillite-reading-'+c)?.size||0,color);
   const menu=page.locator('#readingMarkMenu');
@@ -44,6 +44,19 @@ try {
   const pt=await select('p',0,14);
   await menu.locator('[data-color=yellow]').click();
   assert.equal(await markCount('yellow'),1);
+  await page.locator('#showMarks').click();
+  assert.equal(await page.locator('#markResults .mark-jump').count(),1);
+  assert.ok(await page.locator('#markResults .mark-jump').evaluate(el=>getComputedStyle(el).getPropertyValue('--reading-dot').trim()));
+  await page.locator('#markFilter').fill('not found');
+  assert.equal(await page.locator('#markResults .mark-jump').count(),0);
+  await page.locator('#markFilter').fill('text');
+  await page.locator('#markColor').selectOption('mint');
+  assert.equal(await page.locator('#markResults .mark-jump').count(),0);
+  await page.locator('#markColor').selectOption('yellow');
+  await page.locator('#markResults .mark-jump').click();
+  assert.equal(await page.evaluate(()=>CSS.highlights.get('mark-jump')?.size),1);
+  await page.locator('#showOutline').click();
+  await page.locator('#toc').waitFor();
   await page.mouse.click(...pt);await menu.waitFor();await menu.locator('[data-color=mint]').click();
   assert.equal(await markCount('mint'),1);assert.equal(await markCount('yellow'),0);
   await page.evaluate(()=>{const ps=document.querySelectorAll('#markdownContent p'),r=document.createRange();
@@ -179,7 +192,7 @@ try {
   await menu.locator('[data-color=orange]').click();
   assert.deepEqual(await quotes('orange'),['前申请。','交还房屋。','下一']);
   await cross('p',2,'p:last-child code',2);
-  assert.equal(await menu.locator('[data-color]').count(),0);
+  assert.equal(await menu.locator('[data-color]').count(),8);
   await menu.getByRole('button',{name:'Translate selection',exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>audit.state.currentFile.content),lease);
   assert.equal(await page.evaluate(()=>audit.state.dirty),false);
@@ -195,6 +208,7 @@ try {
   assert.equal(await menu.locator('[data-color]').count(),0);
   assert.match(await menu.textContent(),/up to 200 passages/);await page.keyboard.press('Escape');
   await cross('li',0,'li:nth-child(199)',7);
+  assert.equal(await menu.locator('[data-color]').count(),8,await menu.textContent());
   await menu.locator('[data-color=yellow]').click();assert.equal(await markCount('yellow'),199);
   await cross('li:nth-child(199)',0,'li:nth-child(201)',7);
   await menu.locator('[data-color=mint]').click();
@@ -202,6 +216,90 @@ try {
   await cross('li:nth-child(199)',0,'li:nth-child(200)',7);
   await menu.locator('[data-color=mint]').click();
   assert.equal(await markCount('yellow'),198);assert.equal(await markCount('mint'),2);
+  for (const [file,selector,content] of [
+    ['/test/note.txt','.plain-text','one\ntwo\nthree'],
+    ['/test/code.md','pre code','# Example\n\n```text\none\ntwo\nthree\n```'],
+  ]) {
+    await load(content,'r1',file);
+    await select(selector,0,7);
+    await menu.locator('[data-color=blue]').click();
+    assert.equal(await markCount('blue'),1);
+    await load(text,'r1','/test/blank.md');
+    await load(content,'r1',file);
+    assert.equal(await page.evaluate(()=>[...CSS.highlights.get('quillite-reading-blue')][0].toString()),'one\ntwo');
+  }
+  console.log('PASS',engine,': multiline TXT and fenced code marks survive reopening');
+  // Select actual rendered blocks, including HTML containers that have no <p>.
+  // The document also contains text which must never become a private excerpt.
+  const mixedPath='/test/selection.md';
+  const mixed=['# Guide',
+    '<div align="center">合同<strong>编号</strong>与<a href="#guide">链接</a></div>',
+    '<details><summary>概要</summary>隐藏正文</details>',
+    '<details open><summary>展开</summary>说明 <code>orderId</code></details>',
+    '| 字段 | 预期结果 |\n| --- | --- |\n| `query` | 为**字符串**，解析一次 $x+1$ 得到 [原卡片](#guide) |',
+    '```text\ncode only\n```',
+    '```mermaid\ngraph TD\n  A-->B\n```',
+    '末尾。'].join('\n\n');
+  // A failed chart must neither consume its neighbours nor hold up export.
+  await page.route('**/vendor/mermaid.min.js',route=>route.abort(),{times:1});
+  await load(mixed,'mixed-1',mixedPath);
+  await page.locator('#markdownContent .mermaid-error').waitFor({state:'attached',timeout:10000});
+  const selectBlocks=async(first,last)=>{
+    await page.evaluate(([first,last])=>{
+      const root=document.querySelector('#markdownContent'), start=root.querySelector(first), end=root.querySelector(last);
+      const range=document.createRange();
+      range.setStart(start,0);
+      range.setEnd(end,end.childNodes.length);
+      const selection=getSelection();
+      selection.removeAllRanges();selection.addRange(range);
+      start.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+    },[first,last]);
+    assert.equal(await menu.locator('[data-color]').count(),8,await menu.textContent());
+  };
+  assert.equal(await page.locator('#markdownContent td .math-inline').count(),1);
+  await selectBlocks('div[align]', 'p:last-child');
+  await menu.locator('[data-color=rose]').click();
+  const wanted=['合同编号与链接','概要','展开','说明 orderId','字段','预期结果','query','为字符串，解析一次','得到 原卡片','code only','末尾。'];
+  assert.deepEqual((await quotes('rose')).map(q=>q.trim()),wanted);
+  assert.equal(await page.evaluate(()=>audit.state.currentFile.content),mixed);
+  assert.equal(await page.evaluate(()=>audit.state.dirty),false);
+  await load(text,'r1','/test/blank.md');
+  await load(mixed,'mixed-1',mixedPath);
+  await page.locator('#markdownContent .mermaid-diagram[data-mermaid-rendered=true] svg').first().waitFor({state:'attached',timeout:15000});
+  assert.deepEqual((await quotes('rose')).map(q=>q.trim()),wanted);
+  console.log('PASS',engine,': HTML, folded details, table, link, code, formula and chart in a single selection');
+  // v1 ignored tables and treated code/links as opaque. v2 added table
+  // cells. Keep both numbering systems when an HTML block precedes them.
+  const oldPath='/test/old.md';
+  const prior=['# History','<div align="center">new note</div>',
+    '| Key | Value |\n| --- | --- |\n| foo | bar |','Before `query` and [link](#history) old text.'].join('\n\n');
+  const key=await page.evaluate(async path=>{
+    const {annotationKey,captureAnchor}=await import('/src/reading-anchors.js');
+    const key=annotationKey(path,document.documentElement.dataset.platform==='windows');
+    const h={tag:'H1',text:'History'};
+    const legacy=[h,{tag:'P',text:'Before \0 and \0 old text.'}];
+    const v2=[h,{tag:'TH',text:'Key'},{tag:'TH',text:'Value'},{tag:'TD',text:'foo'},{tag:'TD',text:'bar'},
+      {tag:'P',text:'Before query and link old text.'}];
+    localStorage.setItem(key,JSON.stringify([
+      {...captureAnchor(legacy,1,legacy[1].text.indexOf('old'),'old text','v'),color:'mint',id:'old'},
+      {...captureAnchor(v2,4,0,'bar','v'),model:2,color:'blue',id:'table',note:'Private note'}
+    ]));
+    return key;
+  },oldPath);
+  await load(prior,'v',oldPath);
+  const original=await page.evaluate(()=>audit.html());
+  assert.deepEqual(await quotes('mint'),['old text']);
+  assert.deepEqual(await quotes('blue'),['bar']);
+  await selectBlocks('div[align]','div[align]');
+  await menu.locator('[data-color=orange]').click();
+  await page.reload();await load(prior,'v',oldPath);
+  assert.deepEqual(await quotes('mint'),['old text']);
+  assert.deepEqual(await quotes('blue'),['bar']);
+  assert.deepEqual(await quotes('orange'),['new note']);
+  assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).map(i=>[i.model??1,i.note??'']),key),
+    [[1,''],[2,'Private note'],[3,'']]);
+  assert.equal(await page.evaluate(()=>audit.html()),original);
+  console.log('PASS',engine,': v1/v2 and new highlights and notes coexist after reload, unchanged ordinary HTML');
   assert.deepEqual(errors,[]);
   console.log('PASS',engine,': backward cross-item partial selection, inline emphasis, independent local anchors, write failure, reload, batch recolor, individual remove, multi-paragraph selection and private export');
   console.log('PASS',engine,': add, click/recolor/remove, read-only package, heading dot, search, reload, private export/print, ambiguous quote and manual re-anchor');
