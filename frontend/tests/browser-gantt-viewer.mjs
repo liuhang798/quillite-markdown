@@ -12,8 +12,15 @@ const source='```mermaid\ngantt\n    title 版本发布计划\n    dateFormat YY
 let browser;
 try{
   await server.listen();browser=await engine.launch({headless:true,...(engine===chromium&&process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{})});
-  for(const [name,date,visible] of [['past','2026-11-05',false],['future','2026-01-05',false],['current','2026-08-26',true]]){
-    const page=await browser.newPage({viewport:{width:1535,height:1000}}),errors=[];
+  // Fresh profiles follow the system language. Keep button names independent of the CI host.
+  for(const [name,date,visible,locale] of [
+    ['past','2026-11-05',false,'zh-CN'],
+    ['future','2026-01-05',false,'zh-CN'],
+    ['current','2026-08-26',true,'zh-CN'],
+    ['current-en','2026-08-26',true,'en-US'],
+  ]){
+    const [fit,actual]=locale==='en-US'?['Fit to window','Actual size']:['适应窗口','原始大小'];
+    const page=await browser.newPage({locale,viewport:{width:1535,height:1000}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.clock.setFixedTime(new Date(date+'T12:00:00Z'));
     await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
@@ -28,7 +35,7 @@ try{
     await chart.locator('.diagram-view-button').click();
     const dialog=page.locator('#diagramViewer');await dialog.waitFor();
     await page.waitForFunction(()=>{const i=document.querySelector('.diagram-viewer-image');return i.complete&&i.naturalWidth>0;});
-    for(const action of ['适应窗口','原始大小']){
+    for(const action of [fit,actual]){
       await dialog.getByRole('button',{name:action,exact:true}).click();
       await page.evaluate(()=>new Promise(requestAnimationFrame));
       const pixels=await page.evaluate(()=>{
@@ -42,8 +49,8 @@ try{
         return {count,width:right-left,stage:canvas.width};
       });
       assert.ok(pixels.count>1000&&pixels.width>pixels.stage*.65,`${name} ${action} must show actual chart content: ${JSON.stringify(pixels)}`);
-      if(action==='原始大小')assert.equal(await dialog.locator('output').textContent(),'100%');
-      if(process.env.AUDIT_OUTPUT)await page.screenshot({path:process.env.AUDIT_OUTPUT+`/gantt-${name}-${action==='原始大小'?'actual':'fit'}.png`});
+      if(action===actual)assert.equal(await dialog.locator('output').textContent(),'100%');
+      if(process.env.AUDIT_OUTPUT)await page.screenshot({path:process.env.AUDIT_OUTPUT+`/gantt-${name}-${action===actual?'actual':'fit'}.png`});
     }
     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
     assert.equal(await svg.evaluate(el=>el.outerHTML),original,'viewing does not mutate the chart');
