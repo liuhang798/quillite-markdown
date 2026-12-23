@@ -45,7 +45,7 @@ import './editor-live-preview.css';
 import { applyBodyTypography, normalizeBodyTypography, readBodyTypography, bodyStyleFor, typographyForStyle } from './body-typography.js';
 import hljs from 'highlight.js/lib/common';
 import { createReaderCache, READER_DEFER_THRESHOLD, cancelReaderWork, revealReaderLayout, finishReaderWork, scheduleReaderWork } from './reader-performance.js';
-import { cancelPreviewImages, consentImageResults, loadPreviewImages, snapshotPreviewImageSizes, waitForPreviewImageReads } from './image-load-session.js';
+import { assertLocalImagesDecoded, cancelPreviewImages, consentImageResults, loadPreviewImages, snapshotPreviewImageSizes, waitForPreviewImageReads } from './image-load-session.js';
 import { documentLoadingFrame, mountDocumentLoading } from './document-loading.js';
 import { cancelMermaidRendering, convertMermaidDiagramsToImages, refreshMermaidDiagrams, renderMermaidDiagrams } from './mermaid-diagrams.js';
 import { convertEChartsDiagramsToImages, refreshEChartsDiagrams, releaseEChartsDiagrams, renderEChartsDiagrams, validateEChartsSource } from './echarts-diagrams.js';
@@ -549,8 +549,8 @@ function isExportImageResourceError(error) {
 function warnIfLocalExportImageUnavailable(error) {
   if (diagnosticErrorMessage(error) !== 'EXPORT_IMAGE_RESOURCE_FAILED: local image unavailable') return false;
   showToast(!state.language.startsWith('zh')
-    ? 'Export stopped: a local image could not be read. Check the image path and permissions, then export again.'
-    : '导出已停止：本地图片无法读取。请检查图片路径和读取权限，修正后再次导出。', 'warning', 7200);
+    ? 'Export stopped: a local image could not be loaded. Check the image path and permissions, and make sure the file opens. Fix it and export again.'
+    : '导出已停止：本地图片加载失败。请检查路径、读取权限和图片能否正常打开，修复后重新导出。', 'warning', 7200);
   return true;
 }
 
@@ -6305,7 +6305,8 @@ function openEditorClipboardMenu(event) {
   const top = Math.max(8, Math.min(event.clientY, window.innerHeight - menuRect.height - 8));
   els.editorClipboardMenu.style.left = `${left}px`;
   els.editorClipboardMenu.style.top = `${top}px`;
-  requestAnimationFrame(() => { if (!menu.classList.contains('hidden')) menu.querySelector('button:not(.hidden):enabled')?.focus(); });
+  // The cell editor consumes Escape until focus moves into the menu.
+  menu.querySelector('button:not(.hidden):enabled')?.focus({preventScroll: true});
 }
 
 async function copyEditorSelection(mode) {
@@ -10283,6 +10284,7 @@ async function renderedHTMLForExport(header = '', footer = '') {
     check();
     await waitForPreviewImages(container);
     check();
+    assertLocalImagesDecoded(container);
     const html = await cleanRenderedHTMLForExport(container);
     check();
     return addExportEdges(html, header, footer);
@@ -15051,6 +15053,10 @@ document.addEventListener('keyup', event => {
   if (copiedFormat && wasHeld && !formatPainterModifiers) scheduleFormatPainterApply();
 }, true);
 document.addEventListener('pointerdown', event => {
+  // Editable cells stop click propagation. Dismiss before they handle the press, without stealing focus.
+  if (!els.editorClipboardMenu.classList.contains('hidden') && !els.editorClipboardMenu.contains(event.target)) {
+    closeEditorClipboardMenu();
+  }
   formatPainterPointerDown = Boolean(copiedFormat && event.target.closest?.('#markdownEditor'));
 }, true);
 document.addEventListener('pointerup', () => {

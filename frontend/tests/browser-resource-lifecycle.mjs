@@ -150,6 +150,43 @@ try {
       return {success,printed,failed,stale:await stale};
     });
     assert.deepEqual(printing,{success:true,printed:[20],failed:[false,false],stale:false});
+    for (const bundle of [false, true]) {
+      const repaired = await page.evaluate(async bundle => {
+        const {open, print, exportHTML} = window.resourceAudit;
+        const good = document.createElement('canvas').toDataURL();
+        let broken = true, prints = 0;
+        const reads = [];
+        window.quilliteMarkdown.readImageData = async ref => {
+          reads.push(ref);
+          return broken && ref.endsWith('bad.png') ? 'data:image/png;base64,YQ==' : good;
+        };
+        window.quilliteMarkdown.print = async () => { prints++; };
+        const path = bundle ? 'repair.textpack' : 'repair.md';
+        open({path, name:path, directory:'.', ...(bundle ? {bundleKind:'textpack', bundleSessionId:'repair'} : {}),
+          content:'![bad](bad.png)\n\n![good](good.png)\n\n![duplicate](bad.png)'});
+        const confirm = window.confirm;
+        let first;
+        try {
+          if (bundle) {
+            window.confirm = () => false;
+            if (await print() || prints) throw Error('Cancelled print must not reach the bridge');
+            window.confirm = () => true;
+          }
+          first = await print();
+        } finally { window.confirm = confirm; }
+        const exportError = await exportHTML().then(() => '', error => error.message);
+        if (!exportError.startsWith('EXPORT_IMAGE_RESOURCE_FAILED:')) throw Error('Broken local attachment was exported');
+        const before = reads.length;
+        broken = false;
+        const second = await print();
+        const retry = reads.slice(before);
+        const html = await exportHTML();
+        return {first, second, prints, retry, goodImages:html.split(good).length-1};
+      }, bundle);
+      assert.deepEqual(repaired, {first:false, second:true, prints:1, retry:['bad.png'], goodImages:3},
+        'print should reread repaired bytes once without reopening ' + (bundle ? 'TextPack' : 'Markdown'));
+    }
+    console.log('PASS: Markdown and TextPack retry repaired local images once, without reloading healthy images');
     console.log('PASS: printing waits for 20 queued images, exits editing, rejects missing/invalid images, and cancels stale documents');
     console.log('PASS: image deduplication, light/dark mode transitions, hidden DOM release, complete image export');
   }

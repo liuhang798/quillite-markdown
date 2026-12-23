@@ -130,6 +130,25 @@ export async function waitForPreviewImageReads(container, timeout = 30_000) {
   } finally { clearTimeout(timer); }
 }
 
+// A responsive image can select a remote srcset candidate instead of the
+// local fallback. Do not re-read that fallback for a failed network request.
+function unavailableLocalImage(session, img) {
+  if (!session.localRefs.has(img) || (img.complete && img.naturalWidth > 0)) return false;
+  return !img.currentSrc || img.currentSrc.startsWith('data:');
+}
+
+// A successful bridge read does not guarantee that the WebView decoded the
+// file. Only validate local attachments here; HTML may retain remote links.
+export function assertLocalImagesDecoded(container) {
+  const session = previews.get(container);
+  if (!session) return;
+  for (const img of container.querySelectorAll('img')) {
+    if (unavailableLocalImage(session, img)) {
+      throw new Error('EXPORT_IMAGE_RESOURCE_FAILED: local image unavailable');
+    }
+  }
+}
+
 // Only used for the synchronous consent redraw of the SAME document. Reuse
 // bridge-verified results, never authored data attributes or a cross-file cache.
 export function consentImageResults(container, scope) {
@@ -150,6 +169,9 @@ export function loadPreviewImages(container, context) {
   // Use an index per key (rather than shift) for duplicate refs in large docs.
   const occurrences = new Map();
   const failed = new Map(), pending = new Set();
+  // Keep the original bridge reference, not the potentially large data URL.
+  // Detached images must not be kept alive by the preview.
+  session.localRefs = new WeakMap();
   const deferred = new Map();
   let observer;
   if (context.imageScope) session.loadedRefs = new Map();
@@ -167,8 +189,14 @@ export function loadPreviewImages(container, context) {
     return false;
   };
   session.retryFailed = () => {
+    for (const img of container.querySelectorAll('img')) {
+      if (!pending.has(img) && img.complete && unavailableLocalImage(session, img)) {
+        failed.set(img, session.localRefs.get(img));
+      }
+    }
     for (const [img, ref] of failed) {
       failed.delete(img);
+      session.loadedRefs?.delete(ref);
       if (container.contains(img)) read(img, ref);
     }
   };
@@ -208,6 +236,7 @@ export function loadPreviewImages(container, context) {
         img.addEventListener('load', settle);
         img.addEventListener('error', settle);
       }
+      session.localRefs.set(img, ref);
       img.src = dataUrl;
       session.loadedRefs?.set(ref, img);
       if (!record) finish(true);

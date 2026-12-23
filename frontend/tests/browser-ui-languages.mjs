@@ -113,6 +113,24 @@ try {
   await choose('ja'); await ready('ja');
   const sourceCount = [...'# Snapshot\n\nRead-only sample'].filter(ch=>!/\s/u.test(ch)).length;
   assert.ok((await page.locator('#readingTime').textContent()).includes(sourceCount + ' 文字'));
+  // Use a real, non-uniform PNG so treating its Base64 as words would add minutes.
+  await page.evaluate(()=>{
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(128,128);
+    crypto.getRandomValues(pixels.data);
+    ctx.putImageData(pixels,0,0);
+    const content = '正文\n\n![示意图](' + canvas.toDataURL() + ')';
+    window.quilliteMarkdown.openFile = async()=>({path:'Photo.md',name:'Photo.md',directory:'.',content});
+  });
+  await page.locator('#openFileButton').click();
+  await page.waitForFunction(()=>document.querySelector('#markdownContent img[alt="示意图"]')?.naturalWidth===128);
+  const readingTime = page.locator('#readingTime');
+  assert.match(await readingTime.textContent(), /約 1 分 .* 10 文字/);
+  await choose('en'); await ready('en');
+  assert.equal(await readingTime.textContent(),'About 1 min · Words: 5');
+  await choose('zh-CN'); await ready('zh-CN');
+  assert.match(await readingTime.textContent(), /约 1 分钟 .* 10 个字符/);
   await page.locator('#newFileButton').click();
   const editor=page.locator('.cm-content[contenteditable="true"]').first();
   await editor.click(); await page.keyboard.insertText('原始 Markdown $& {name} — unchanged');

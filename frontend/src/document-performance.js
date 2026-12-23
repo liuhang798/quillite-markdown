@@ -37,14 +37,45 @@ export function documentHasDiagrams(content) {
   return /(^|\n)\s*```(?:mermaid|echarts)\s*(\n|$)/i.test(String(content || ''));
 }
 
+// Count only the spans between embedded image URLs. Keep captions and other
+// Markdown source intact, without copying the document or decoding the images.
+function countReadingText(content, count) {
+  const header = /\bdata:image\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,/gi;
+  const payload = /[a-z0-9+/]+={0,2}/iy;
+  const quotedPayload = /[a-z0-9+/][a-z0-9+/= \t\r\n]*/iy;
+  let start = 0, total = 0;
+  for (let match; (match = header.exec(content));) {
+    const quote = content[match.index - 1];
+    // Only a closing quote can confirm that wrapped data belongs to an
+    // attribute. An unquoted reference may be followed by a line of prose.
+    let end;
+    if (quote === '"' || quote === "'") {
+      quotedPayload.lastIndex = header.lastIndex;
+      if (quotedPayload.test(content) && content[quotedPayload.lastIndex] === quote) end = quotedPayload.lastIndex;
+    }
+    if (!end) {
+      payload.lastIndex = header.lastIndex;
+      if (!payload.test(content)) continue;
+      end = payload.lastIndex;
+    }
+    total += count(content.slice(start, match.index));
+    start = header.lastIndex = end;
+  }
+  return total + count(content.slice(start));
+}
+
+export function documentWordCount(content) {
+  return countReadingText(content, countWords);
+}
+
 // Preserve the reading-time convention (one CJK character or alphanumeric run
 // is one word), without allocating a document-sized replacement and match arrays.
-export function documentWordCount(content) {
+function countWords(content) {
   let words = 0;
   const cjk = /[\u3400-\u9fff\uf900-\ufaff]/;
   for (const match of content.matchAll(/[\u3400-\u9fff\uf900-\ufaff\p{L}\p{N}]+/gu)) {
     const word = match[0];
-    // Long Latin/base64 runs need no per-character JavaScript work.
+    // Long Latin runs need no per-character JavaScript work.
     if (!cjk.test(word)) { words++; continue; }
     let inWord = false;
     for (let i = 0; i < word.length; i++) {
@@ -59,10 +90,13 @@ export function documentWordCount(content) {
   return words;
 }
 
-// Markdown source characters (Unicode code points, excluding whitespace). Count
-// by subtracting exceptional runs from UTF-16 length rather than spreading a
-// whole document or iterating ordinary long ASCII/base64 strings in JS.
 export function documentSourceCharacterCount(content) {
+  return countReadingText(content, countSourceCharacters);
+}
+
+// Count Unicode code points excluding whitespace by subtracting exceptional
+// runs from UTF-16 length rather than spreading a whole document.
+function countSourceCharacters(content) {
   let count = content.length;
   for (const match of content.matchAll(/(\s+)|[\uD800-\uDBFF][\uDC00-\uDFFF]/g)) {
     count -= match[1]?.length ?? 1;

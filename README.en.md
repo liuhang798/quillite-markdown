@@ -167,7 +167,7 @@ The 2026-10-29 rebuild of v3.0.2 fixes editor tile traversal when rendered widge
 ### Tables, images and attachments
 
 - The visual table designer supports row/column changes and ordering, column alignment and widths. In-place cells can be emptied and edited again.
-- In live editing, right-click a cell to insert a row above or below, insert a column on either side, or delete the current row or column. The header row and the last remaining column cannot be deleted. Each action can be undone in one step.
+- In live editing, right-click a cell to insert a row above or below, insert a column on either side, or delete the current row or column. The header row and the last remaining column cannot be deleted. Each action can be undone in one step. Click outside the menu or press Esc to dismiss it. Clicking another cell lets you edit it immediately.
 - Long tables keep the header visible and highlight the active row and column. Right-click a body row to duplicate it or move it up or down. Each action is undoable.
 - Highlight multiple lines of prose in one edit using portable HTML `<mark>`, or toggle off a legacy `==highlight==`. Personal reading annotations remain private and do not change the document.
 - Live editing also displays a single `<mark>…</mark>` pair across lines of the same paragraph. Source mode keeps the original tags and line breaks.
@@ -177,7 +177,9 @@ The 2026-10-29 rebuild of v3.0.2 fixes editor tile traversal when rendered widge
 - Paste regular TSV or HTML text tables with empty cells, alignment and undo preserved. Unsupported merged cells or complex media tables are rejected with feedback instead of overwriting content.
 - Use local attachments, online URLs, reference images or embedded Base64 images. Adjust size, alignment and image rows, including images inside tables.
 - Long Base64 image payloads appear as format/size labels even in source mode. **Only their display is condensed; copying and saving preserve the complete image data.**
+- Reading time and word or character counts exclude Base64 image data but still include image descriptions.
 - Images default to the document's `assets` directory. Embedded storage, PicGo Cloud, local PicGo Server and PicGo CLI are optional; failed uploads fall back to the saved local attachment.
+- If you used the managed PicGo CLI in an earlier v3.5.0 build, prepare it again, verify uploads, then save and enable it after installing this rebuild. Custom CLI tools and local images are unaffected.
 - In v3.0.2, “Save configuration draft” keeps CLI paths and HTTP preferences offline across closing and restarting, without changing active upload settings or uploading a test image. Successfully verify uploading, then explicitly choose “Save & enable” to apply the configuration.
 - v3.0.2 reduces idle waiting after managed CLI uploads and shows phases plus elapsed time; transfer speed still depends on the network and host. Successful uploads use online URLs while retaining `assets` backups. Failed uploads and images inserted before hosting was enabled keep local references; existing images are never automatically uploaded.
 - In v3.0.2, PicGo CLI login checks existing authorization first and shows separate browser-authorization and validity-check phases. Closing, cancelling or timing out retains the separate profile. Use “Reauthorize / switch account” to change accounts. Login alone does not validate uploads or enable hosting; test and save explicitly.
@@ -249,6 +251,7 @@ The sidebar automatically remembers its last expanded or collapsed state and res
 - Until network resources are allowed in the package-document session, charts show source and potentially network-bearing styles are disabled; ordinary image layout styles remain. Opting in restores rendering. Printing and rendered exports request permission first. This session-only policy never rewrites the source document.
 - One export entry point provides Word, styled/unstyled HTML, PDF, high-resolution PNG/JPEG and portable Markdown.
 - PDF prefers installed Edge / Chrome / Chromium, with system printing as fallback. Optional local Pandoc adds EPUB, RTF, ODT, LaTeX and other formats.
+- Printing and rendered exports stop if a local image is corrupt. Repair or replace the file at the original path and retry without reopening the document.
 - Offline English spell checking and a personal dictionary, plus document checks, folder search and preview-confirmed batch replacement.
 - Optional AI editing and review use your configured provider and API key. Select the scope and confirm sending; review and undo the result. Keys use system credential storage, not documents or ordinary preferences.
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createImageLoadSession, loadPreviewImages, waitForPreviewImageReads } from '../src/image-load-session.js';
+import { assertLocalImagesDecoded, createImageLoadSession, loadPreviewImages, waitForPreviewImageReads } from '../src/image-load-session.js';
 
 test('export retries only failed local reads and recovers a restored attachment', async () => {
   const calls = [], good = 'data:image/png;base64,AA==';
@@ -46,6 +46,34 @@ test('explicit export retry never reads images blocked by an imported session', 
 });
 const image = 'data:image/png;base64,YQ==';
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('explicit export retries only finished local decode failures, even with cached package images', async () => {
+  const images = ['a.png', 'a.png', 'healthy.png', 'pending.png', 'fallback.png'].map(ref => ({
+    dataset:{markdownSrc:ref}, isConnected:true, complete:true, naturalWidth:0,
+    classList:{add(){}, remove(){}}, removeAttribute(){}, getAttribute(){return this.src;}
+  }));
+  const calls = [];
+  const container = {querySelectorAll:()=>images, contains:img=>images.includes(img)};
+  images[2].naturalWidth = 10;
+  images[3].complete = false;
+  images[4].currentSrc = 'https://example.invalid/picture.png';
+  loadPreviewImages(container, {imageScope:'package', readImageData:async ref => {
+    calls.push(ref);
+    return image;
+  }});
+  await tick();
+  assert.throws(()=>assertLocalImagesDecoded(container), /^Error: EXPORT_IMAGE_RESOURCE_FAILED: local image unavailable$/);
+  calls.length = 0;
+  await waitForPreviewImageReads(container);
+  assert.deepEqual(calls, ['a.png']);
+  images[0].naturalWidth = images[1].naturalWidth = 10;
+  assert.throws(()=>assertLocalImagesDecoded(container), /local image unavailable/);
+  images[3].complete = true;
+  images[3].naturalWidth = 10;
+  assertLocalImagesDecoded(container);
+  await waitForPreviewImageReads(container);
+  assert.deepEqual(calls, ['a.png']);
+});
 
 test('image reads are bounded, duplicates share work and settled data is not cached', async () => {
   const requests = [];

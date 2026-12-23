@@ -125,6 +125,32 @@ try {
   });
   assert.deepEqual(errors,[]);
   console.log('PASS grouped formats, pinned table header, active column and lazy cells',engine);
+  await scroller.evaluate(el=>el.scrollTop=0);
+  const menu=page.locator('#editorClipboardMenu');
+  const row=root.locator('tbody tr').nth(1);
+  const openRowMenu=async()=>{
+    await row.locator('td').last().click({button:'right'});
+    await menu.locator('[data-table-action="below"]').waitFor();
+  };
+  await openRowMenu();
+  const other=row.locator('td').first();
+  await other.click();
+  assert.equal(await menu.isVisible(),false,'a different cell must dismiss the table menu');
+  await other.locator('.cm-content:focus').waitFor();
+  assert.equal(await root.locator('tbody tr').count(),200);
+  await openRowMenu();
+  await scroller.click({position:{x:4,y:80}});
+  assert.equal(await menu.isVisible(),false,'a click in the editor gutter must dismiss the menu');
+  await openRowMenu();
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  await openRowMenu();
+  await menu.locator('[data-table-action="below"]').click();
+  await menu.waitFor({state:'hidden'});
+  await root.locator('tbody tr').nth(200).waitFor({state:'attached'});
+  assert.equal(await root.locator('tbody tr').count(),201);
+  assert.deepEqual(errors,[]);
+  console.log('PASS outside cell click dismisses table menu and preserves editing, Escape and insert',engine);
 } finally {
   await browser?.close();
   await server.close();
