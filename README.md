@@ -4,7 +4,7 @@
   <h1>轻阅 Markdown</h1>
   <p><strong>打开本地 Markdown，读长文、做标注，也能直接改正文。</strong></p>
   <p><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.ru.md">Русский</a></p>
-  <p><a href="https://qm.ssssa.cn/#download">官网下载</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="screenshots/README.md">界面截图</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">反馈问题</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">官网下载</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="screenshots/README.md#简体中文">界面截图</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">反馈问题</a></p>
   <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
@@ -27,8 +27,8 @@ Windows 和 macOS 安装包未使用正式证书签名，首次打开时系统�
 3. 在阅读页选「更多 → 对照阅读…」，打开第二份资料。两栏可独立滚动，右栏只读，不参与主文档的导出。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark/04-live-editor.png">
-  <img src="screenshots/04-live-editor.png" alt="即时渲染中的正文和表格（v3.0.0 示例）">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/zh-CN/dark/04-live-editor.png">
+  <img src="screenshots/readme/zh-CN/04-live-editor.png" alt="即时渲染中的正文和表格（v3.5.0 示例）">
 </picture>
 
 ## 常用功能
@@ -278,27 +278,27 @@ v3.0.2 的 2026-10-29 重构建修复了渲染块长度变化引发的编辑器�
 
 ## 项目截图
 
-V3.0.0 实际界面，使用示例文档拍摄；截图会随浏览器的明暗偏好选择对应版本。
+V3.5.0 实际界面，使用示例文档拍摄；截图会随浏览器的明暗偏好选择对应版本。
 
 即时渲染编辑：直接在排版后的正文、列表和表格中输入。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark/04-live-editor.png">
-  <img src="screenshots/04-live-editor.png" alt="V3.0.0 即时渲染编辑：全宽正文、原位表格与即时渲染／源码切换器">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/zh-CN/dark/04-live-editor.png">
+  <img src="screenshots/readme/zh-CN/04-live-editor.png" alt="V3.5.0 即时渲染编辑：全宽正文、原位表格与即时渲染／源码切换器">
 </picture>
 
 | 首页 | 阅读界面 |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/dark/01-home.png"><img src="screenshots/01-home.png" alt="V3.0.0 首页与图表、公式、格式范例入口"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/dark/02-reader.png"><img src="screenshots/02-reader.png" alt="V3.0.0 阅读界面与可搜索标题目录"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/zh-CN/dark/01-home.png"><img src="screenshots/readme/zh-CN/01-home.png" alt="V3.5.0 首页与图表、公式、格式范例入口"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/zh-CN/dark/02-reader.png"><img src="screenshots/readme/zh-CN/02-reader.png" alt="V3.5.0 阅读界面与可搜索标题目录"></picture> |
 
 源码编辑与分栏预览：点击“源码”自动恢复分栏，也可交换左右位置。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark/03-split-editor.png">
-  <img src="screenshots/03-split-editor.png" alt="V3.0.0 源码编辑与独立阅读预览分栏">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/zh-CN/dark/03-split-editor.png">
+  <img src="screenshots/readme/zh-CN/03-split-editor.png" alt="V3.5.0 源码编辑与独立阅读预览分栏">
 </picture>
 
-模式联动与按钮操作见“快速上手”；[完整截图与拍摄说明](screenshots/README.md)包含中英文和明暗主题版本。
+[完整截图库](screenshots/README.md#简体中文)提供 11 种语言的浅色和深色截图。操作说明见「快速上手」。
 
 ## 本地开发
 

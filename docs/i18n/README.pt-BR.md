@@ -4,7 +4,7 @@
   <h1>Quillite Markdown</h1>
   <p><strong>Leia, marque e edite arquivos Markdown locais na mesma janela.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Português (Brasil)</strong> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
-  <p><a href="https://qm.ssssa.cn/#download">Baixar</a> · <a href="../../CHANGELOG.md">Histórico de alterações</a> · <a href="../../screenshots/README.md">Capturas de tela</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Relatar um problema</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">Baixar</a> · <a href="../../CHANGELOG.md">Histórico de alterações</a> · <a href="../../screenshots/README.md#português-brasil">Capturas de tela</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Relatar um problema</a></p>
   <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
@@ -24,11 +24,11 @@ As versões para Windows e macOS não têm assinatura digital. O sistema pode ex
 
 1. Abra um arquivo `.md` ou `.txt` e procure um título no sumário à direita para ir até a seção desejada. Selecione um trecho para fazer uma marcação privada sem alterar o original.
 2. Edite parágrafos e tabelas diretamente na visualização ao vivo ou mude para o código-fonte com prévia lado a lado para conferir a sintaxe Markdown. Salve com `Ctrl / ⌘ + S`.
-3. No modo de leitura, escolha More → Read alongside… para abrir um segundo documento. Cada painel tem rolagem independente. O painel da direita é somente leitura e não entra na exportação.
+3. No modo de leitura, escolha Mais → Ler lado a lado… para abrir um segundo documento. Cada painel tem rolagem independente. O painel da direita é somente leitura e não entra na exportação.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="Edição ao vivo de parágrafos e tabela (exemplo da v3.0.0)">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/pt-BR/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/pt-BR/04-live-editor.png" alt="Edição ao vivo de parágrafos e tabela (exemplo da v3.5.0)">
 </picture>
 
 ## Principais recursos
@@ -272,27 +272,27 @@ Quillite suporta extensões simples em negrito chinês, como `**另一行（列�
 
 ## Capturas de tela
 
-Capturas de tela de documentos de amostra na versão 3.0.0. As imagens se adaptam ao tema claro ou escuro do seu navegador.
+Capturas de tela de documentos de amostra na versão 3.5.0. As imagens se adaptam ao tema claro ou escuro do seu navegador.
 
 Edição ao vivo: digite diretamente parágrafos, listas e tabelas formatados.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="v3.0.0 · Leitura e edição">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/pt-BR/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/pt-BR/04-live-editor.png" alt="v3.5.0 · Leitura e edição">
 </picture>
 
 | Tela inicial | Visualização de leitura |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/01-home.png"><img src="../../screenshots/en/01-home.png" alt="v3.0.0 · Tela inicial"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/02-reader.png"><img src="../../screenshots/en/02-reader.png" alt="v3.0.0 · Visualização de leitura"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/pt-BR/dark/01-home.png"><img src="../../screenshots/readme/pt-BR/01-home.png" alt="v3.5.0 · Tela inicial"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/pt-BR/dark/02-reader.png"><img src="../../screenshots/readme/pt-BR/02-reader.png" alt="v3.5.0 · Visualização de leitura"></picture> |
 
 O modo Fonte restaura a visualização dividida. Você pode trocar os dois painéis.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/03-split-editor.png">
-  <img src="../../screenshots/en/03-split-editor.png" alt="v3.0.0 · Código fonte e visualização">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/pt-BR/dark/03-split-editor.png">
+  <img src="../../screenshots/readme/pt-BR/03-split-editor.png" alt="v3.5.0 · Código fonte e visualização">
 </picture>
 
-A galeria de capturas de tela inclui exemplos em chinês e inglês em temas claros e escuros. Consulte o guia de início rápido para controles. [Galeria de capturas de tela e notas de captura](../../screenshots/README.md)
+A [galeria de capturas de tela](../../screenshots/README.md#português-brasil) mostra os temas claro e escuro nos 11 idiomas. Consulte o guia de início rápido para conhecer os controles.
 
 ## Desenvolvimento local
 

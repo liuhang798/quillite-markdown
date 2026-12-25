@@ -4,7 +4,7 @@
   <h1>Quillite Markdown</h1>
   <p><strong>Читайте, отмечайте и редактируйте локальные файлы Markdown в одном окне.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <strong>Русский</strong></p>
-  <p><a href="https://qm.ssssa.cn/#download">Скачать</a> · <a href="../../CHANGELOG.md">История изменений</a> · <a href="../../screenshots/README.md">Снимки экрана</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Сообщить о проблеме</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">Скачать</a> · <a href="../../CHANGELOG.md">История изменений</a> · <a href="../../screenshots/README.md#русский">Снимки экрана</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Сообщить о проблеме</a></p>
   <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
@@ -24,11 +24,11 @@ Quillite — настольное приложение для чтения и р
 
 1. Откройте файл `.md` или `.txt` и найдите заголовок в оглавлении справа, чтобы перейти к нужному разделу. Выделите фрагмент и добавьте личную пометку. Исходный текст не изменится.
 2. Редактируйте абзацы и таблицы прямо в форматированном тексте. Чтобы видеть разметку, переключитесь в режим исходного кода и откройте рядом предварительный просмотр. Для сохранения нажмите `Ctrl / ⌘ + S`.
-3. В режиме чтения выберите More → Read alongside… и откройте второй документ. Панели прокручиваются независимо. Правая панель доступна только для чтения и не включается в экспорт.
+3. В режиме чтения выберите Ещё → Читать рядом… и откройте второй документ. Панели прокручиваются независимо. Правая панель доступна только для чтения и не включается в экспорт.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="Редактирование текста и таблицы с отображением форматирования (пример из v3.0.0)">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ru/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/ru/04-live-editor.png" alt="Редактирование текста и таблицы с отображением форматирования (пример из v3.5.0)">
 </picture>
 
 ## Основные возможности
@@ -272,27 +272,27 @@ Quillite поддерживает простые китайские жирные
 
 ## Снимки экрана
 
-Скриншоты примеров документов в версии 3.0.0. Изображения адаптируются к светлой или темной теме вашего браузера.
+Скриншоты примеров документов в версии 3.5.0. Изображения адаптируются к светлой или темной теме вашего браузера.
 
 Редактирование в реальном времени: вводите текст непосредственно в форматированные абзацы, списки и таблицы.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="v3.0.0 · Чтение и редактирование">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ru/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/ru/04-live-editor.png" alt="v3.5.0 · Чтение и редактирование">
 </picture>
 
 | Главный экран | Режим чтения |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/01-home.png"><img src="../../screenshots/en/01-home.png" alt="v3.0.0 · Главный экран"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/02-reader.png"><img src="../../screenshots/en/02-reader.png" alt="v3.0.0 · Режим чтения"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ru/dark/01-home.png"><img src="../../screenshots/readme/ru/01-home.png" alt="v3.5.0 · Главный экран"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ru/dark/02-reader.png"><img src="../../screenshots/readme/ru/02-reader.png" alt="v3.5.0 · Режим чтения"></picture> |
 
 Режим источника восстанавливает разделенный предварительный просмотр. Вы можете поменять две панели местами.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/03-split-editor.png">
-  <img src="../../screenshots/en/03-split-editor.png" alt="v3.0.0 · Исходный код и предварительный просмотр">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ru/dark/03-split-editor.png">
+  <img src="../../screenshots/readme/ru/03-split-editor.png" alt="v3.5.0 · Исходный код и предварительный просмотр">
 </picture>
 
-Галерея скриншотов включает примеры на китайском и английском языках в светлой и темной темах. См. краткое руководство по управлению. [Галерея скриншотов и заметки](../../screenshots/README.md)
+В [галерее снимков экрана](../../screenshots/README.md#русский) показаны светлая и тёмная темы для всех 11 языков. Описание команд см. в разделе «Быстрый старт».
 
 ## Локальная разработка
 

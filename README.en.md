@@ -4,7 +4,7 @@
   <h1>Quillite Markdown</h1>
   <p><strong>Read, annotate and edit local Markdown files in one window.</strong></p>
   <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="docs/i18n/README.zh-TW.md">繁體中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.ru.md">Русский</a></p>
-  <p><a href="https://qm.ssssa.cn/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="screenshots/README.md">Screenshots</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Report an issue</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="screenshots/README.md#english">Screenshots</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">Report an issue</a></p>
   <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
@@ -27,8 +27,8 @@ The Windows and macOS builds are unsigned. Your system may show a warning the fi
 3. In reading mode, choose More → Read alongside… and open a second file. Scroll each pane independently. The right pane is read-only and excluded from exports.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/en/dark/04-live-editor.png">
-  <img src="screenshots/en/04-live-editor.png" alt="Live editing of paragraphs and a table (v3.0.0 example)">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/en/dark/04-live-editor.png">
+  <img src="screenshots/readme/en/04-live-editor.png" alt="Live editing of paragraphs and a table (v3.5.0 example)">
 </picture>
 
 ## Features
@@ -278,27 +278,27 @@ Quillite supports simple Chinese bold spans such as `**另一行（列）**的` 
 
 ## Screenshots
 
-Actual V3.0.0 interface captured with sample documents. Images follow the browser's light/dark preference.
+Actual V3.5.0 interface captured with sample documents. Images follow the browser's light/dark preference.
 
 Live-rendered editing: type directly in rendered prose, lists and tables.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/en/dark/04-live-editor.png">
-  <img src="screenshots/en/04-live-editor.png" alt="V3.0.0 live editing with full-width content, an in-place table and the Live editing / Source switch">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/en/dark/04-live-editor.png">
+  <img src="screenshots/readme/en/04-live-editor.png" alt="V3.5.0 live editing with full-width content, an in-place table and the Live editing / Source switch">
 </picture>
 
 | Home | Reader |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/en/dark/01-home.png"><img src="screenshots/en/01-home.png" alt="V3.0.0 home with chart, equation and formatting examples"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/en/dark/02-reader.png"><img src="screenshots/en/02-reader.png" alt="V3.0.0 reader with a searchable document outline"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/en/dark/01-home.png"><img src="screenshots/readme/en/01-home.png" alt="V3.5.0 home with chart, equation and formatting examples"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/en/dark/02-reader.png"><img src="screenshots/readme/en/02-reader.png" alt="V3.5.0 reader with a searchable document outline"></picture> |
 
 Source editing with split preview: clicking Source restores the preview, and either pane orientation is available.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/en/dark/03-split-editor.png">
-  <img src="screenshots/en/03-split-editor.png" alt="V3.0.0 Markdown source editing beside an independent reading preview">
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/readme/en/dark/03-split-editor.png">
+  <img src="screenshots/readme/en/03-split-editor.png" alt="V3.5.0 Markdown source editing beside an independent reading preview">
 </picture>
 
-See Quick start for mode and preview behavior. The [full screenshot gallery and capture notes](screenshots/README.md) include Chinese/English and light/dark variants.
+The [screenshot gallery](screenshots/README.md#english) includes light and dark screenshots in all 11 languages. See Quick start for the controls.
 
 ## Development
 

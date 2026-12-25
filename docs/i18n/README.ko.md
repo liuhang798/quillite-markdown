@@ -4,7 +4,7 @@
   <h1>Quillite Markdown</h1>
   <p><strong>내 컴퓨터의 Markdown 파일을 읽고, 표시하고, 바로 편집하세요.</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
-  <p><a href="https://qm.ssssa.cn/#download">공식 다운로드</a> · <a href="../../CHANGELOG.md">변경 기록</a> · <a href="../../screenshots/README.md">화면 예시</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">문제 신고</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">공식 다운로드</a> · <a href="../../CHANGELOG.md">변경 기록</a> · <a href="../../screenshots/README.md#한국어">화면 예시</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">문제 신고</a></p>
   <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
@@ -24,11 +24,11 @@ Windows 및 macOS용 설치 파일은 서명되지 않아 처음 실행할 때 �
 
 1. `.md` 또는 `.txt` 파일을 열고 오른쪽 목차에서 제목을 검색해 원하는 부분으로 이동하세요. 텍스트를 선택해 개인용 표시를 남겨도 원문은 바뀌지 않습니다.
 2. 실시간 렌더링 모드에서는 문단과 표를 바로 편집합니다. Markdown 문법을 보려면 소스 모드로 전환하고 분할 미리 보기를 여세요. `Ctrl / ⌘ + S` 로 저장합니다.
-3. 읽기 화면에서 More → Read alongside…를 선택하고 두 번째 문서를 여세요. 양쪽을 따로 스크롤할 수 있습니다. 오른쪽은 읽기 전용이며 내보내기에 포함되지 않습니다.
+3. 읽기 화면에서 ‘더 보기 → 나란히 읽기…’를 선택하고 두 번째 문서를 여세요. 양쪽을 따로 스크롤할 수 있습니다. 오른쪽은 읽기 전용이며 내보내기에 포함되지 않습니다.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="문단과 표를 실시간으로 편집하는 화면(v3.0.0 예시)">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ko/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/ko/04-live-editor.png" alt="문단과 표를 실시간으로 편집하는 화면(v3.5.0 예시)">
 </picture>
 
 ## 주요 기능
@@ -272,27 +272,27 @@ Quillite는 소스를 다시 작성하지 않고도 `**另一行（列）**的`�
 
 ## 화면 예시
 
-버전 3.0.0의 샘플 문서 스크린샷. 이미지는 브라우저의 밝은 테마 또는 어두운 테마에 따라 조정됩니다.
+버전 3.5.0의 샘플 문서 스크린샷. 이미지는 브라우저의 밝은 테마 또는 어두운 테마에 따라 조정됩니다.
 
 실시간 편집: 서식이 지정된 단락, 목록 및 표에 직접 입력합니다.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="v3.0.0 · 읽기 및 편집">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ko/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/ko/04-live-editor.png" alt="v3.5.0 · 읽기 및 편집">
 </picture>
 
 | 홈 화면 | 읽기 화면 |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/01-home.png"><img src="../../screenshots/en/01-home.png" alt="v3.0.0 · 홈 화면"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/02-reader.png"><img src="../../screenshots/en/02-reader.png" alt="v3.0.0 · 읽기 화면"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ko/dark/01-home.png"><img src="../../screenshots/readme/ko/01-home.png" alt="v3.5.0 · 홈 화면"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ko/dark/02-reader.png"><img src="../../screenshots/readme/ko/02-reader.png" alt="v3.5.0 · 읽기 화면"></picture> |
 
 소스 모드는 분할 미리보기를 복원합니다. 두 개의 창을 교환할 수 있습니다.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/03-split-editor.png">
-  <img src="../../screenshots/en/03-split-editor.png" alt="v3.0.0 · 소스 코드 및 미리보기">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ko/dark/03-split-editor.png">
+  <img src="../../screenshots/readme/ko/03-split-editor.png" alt="v3.5.0 · 소스 코드 및 미리보기">
 </picture>
 
-스크린샷 갤러리에는 밝은 테마와 어두운 테마의 중국어 및 영어 예제가 포함되어 있습니다. 컨트롤은 빠른 시작 가이드를 참조하세요. [스크린샷 갤러리 및 캡처 메모](../../screenshots/README.md)
+[스크린샷 모음](../../screenshots/README.md#한국어)에서 11개 언어의 화면을 밝은 테마와 어두운 테마로 확인할 수 있습니다. 사용법은 시작하기를 참고하세요.
 
 ## 로컬 개발
 

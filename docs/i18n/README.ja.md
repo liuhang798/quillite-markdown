@@ -4,7 +4,7 @@
   <h1>Quillite Markdown</h1>
   <p><strong>手元の Markdown を読み、印を付け、その場で編集。</strong></p>
   <p><a href="../../README.md">简体中文</a> · <a href="../../README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a></p>
-  <p><a href="https://qm.ssssa.cn/#download">ダウンロード</a> · <a href="../../CHANGELOG.md">変更履歴</a> · <a href="../../screenshots/README.md">画面例</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">問題を報告</a></p>
+  <p><a href="https://qm.ssssa.cn/#download">ダウンロード</a> · <a href="../../CHANGELOG.md">変更履歴</a> · <a href="../../screenshots/README.md#日本語">画面例</a> · <a href="https://github.com/liuhang798/quillite-markdown/issues">問題を報告</a></p>
   <p><a href="https://github.com/liuhang798/quillite-markdown/releases/tag/v3.5.0"><img src="https://img.shields.io/badge/Quillite-v3.5.0-159A63" alt="v3.5.0"></a> <a href="../../LICENSE"><img src="https://img.shields.io/github/license/liuhang798/quillite-markdown" alt="MIT"></a> <a href="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml"><img src="https://github.com/liuhang798/quillite-markdown/actions/workflows/release.yml/badge.svg" alt="GitHub Actions"></a></p>
 </div>
 
@@ -24,11 +24,11 @@ Windows 版と macOS 版は未署名のため、初回起動時に警告が表�
 
 1. `.md` または `.txt` ファイルを開き、右側の目次で見出しを検索して目的の節へ移動します。文字を選んで自分用のマーカーを付けても、元の文書は変わりません。
 2. ライブ編集では段落や表を直接編集できます。記法を確認するにはソース表示に切り替え、プレビューを並べます。保存は `Ctrl / ⌘ + S` です。
-3. 閲覧画面で「More → Read alongside…」からもう一つの文書を開きます。左右は別々にスクロールできます。右側は閲覧専用で、エクスポートには含まれません。
+3. 閲覧画面で「その他 → 並べて読む…」からもう一つの文書を開きます。左右は別々にスクロールできます。右側は閲覧専用で、エクスポートには含まれません。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="段落と表のライブ編集（v3.0.0 の例）">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ja/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/ja/04-live-editor.png" alt="段落と表のライブ編集（v3.5.0 の例）">
 </picture>
 
 ## 主な機能
@@ -272,27 +272,27 @@ Quillite は、ソースを書き換えることなく、`**另一行（列）**
 
 ## 画面例
 
-バージョン 3.0.0 のサンプル ドキュメントのスクリーンショット。画像はブラウザの明るいテーマまたは暗いテーマに適応します。
+バージョン 3.5.0 のサンプル ドキュメントのスクリーンショット。画像はブラウザの明るいテーマまたは暗いテーマに適応します。
 
 ライブ編集: 書式設定された段落、リスト、表に直接入力します。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/04-live-editor.png">
-  <img src="../../screenshots/en/04-live-editor.png" alt="v3.0.0 · 読み取りと編集">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ja/dark/04-live-editor.png">
+  <img src="../../screenshots/readme/ja/04-live-editor.png" alt="v3.5.0 · 読み取りと編集">
 </picture>
 
 | ホーム画面 | 閲覧ビュー |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/01-home.png"><img src="../../screenshots/en/01-home.png" alt="v3.0.0 · ホーム画面"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/02-reader.png"><img src="../../screenshots/en/02-reader.png" alt="v3.0.0 · 閲覧ビュー"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ja/dark/01-home.png"><img src="../../screenshots/readme/ja/01-home.png" alt="v3.5.0 · ホーム画面"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ja/dark/02-reader.png"><img src="../../screenshots/readme/ja/02-reader.png" alt="v3.5.0 · 閲覧ビュー"></picture> |
 
 ソース モードでは分割プレビューが復元されます。 2 つのペインを入れ替えることができます。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/en/dark/03-split-editor.png">
-  <img src="../../screenshots/en/03-split-editor.png" alt="v3.0.0 · ソースコードとプレビュー">
+  <source media="(prefers-color-scheme: dark)" srcset="../../screenshots/readme/ja/dark/03-split-editor.png">
+  <img src="../../screenshots/readme/ja/03-split-editor.png" alt="v3.5.0 · ソースコードとプレビュー">
 </picture>
 
-スクリーンショット ギャラリーには、明るいテーマと暗いテーマでの中国語と英語の例が含まれています。コントロールについては、クイック スタート ガイドを参照してください。 [スクリーンショットギャラリーとキャプチャノート](../../screenshots/README.md)
+[スクリーンショット一覧](../../screenshots/README.md#日本語)では、11 言語の画面をライトテーマとダークテーマで確認できます。操作方法はクイックスタートをご覧ください。
 
 ## ローカルでの開発
 
